@@ -411,9 +411,247 @@ def ca08():
     check(C.verify_stamp(orig)['reason'] == 'NO_STAMP', 'sem carimbo: NO_STAMP')
 
 
+# ─────────────────── ajustes da homologação (REF-01 a REF-06) ──────────────────
+def emite_e_confere(orig, op, rotulo, chave=None):
+    """Carimba, confere no qpdf e no VerifyStamp. Devolve o arquivo final."""
+    final, _ = C.stamp_pdf(orig, dict(op, date=DATA), chave)
+    r = C.verify_stamp(final, chave)['reason']
+    check(qpdf_ok(final) and r == 'OK', '%s: qpdf e OK (deu %s)' % (rotulo, r))
+    return final
+
+
+def pagina_unica(conteudo, recursos=b'/Resources<</Font<</F1 3 0 R>>>>', extra=None):
+    """Uma página só, com o fluxo de conteúdo dado; `extra` troca objetos."""
+    objs = {1: b'<</Type/Catalog/Pages 2 0 R>>',
+            2: b'<</Type/Pages/Count 1/Kids[4 0 R]>>',
+            3: b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>',
+            4: b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]' + recursos +
+               b'/Contents 5 0 R>>',
+            5: b'<</Length %d>>stream\n' % len(conteudo) + conteudo + b'\nendstream'}
+    objs.update(extra or {})
+    return montar({k: v for k, v in objs.items() if v is not None})
+
+
+def fontes_da_pagina(pdf, pagina=-1):
+    d = pymupdf.open(stream=pdf)
+    return {f[4] for f in d.get_page_fonts(d.page_count + pagina if pagina < 0 else pagina)}
+
+
+def ct01():
+    print('CT-01 — números fracionários (REF-01)')
+    D = C.D
+    check(C.num(D('2.675')) == '2.68' and C.num(2.675) == '2.68',
+          'meia unidade para longe do zero: 2.675 -> 2.68 (o round do Python dá 2.67)')
+    check(C.num(D('-1.005')) == '-1.01' and C.num(D('8.125')) == '8.13'
+          and C.num(D('10.0')) == '10' and C.num(D('-0.001')) == '0',
+          'negativo, zeros à direita e menos zero')
+    op = {'appearance': {'font_size': 8.125}, 'qr': {'enabled': True, 'size': 20.555},
+          'position': {'x': 10.005, 'y': 20.125}}
+    orig = pdf_classico()
+    a = emite_e_confere(orig, op, 'nível A com 8.125, 20.555, 10.005, 20.125')
+    b = emite_e_confere(orig, op, 'nível B com os mesmos valores', CHAVE)
+    rev = a[len(orig):]
+    check(b'/appearance.font_size 8.13' in rev and b'/qr.size 20.56' in rev and
+          b'/position.x 10.01' in rev and b'/position.y 20.13' in rev,
+          '/Params guarda o valor já arredondado')
+    check(b' 8.13 Tf ' in rev and b'8.125' not in rev,
+          'o desenho usa o mesmo valor do /Params')
+    import decimal
+    op_dec = {'appearance': {'font_size': decimal.Decimal('8.125')},
+              'qr': {'enabled': True, 'size': decimal.Decimal('20.555')},
+              'position': {'x': decimal.Decimal('10.005'), 'y': decimal.Decimal('20.125')}}
+    check(C.stamp_pdf(orig, dict(op_dec, date=DATA))[0] == a,
+          'número do JSON lido como decimal ou como float: mesmo arquivo')
+    texto, _, _ = qr_lido(a)
+    check(texto == hashlib.sha256(orig).hexdigest(), 'QR de 20.56 mm lido pelo zxing')
+
+
+def ct02():
+    print('CT-02 — estado gráfico (REF-02)')
+    check(recusa(-20906, C.stamp_pdf, pdf_classico(conteudo_extra=b'q 1 0 0 1 50 50 cm\n'),
+                 {'date': DATA}), 'q sem Q: -20906')
+    check(recusa(-20906, C.stamp_pdf, pdf_classico(conteudo_extra=b'Q\n'), {'date': DATA}),
+          'Q sem q: -20906')
+    # q e Q que não são operadores: string, string com parêntese aninhado,
+    # hexadecimal, nome, comentário e os dados de uma imagem inline
+    falsos = (b'BT /F1 9 Tf 72 700 Td (Q q \\) (Q)) Tj <5171> Tj ET\n'
+              b'/Q /q 2 MP\n'
+              b'% Q Q Q\n'
+              b'q 10 0 0 10 100 100 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x00Q q EI Q\n')
+    emite_e_confere(pagina_unica(falsos), {},
+                    'q e Q em string, hexadecimal, comentário e imagem inline')
+    check(recusa(-20906, C.stamp_pdf, pagina_unica(b'BT (sem fim Tj ET\n'), {'date': DATA}),
+          'string sem fim: -20906, recusa explícita')
+    check(recusa(-20906, C.stamp_pdf,
+                 pagina_unica(b'q BI /W 1 /H 1 /BPC 8 /CS /G ID \x00 Q\n'), {'date': DATA}),
+          'imagem inline sem EI: -20906')
+
+
+def ct03():
+    print('CT-03 — %%EOF dentro de conteúdo válido (REF-03)')
+    # um fecho falso inteiro dentro do fluxo: startxref, número e %%EOF
+    falso = (b'BT /F1 9 Tf 72 700 Td (%%EOF) Tj ET\n'
+             b'% startxref\n% 9\n% %%EOF\n')
+    orig = pagina_unica(falso)
+    check(len(re.findall(rb'%%EOF', orig)) == 3, 'o original tem três %%EOF, um só de verdade')
+    check(C.fins_de_revisao(orig) == [len(orig)], 'uma revisão só, terminando no fim do arquivo')
+    final = emite_e_confere(orig, {}, 'carimbado com %%EOF falso no conteúdo')
+    check(C.fins_de_revisao(final) == [len(orig), len(final)],
+          'carimbado: duas revisões, nos dois fechos verdadeiros')
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as t:
+        t.write(final)
+    d = pymupdf.open(t.name)
+    d[0].insert_text((72, 600), '%%EOF startxref 9 %%EOF')
+    d.save(t.name, incremental=True, encryption=0)
+    d.close()
+    depois = open(t.name, 'rb').read()
+    os.unlink(t.name)
+    r = C.verify_stamp(depois)['reason']
+    check(r == 'LATER_REVISION',
+          'revisão posterior com %%EOF no texto: LATER_REVISION (deu ' + r + ')')
+
+
+def ct04():
+    print('CT-04 — estruturas indiretas e nome da fonte (REF-04, REF-06)')
+    texto = b'BT /F1 14 Tf 72 742 Td (Indireto) Tj ET\n'
+    fluxo = b'<</Length %d>>stream\n' % len(texto) + texto + b'\nendstream'
+
+    # o defeito que nenhum leitor acusava: /Resources direto com referência
+    # dentro era trocado pelo dicionário da fonte, e a página perdia a /F1
+    final = emite_e_confere(pdf_classico(), {}, '/Resources direto')
+    check({'F1', 'PLFPDFStampF'} <= fontes_da_pagina(final),
+          'a página carimbada mantém a /F1 e ganha a fonte do carimbo')
+
+    p = pagina_unica(texto, extra={5: b'[6 0 R]', 6: fluxo})
+    final = emite_e_confere(p, {}, '/Contents como referência a array')
+    check(b'/Contents [7 0 R 6 0 R 8 0 R 9 0 R]' in final[len(p):],
+          'o array indireto vira array direto dos fluxos, sem array dentro de array')
+
+    p = pagina_unica(texto, extra={2: b'<</Type/Pages/Count 6 0 R/Kids 7 0 R>>',
+                                   6: b'1', 7: b'[4 0 R]'})
+    emite_e_confere(p, {}, '/Kids e /Count indiretos, última página')
+    final = emite_e_confere(p, {'placement': 'new_page'}, '/Kids e /Count indiretos, new_page')
+    check(pymupdf.open(stream=final).page_count == 2, 'new_page: a raiz passa a ter duas')
+
+    p = pagina_unica(texto, recursos=b'/Resources 6 0 R',
+                     extra={6: b'<</Font 7 0 R>>', 7: b'<</F1 3 0 R>>'})
+    final = emite_e_confere(p, {}, '/Resources e /Font indiretos')
+    check({'F1', 'PLFPDFStampF'} <= fontes_da_pagina(final), 'mantém a /F1')
+
+    p = pagina_unica(b'', extra={4: b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>',
+                                 5: None})
+    emite_e_confere(p, {}, 'página sem /Contents nem /Resources')
+
+    p = pagina_unica(texto, extra={5: b'[6 0 R 9 0 R]', 6: fluxo})
+    check(recusa(-20903, C.stamp_pdf, p, {'date': DATA}),
+          '/Contents com referência a objeto inexistente: -20903')
+
+    # colisão: o nome do carimbo e o seguinte já existem, um deles escrito
+    # com escape #xx -- é o mesmo nome
+    p = pagina_unica(texto, recursos=b'/Resources<</Font<</F1 3 0 R'
+                                     b'/PLFPDFStampF 3 0 R/PLFPDF#53tampF1 3 0 R>>>>')
+    final = emite_e_confere(p, {}, 'nomes da fonte já usados na página')
+    rev = final[len(p):]
+    check(b'/PLFPDFStampF2 ' in rev and b'BT /PLFPDFStampF2 ' in rev,
+          'o carimbo usa PLFPDFStampF2, o primeiro livre')
+    check(rev.count(b'/PLFPDFStampF 3 0 R') == 1 and rev.count(b'/PLFPDF#53tampF1 3 0 R') == 1,
+          'as entradas da página ficam como estavam')
+    check('Indireto' in pymupdf.open(stream=final)[0].get_text(),
+          'o texto original continua com a fonte dele')
+
+
+def ct05():
+    print('CT-05 — opções inválidas (REF-05)')
+    orig = pdf_classico()
+    casos = [
+        ({'foo': {}}, 'propriedade desconhecida com objeto vazio'),
+        ({'appearance': {'extra': {}}}, 'objeto dentro de grupo'),
+        ({'date': '2026-99-99T99:99:99Z'}, 'data 2026-99-99T99:99:99Z'),
+        ({'date': '2026-02-30T00:00:00Z'}, 'data 30 de fevereiro'),
+        ({'date': '2026-12-01T24:00:00Z'}, 'data às 24:00:00'),
+        ({'appearance': {'font_size': float('nan')}}, 'font_size NaN'),
+        ({'qr': {'enabled': True, 'size': float('inf')}}, 'qr.size infinito'),
+        ({'position': {'x': -1, 'y': 10}}, 'position negativa'),
+        ({'position': {'x': 500, 'y': 10}}, 'position fora da página'),
+        ({'position': {'x': 10, 'y': 290}}, 'carimbo passando da borda de baixo'),
+        ({'appearance': {'font_size': 24, 'show_full_hash': True}},
+         'carimbo maior que a área visível'),
+    ]
+    for op, rotulo in casos:
+        check(recusa(-20901, C.stamp_pdf, orig, op), '%s: -20901' % rotulo)
+    emite_e_confere(orig, {'position': {'x': 0, 'y': 0}}, 'carimbo encostado no canto')
+
+
+def ct06():
+    print('CT-06 — dicionário inválido, corte real e limite operacional')
+    orig = pdf_classico()
+    a, _ = C.stamp_pdf(orig, {'date': DATA})
+    b, _ = C.stamp_pdf(orig, {'date': DATA}, CHAVE)
+    r = C.verify_stamp(a.replace(b'/Alg /SHA256', b'/Alg /SHA999', 1))['reason']
+    check(r == 'INVALID_STAMP', '/Alg desconhecido: INVALID_STAMP (deu %s)' % r)
+    r = C.verify_stamp(b.replace(b'/qr.size 20', b'/qr.size XX', 1), CHAVE)['reason']
+    check(r == 'INVALID_STAMP', '/Params com número fora do formato: INVALID_STAMP (deu %s)' % r)
+    r = C.verify_stamp(a.replace(b'/Hash (', b'/Hush (', 1))['reason']
+    check(r == 'INVALID_STAMP', '/Hash ausente: INVALID_STAMP (deu %s)' % r)
+
+    tam = len(orig)
+    cortes = [(len(a) - 3, 'TRUNCATED', 'cortado no %%EOF do carimbo'),
+              (tam + 40, 'TRUNCATED', 'cortado no meio da revisão do carimbo'),
+              (tam, 'NO_STAMP', 'cortado exatamente no fim do original — é o original'),
+              (tam // 2, 'INVALID_PDF', 'cortado no meio do original')]
+    for pos, esperado, rotulo in cortes:
+        r = C.verify_stamp(a[:pos])['reason']
+        check(r == esperado, '%s: %s (deu %s)' % (rotulo, esperado, r))
+
+    grande = b'%PDF-1.7\n' + b'0' * (C.LIMITE + 1 - 9)
+    check(len(grande) == C.LIMITE + 1 and recusa(-20907, C.stamp_pdf, grande),
+          'um byte acima do limite: -20907')
+    check(recusa(-20903, C.stamp_pdf, grande[:-1]),
+          'exatamente no limite: o limite deixa passar, e a recusa é por malformado (-20903)')
+
+
+def ct07():
+    print('CT-07 — HMAC conferido fora da referência (openssl)')
+    import hmac as _hmac
+
+    def mensagem(campos):
+        # a regra da HU-06, escrita de novo aqui: nome:tamanho:valor, UTF-8
+        return b''.join(n.encode() + b':' + str(len(v.encode())).encode() + b':' + v.encode()
+                        for n, v in campos)
+
+    def openssl(chave, dados):
+        with tempfile.NamedTemporaryFile(delete=False) as t:
+            t.write(dados)
+        r = subprocess.run(['openssl', 'dgst', '-sha256', '-mac', 'HMAC',
+                            '-macopt', 'hexkey:' + chave.hex(), t.name],
+                           capture_output=True, text=True)
+        os.unlink(t.name)
+        return r.stdout.strip().split()[-1]
+
+    orig = pdf_classico()
+    h = hashlib.sha256(orig).hexdigest()
+    for op, fs, rotulo in (({}, '8', 'opções padrão'),
+                           ({'appearance': {'font_size': 8.125}}, '8.13', 'font_size 8.125')):
+        final, info = C.stamp_pdf(orig, dict(op, date=DATA), CHAVE)
+        msg = mensagem([
+            ('V', '1'), ('Alg', 'HMAC-SHA256'), ('Len', str(len(orig))), ('Hash', h),
+            ('Date', DATA), ('appearance.border', 'true'), ('appearance.font', 'Helvetica'),
+            ('appearance.font_size', fs), ('appearance.show_date', 'true'),
+            ('appearance.show_full_hash', 'false'), ('appearance.show_size', 'true'),
+            ('appearance.title', 'Carimbo de integridade'), ('placement', 'last_page'),
+            ('qr.enabled', 'false'), ('qr.size', '20')])
+        esperado = openssl(CHAVE, msg + orig)
+        no_pdf = re.search(rb'/MAC \(([0-9a-f]{64})\)', final).group(1).decode()
+        check(len(esperado) == 64 and no_pdf == esperado == info['authentication_tag'],
+              '%s: /MAC igual ao do openssl sobre a canônica montada à mão' % rotulo)
+        check(_hmac.compare_digest(esperado, _hmac.new(CHAVE, msg + orig, hashlib.sha256)
+                                   .hexdigest()), '%s: openssl e hmac concordam' % rotulo)
+
+
 def main():
     vetores()
     ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
+    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07()
     print()
     if FALHAS:
         print('%d falha(s)' % len(FALHAS))

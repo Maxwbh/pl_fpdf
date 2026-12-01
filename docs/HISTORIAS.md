@@ -1086,7 +1086,7 @@ Os motivos do `VerifyStamp`:
 | `UNSUPPORTED_FORMAT` | `/V` desconhecido |
 | `INVALID_PDF` | A estrutura do arquivo não se lê |
 | `INVALID_STAMP` | O dicionário ou o `/Params` está incompleto ou fora do formato |
-| `TRUNCATED` | O arquivo não tem os `/Len` bytes do original, ou o original não termina em `%%EOF` |
+| `TRUNCATED` | O arquivo não tem os `/Len` bytes do original, ou o original não termina em `%%EOF`; ou, sem carimbo na cadeia de revisões, o arquivo termina no meio de uma revisão — foi cortado |
 | `HASH_MISMATCH` | O SHA-256 do original não confere com o `/Hash` |
 | `KEY_REQUIRED` | Carimbo de nível B, ou `p_require => 'B'`, sem chave informada |
 | `AUTHENTICATION_FAILED` | O MAC não confere. Chave errada e dado autenticado adulterado dão o **mesmo** motivo: o MAC não tem como distinguir um do outro |
@@ -1259,6 +1259,21 @@ documentação, mais as medidas do limite operacional.
   formatos antigos verificáveis para sempre. Acrescentados o modelo do
   `p_options` com padrões e validação explícita, e as recusas de PDF sem
   páginas e de conteúdo com `Q` sem `q`.
+- **dez/2026, homologação da referência em Python** (REF-01 a REF-06), sem
+  mudar contrato, assinaturas ou decisões:
+  - números em aritmética decimal, arredondados como o `ROUND(x, 2)` do
+    Oracle já na entrada, para o desenho, o `/Params` e a canônica usarem o
+    mesmo valor;
+  - `q` sem `Q` também recusado, com a leitura do conteúdo por operadores;
+  - revisões pela cadeia de `/Prev`, não por qualquer `%%EOF`;
+  - `/Contents`, `/Kids`, `/Count`, `/Resources` e `/Font` indiretos;
+  - validação das opções completada: objeto desconhecido, data impossível,
+    número não finito, carimbo fora da área visível;
+  - nome da fonte do carimbo sem colidir com os da página.
+
+  O arquivo cortado no meio de uma revisão passa a dar `TRUNCATED`, como o
+  cenário de teste já pedia. A referência está em
+  `dev/scripts/carimbo_reference/`.
 
 ---
 

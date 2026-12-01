@@ -9,11 +9,12 @@ independentes, para ser portada a `PL_FPDF.StampPDF`, `VerifyStamp` e
 
 O carimbo é escrito como **atualização incremental** (ISO 32000-1, 7.5.6) sobre
 um PDF que a biblioteca não gerou necessariamente: xref clássica ou em stream,
-páginas com `Resources`, `MediaBox`, `CropBox` e `Rotate` herdados, revisões
-anteriores. Um erro de offset, de `/Prev` ou de matriz não estoura — o arquivo
-abre, o carimbo aparece no lugar errado, ou a verificação aceita o que devia
-recusar. Por isso o formato é fechado aqui primeiro, e o PL/SQL só começa
-depois que esta referência estiver aprovada.
+páginas com `Resources`, `MediaBox`, `CropBox` e `Rotate` herdados, objetos
+indiretos onde se esperaria valor direto, revisões anteriores. Um erro de
+offset, de `/Prev` ou de matriz não estoura — o arquivo abre, o carimbo
+aparece no lugar errado, ou a verificação aceita o que devia recusar. Por isso
+o formato é fechado aqui primeiro, e o PL/SQL só começa depois que esta
+referência estiver aprovada.
 
 O desenho, a revisão e a leitura do PDF são feitos à mão, porque é isso que
 precisa ser portado. SHA-256 e HMAC-SHA256 vêm do `hashlib` e do `hmac` do
@@ -36,10 +37,15 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
   precedência aprovada: o nível insuficiente é recusado antes de qualquer
   conta, e a comparação do carimbo reconstruído se limita à extensão da
   revisão dele — o que vem depois é `LATER_REVISION`, não adulteração.
-- As recusas de `stamp_pdf` usam a faixa -20900 a -20909: PDF cifrado,
-  assinado (`/ByteRange`), xref híbrida, sem páginas, `Q` sem `q`, opção
-  desconhecida ou de tipo errado, título fora do WinAnsi, chave com menos de
-  32 bytes, documento acima do limite.
+- As recusas de `stamp_pdf` usam a faixa -20900 a -20909:
+  - PDF cifrado ou assinado (`/ByteRange`): -20904;
+  - xref híbrida, PDF sem páginas, conteúdo com `q`/`Q` desequilibrado ou que
+    a leitura não interpreta, fluxo com filtro não suportado: -20906;
+  - referência a objeto inexistente, `/Contents` que não é fluxo nem array:
+    -20903;
+  - opção desconhecida, de tipo errado, número não finito, data impossível,
+    título fora do WinAnsi, carimbo fora da área visível: -20901;
+  - chave com menos de 32 bytes: -20902; documento acima do limite: -20907.
 
 ## Validação
 
@@ -47,7 +53,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
 python dev/scripts/carimbo_reference/validate.py
 ```
 
-85 verificações, em três camadas:
+143 verificações, em quatro camadas:
 
 1. **Vetores oficiais**:
    - SHA-256 do FIPS 180-4: vazio, `abc`, 448 bits e um milhão de `a`;
@@ -56,33 +62,76 @@ python dev/scripts/carimbo_reference/validate.py
 
    São os mesmos que o autoteste do PL/SQL vai usar. Um hash errado ainda
    "funciona" consigo mesmo; só o vetor conhecido pega.
-2. **Leitores externos** — todo PDF carimbado passa no `qpdf --check`, abre no
-   MuPDF com o número de páginas e o texto esperados, e o QR renderizado a
-   200 dpi é lido pelo zxing-cpp com o conteúdo exato. As quatro rotações
-   (0, 90, 180 e 270) conferem posição e orientação do QR na página como o
-   leitor a mostra.
-3. **Critérios CA-01 a CA-08** — xref clássica, xref em stream, herança de
-   recursos, revisão incremental anterior, `new_page`, URL com `{hash}`, cada
-   motivo de `verify_stamp` provocado de propósito (inclusive o limite do
-   nível A: quem recalcula o hash e reescreve o dicionário passa — é o que o
-   nível A promete, e o teste deixa isso explícito), e cada recusa de
-   `stamp_pdf`.
+2. **Leitores externos** — os PDFs carimbados passam no `qpdf --check` e abrem
+   no MuPDF, que confere páginas, texto e as fontes que a página declara. O QR,
+   renderizado a 200 dpi, é lido pelo zxing-cpp com o conteúdo exato. As
+   quatro rotações (0, 90, 180 e 270) conferem a posição e a orientação do QR
+   na página como o leitor a mostra.
+3. **Critérios CA-01 a CA-08**:
+   - xref clássica e em stream; herança de recursos; revisão incremental
+     anterior; `new_page`; URL com `{hash}`;
+   - cada um dos 12 motivos do `verify_stamp`, provocado de propósito;
+   - o limite do nível A, deixado explícito: quem recalcula o hash e reescreve
+     o dicionário passa, que é o que o nível A promete;
+   - cada recusa de `stamp_pdf`, inclusive o arquivo um byte acima do limite.
+4. **Os ajustes da homologação (CT-01 a CT-07)**. Rodados contra o código
+   anterior aos ajustes, CT-01, CT-02, CT-04, CT-05, CT-06 e CT-07 falham;
+   CT-03 passava por acaso, e fica como guarda da leitura pela cadeia:
+   - números fracionários (8.125, 20.555) emitidos e verificados;
+   - `q` sem `Q`, `q` e `Q` dentro de string, hexadecimal, comentário, nome e
+     imagem inline;
+   - `%%EOF` e um `startxref … %%EOF` inteiro dentro de um fluxo;
+   - `/Contents`, `/Kids`, `/Count`, `/Resources` e `/Font` indiretos, e o
+     nome da fonte do carimbo já em uso na página;
+   - opções inválidas, data impossível, carimbo fora da página;
+   - dicionário inválido, arquivo cortado em quatro pontos, limite;
+   - o `/MAC` conferido pelo `openssl` sobre a canônica montada à mão no
+     próprio teste, sem passar por `canonica()` nem `mac()`.
 
-Dependências: `pymupdf`, `zxing-cpp`, `pillow` e o executável `qpdf`.
+Dependências: `pymupdf`, `zxing-cpp`, `pillow` e os executáveis `qpdf` e
+`openssl`.
 
-## Detalhes que a porta precisa lembrar
+**O que esta validação não prova** e fica para o Oracle: a independência de
+NLS e de fuso na porta (aqui, só o fuso do processo muda); o consumo de
+memória e o tempo nos quatro tamanhos do CA-08; o valor definitivo do
+`LIMITE` (50 MB, provisório).
 
-- **Números sem NLS**: no máximo duas casas, sem zeros à direita, ponto como
-  separador. Um `TO_CHAR` sem máscara muda o conteúdo — e o carimbo
-  reconstruído deixa de bater.
+## Regras que a porta precisa repetir exatamente
+
+- **Números**: aritmética decimal — o `NUMBER` do Oracle, nunca
+  `BINARY_DOUBLE` —, arredondamento só na escrita, `ROUND(x, 2)`: metade para
+  longe do zero (8.125 → 8.13, -1.005 → -1.01; o `round` do Python daria
+  8.12). Sem zero à direita, ponto decimal, independente de NLS. As opções
+  numéricas são arredondadas na entrada, antes do desenho, do `/Params` e da
+  canônica: os três usam o mesmo valor, na emissão e na reconstrução.
 - **Matriz por rotação** (caixa de corte x0, y0, x1, y1): 0 → `[1 0 0 1 x0
   y0]`, 90 → `[0 1 -1 0 x1 y0]`, 180 → `[-1 0 0 -1 x1 y1]`, 270 → `[0 -1 1 0
   x0 y1]`.
+- **Área visível**: o carimbo inteiro dentro da caixa visível, ou -20901. Sem
+  procurar área livre.
+- **`q`/`Q`**: o conteúdo da página é lido por operadores — fora de
+  comentário, string literal (aninhada, com escape), string hexadecimal, nome
+  e dados de imagem inline. A imagem inline termina no tamanho de `/L` ou
+  `/Length`, quando houver; sem eles, no primeiro `EI` cercado de espaço. Nível
+  negativo ou final diferente de zero: -20906. O que não se lê: -20906.
+- **Objetos indiretos**: só um valor que É uma referência (`n g R`) é seguido.
+  Um dicionário direto com referência dentro, como `<</Font<</F1 3 0 R>>>>`, é
+  usado como está.
+- **`/Contents` reescrito** sempre como array direto: `[q, fluxos originais…,
+  Q, carimbo]`, seja o original uma referência a fluxo, um array ou uma
+  referência a um array.
+- **Nome da fonte**: `PLFPDFStampF`; se a página já o usa, `PLFPDFStampF1`,
+  `PLFPDFStampF2`…, o primeiro livre, comparando os nomes com os `#xx`
+  desfeitos.
 - **Ordem dos objetos na revisão**: os existentes reescritos primeiro, depois
   os novos em ordem crescente; xref em stream com `/W [1 4 2]`, sem
-  compressão. A reconstrução na verificação depende dessa ordem.
-- **Revisão ilegível**: se a revisão mais nova não se lê, a resposta é
-  `INVALID_PDF`, não `NO_STAMP` — dizer "não tem carimbo" de um arquivo
-  corrompido esconderia a adulteração.
+  compressão.
+- **Revisões**: pela cadeia de `/Prev`, a partir do último `startxref … %%EOF`
+  completo do arquivo. Cada revisão termina no `startxref <offset dela>
+  %%EOF` que vem depois da seção dela — não em qualquer `%%EOF`, que pode
+  estar dentro de um fluxo.
+- **Arquivo cortado**: toda revisão da cadeia tem de se ler, senão
+  `INVALID_PDF`. Sem carimbo na cadeia e com bytes depois da última revisão
+  completa, o arquivo foi cortado no meio de uma revisão: `TRUNCATED`, não
+  `NO_STAMP`. Cortado exatamente no fim do original, é o original: `NO_STAMP`.
 - **Comparação de hash e MAC em tempo constante**.
-- `LIMITE` (50 MB) é provisório, até a medição no Oracle.

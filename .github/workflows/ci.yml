@@ -196,7 +196,8 @@ jobs:
 
       # O carimbo é uma revisão incremental sobre um PDF alheio: um /Prev ou
       # um offset errado abre do mesmo jeito. O qpdf confere a estrutura, o
-      # MuPDF abre, e o zxing-cpp lê o QR renderizado.
+      # MuPDF abre, e o zxing-cpp lê o QR renderizado. O openssl (já na imagem)
+      # confere o /MAC por fora da referência.
       - name: Referência do carimbo confere com qpdf, MuPDF e zxing-cpp
         run: |
           sudo apt-get install -y -q qpdf

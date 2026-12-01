@@ -21,8 +21,11 @@ saída é **formato novo**, não correção.
 O que fica congelado no formato 1
 ---------------------------------
 - a ordem e a numeração dos objetos da revisão (`revisao`);
-- a escrita de número (`num`): até duas casas, sem zero à direita, ponto
-  decimal;
+- a aritmética (`D`, `num`): decimal, como o NUMBER do Oracle, nunca ponto
+  flutuante binário; arredondamento só na escrita, para duas casas, com a
+  metade para longe do zero — o `ROUND(x, 2)` do Oracle; sem zero à direita,
+  ponto decimal. As opções numéricas são arredondadas assim ANTES de entrar
+  no desenho, no `/Params` e na canônica, para os três usarem o mesmo valor;
 - o texto: WinAnsi com escape octal acima de 0x7E, como o resto do PL_FPDF;
 - o desenho (`desenho`): caixa, linhas, corpo, entrelinha, margens e o QR;
 - o QR: `qr_reference.make_qr`, nível M, zona de silêncio de 4 módulos;
@@ -38,6 +41,7 @@ que estão aqui para serem portados para o autoteste.
 Uso:  importado por validate.py
 """
 import datetime
+import decimal
 import hashlib
 import hmac
 import os
@@ -52,7 +56,14 @@ import pdfxref_reference as X                                      # noqa: E402
 from qr_reference import make_qr                                   # noqa: E402
 
 FORMATO = 1
-MM = 72 / 25.4
+# Decimal com folga: as contas são frações de denominador pequeno (mm -> pt,
+# módulos do QR), e com 50 dígitos nenhuma delas cai perto o bastante de uma
+# meia-unidade para o arredondamento final divergir do NUMBER do Oracle.
+CTX = decimal.Context(prec=50, rounding=decimal.ROUND_HALF_UP)
+decimal.setcontext(CTX)
+D = decimal.Decimal
+CENTESIMO = D('0.01')
+MM = D(72) / D('25.4')
 CHAVE_MIN = 32
 LIMITE = 50 * 1024 * 1024      # provisório: o definitivo sai das medidas no Oracle
 NOME_FONTE = b'PLFPDFStampF'
@@ -98,9 +109,29 @@ VETORES_HMAC = [
 
 
 # ───────────────────────────── escrita de valores ─────────────────────────────
+def dec(x):
+    """Valor numérico -> Decimal exato. float vira o literal que o JSON trazia.
+
+    Recusa bool (que em Python é int) e o que não for finito.
+    """
+    if isinstance(x, bool):
+        raise ValueError('booleano não é número')
+    if isinstance(x, float):
+        x = repr(x)                 # o literal mais curto: 8.125, não 8.1249999…
+    v = D(x)
+    if not v.is_finite():
+        raise ValueError('número não finito')
+    return v
+
+
+def q2(x):
+    """ROUND(x, 2) do Oracle: duas casas, metade para longe do zero."""
+    return dec(x).quantize(CENTESIMO, rounding=decimal.ROUND_HALF_UP)
+
+
 def num(x):
-    """Número no formato 1: até duas casas, sem zero à direita, ponto decimal."""
-    s = '%.2f' % round(float(x) + 0.0, 2)
+    """Número no formato 1: q2, sem zero à direita, ponto decimal."""
+    s = format(q2(x), 'f')
     if '.' in s:
         s = s.rstrip('0').rstrip('.')
     return '0' if s in ('-0', '') else s
@@ -270,6 +301,11 @@ def troca(ents, nome, novo):
     return ents
 
 
+def nome_pdf(k):
+    """Nome PDF com os escapes #xx desfeitos."""
+    return re.sub(rb'#([0-9A-Fa-f]{2})', lambda m: bytes([int(m.group(1), 16)]), k)
+
+
 def ref(v):
     r = X.refs(v)
     return r[0] if r else None
@@ -301,8 +337,20 @@ class Doc(object):
         return X.corpo(self.dados, self.idx, oid)
 
     def resolve(self, v):
-        r = ref(v)
-        return self.obj(r) if r is not None else v
+        """O valor, ou o objeto apontado se o valor for SÓ uma referência.
+
+        `<</Font<</F1 3 0 R>>>>` é um dicionário direto, não uma referência:
+        seguir a primeira referência de dentro dele trocava os recursos da
+        página pelo dicionário da fonte.
+        """
+        m = re.fullmatch(rb'\s*(\d+)\s+(\d+)\s+R\s*', v)
+        if m is None:
+            return v
+        oid = int(m.group(1))
+        e = self.idx.xref.get(oid)
+        if oid not in self.idx.corpos and (e is None or e.tipo != 1):
+            erro(-20903, 'referência %d 0 R a objeto inexistente' % oid)
+        return self.obj(oid).strip()
 
     def hibrido(self):
         return any(valor(self._trailer_de(off), b'XRefStm') is not None
@@ -330,7 +378,7 @@ class Doc(object):
                     h[k] = v
             tipo = valor(ents, b'Type')
             if tipo == b'/Pages':
-                for kid in X.refs(valor(ents, b'Kids') or b'[]'):
+                for kid in kids(self, ents):
                     desce(kid, h, profundidade + 1)
             else:
                 out.append((oid, ents, h))
@@ -339,36 +387,184 @@ class Doc(object):
         return cat, raiz, out
 
 
+def _so_refs(v, o_que):
+    """Array de referências -> [oid]. Qualquer outra coisa no array é recusa."""
+    t = v.strip()
+    if t[:1] != b'[' or t[-1:] != b']':
+        erro(-20903, '%s deveria ser um array' % o_que)
+    corpo = t[1:-1]
+    achadas = re.findall(rb'(\d+)\s+(\d+)\s+R', corpo)
+    if re.sub(rb'\d+\s+\d+\s+R', b'', corpo).strip():
+        erro(-20903, '%s com elemento que não é referência' % o_que)
+    return [int(a) for a, _ in achadas]
+
+
+def kids(doc, ents):
+    """Os /Kids de um nó /Pages, direto ou num objeto à parte."""
+    v = valor(ents, b'Kids')
+    return [] if v is None else _so_refs(doc.resolve(v), '/Kids')
+
+
+def numero(doc, v):
+    """Número direto ou indireto -> Decimal."""
+    t = doc.resolve(v).strip()
+    try:
+        return dec(t.decode('ascii'))
+    except Exception:                                              # noqa: BLE001
+        erro(-20903, 'número inválido: %r' % t[:40])
+
+
 def _caixa(doc, v):
-    nums = [float(x) for x in re.findall(rb'-?\d+(?:\.\d+)?', doc.resolve(v))]
-    return nums[:4]
+    t = doc.resolve(v).strip()
+    if t[:1] != b'[' or t[-1:] != b']':
+        erro(-20903, 'caixa da página não é array')
+    itens = t[1:-1].split()
+    if len(itens) != 4:
+        erro(-20903, 'caixa da página sem quatro números')
+    return [numero(doc, x) for x in itens]
 
 
-def _conteudo(doc, ents):
-    """Bytes decodificados do /Contents da página."""
+def fluxos_conteudo(doc, ents):
+    """oids dos fluxos do /Contents: referência a fluxo, array direto, ou
+    referência a um objeto que é o array. Ausente: página vazia."""
     v = valor(ents, b'Contents')
     if v is None:
-        return b''
-    refs = X.refs(v) if v[:1] == b'[' else [ref(v)]
+        return []
+    alvo = doc.resolve(v)
+    if alvo.lstrip()[:1] == b'[':
+        oids = _so_refs(alvo, '/Contents')
+    else:
+        m = re.fullmatch(rb'\s*(\d+)\s+\d+\s+R\s*', v)
+        if m is None:
+            erro(-20903, '/Contents não é fluxo nem array')
+        oids = [int(m.group(1))]
+    for oid in oids:
+        e = doc.idx.xref.get(oid)
+        if e is None or e.tipo == 0:
+            erro(-20903, '/Contents aponta objeto %d inexistente' % oid)
+        if e.tipo != 1:                     # dentro de object stream: não é fluxo
+            erro(-20903, '/Contents aponta objeto %d que não é fluxo' % oid)
+        dic, _ = X.corpo_do_objeto(doc.dados, e.a)
+        if not doc.dados[e.a + len(dic):].startswith(b'stream'):
+            erro(-20903, '/Contents aponta objeto %d que não é fluxo' % oid)
+    return oids
+
+
+def _conteudo(doc, oids):
+    """Bytes decodificados dos fluxos de conteúdo, concatenados."""
     out = b''
-    for r in refs:
-        e = doc.idx.xref.get(r)
-        if e is None or e.tipo != 1:
-            continue
-        dic, dados = X.corpo_do_objeto(doc.dados, e.a)
-        out += X.descomprimir(dic, dados) + b'\n'
+    for oid in oids:
+        dic, dados = X.corpo_do_objeto(doc.dados, doc.idx.xref[oid].a)
+        try:
+            out += X.descomprimir(dic, dados) + b'\n'
+        except Exception:                                          # noqa: BLE001
+            erro(-20906, 'fluxo de conteúdo %d com filtro não suportado' % oid)
     return out
 
 
-def _qQ_equilibrado(conteudo):
-    """Q sem q correspondente? Conta os operadores, fora de strings."""
-    sem_strings = re.sub(rb'\((?:\\.|[^\\)])*\)', b'()', conteudo)
-    nivel = 0
-    for tok in re.findall(rb'(?<![^\s\]>)])[qQ](?=[\s\[<(/]|$)', sem_strings):
-        nivel += 1 if tok == b'q' else -1
-        if nivel < 0:
-            return False
-    return True
+# ─────────────────────── operadores do fluxo de conteúdo ──────────────────────
+_WS = b' \t\r\n\x0c\x00'
+_DELIM = b'()<>[]{}/%'
+
+
+def operadores(c):
+    """Os operadores do fluxo de conteúdo, na ordem, fora de comentários,
+    strings, nomes, dicionários e dados de imagem inline.
+
+    Recusa (ValueError) o que não sabe ler: string sem fim, hexadecimal com
+    caractere estranho, delimitador solto, imagem inline sem `EI`.
+    """
+    i, n = 0, len(c)
+    while i < n:
+        ch = c[i:i + 1]
+        if ch in _WS:
+            i += 1
+        elif ch == b'%':                                   # comentário até o fim da linha
+            while i < n and c[i:i + 1] not in b'\r\n':
+                i += 1
+        elif ch == b'(':                                   # string literal, aninhada
+            nivel = 0
+            while True:
+                if i >= n:
+                    raise ValueError('string literal sem fim')
+                b = c[i:i + 1]
+                if b == b'\\':
+                    i += 2
+                    continue
+                if b == b'(':
+                    nivel += 1
+                elif b == b')':
+                    nivel -= 1
+                    if nivel == 0:
+                        i += 1
+                        break
+                i += 1
+        elif c[i:i + 2] in (b'<<', b'>>'):
+            i += 2
+        elif ch == b'<':                                   # string hexadecimal
+            j = c.find(b'>', i)
+            if j < 0 or not re.fullmatch(rb'[0-9A-Fa-f \t\r\n\x0c\x00]*', c[i + 1:j]):
+                raise ValueError('string hexadecimal inválida')
+            i = j + 1
+        elif ch in b'[]{}':
+            i += 1
+        elif ch in b')>':
+            raise ValueError('delimitador %r solto' % ch)
+        else:                                              # nome, número ou operador
+            j = i + 1
+            while j < n and c[j:j + 1] not in _WS and c[j:j + 1] not in _DELIM:
+                j += 1
+            tok = c[i:j]
+            i = j
+            if ch == b'/' or re.fullmatch(rb'[+-]?(\d+\.?\d*|\.\d+)', tok) \
+                    or tok in (b'true', b'false', b'null'):
+                continue
+            yield tok
+            if tok == b'BI':
+                i = _fim_imagem_inline(c, i)
+
+
+def _fim_imagem_inline(c, i):
+    """Pula o dicionário e os dados de uma imagem inline; devolve o índice
+    depois do `EI`. Os dados são binários: com `/L` ou `/Length` (PDF 2.0) o
+    tamanho é o declarado; sem eles, termina no primeiro `EI` cercado de
+    espaço — a regra que os leitores usam."""
+    m = re.compile(rb'(?:^|[' + re.escape(_WS) + rb'])ID[' + re.escape(_WS) + rb']')
+    a = m.search(c, i)
+    if a is None:
+        raise ValueError('imagem inline sem ID')
+    cab = c[i:a.start()]
+    ini = a.end()
+    tam = re.search(rb'/(?:L|Length)\s+(\d+)', cab)
+    if tam:
+        fim = ini + int(tam.group(1))
+        if not re.match(rb'[' + re.escape(_WS) + rb']*EI(?:[' + re.escape(_WS) + rb']|$)',
+                        c[fim:]):
+            raise ValueError('imagem inline com /L que não termina em EI')
+        return c.index(b'EI', fim) + 2
+    e = re.compile(rb'[' + re.escape(_WS) + rb']EI(?=[' + re.escape(_WS) + rb']|$)').search(c, ini)
+    if e is None:
+        raise ValueError('imagem inline sem EI')
+    return e.end()
+
+
+def q_equilibrado(conteudo):
+    """O conteúdo da página fecha todo `q` que abre, e não fecha nenhum que não
+    abriu? Os dois desequilíbrios quebram o envoltório `q … Q`: `Q` a mais
+    desfaz o `q` do carimbo; `q` a mais faz o `Q` do carimbo fechar o estado
+    da página, e o desenho sai com a matriz e as cores que ela deixou."""
+    try:
+        nivel = 0
+        for op in operadores(conteudo):
+            if op == b'q':
+                nivel += 1
+            elif op == b'Q':
+                nivel -= 1
+                if nivel < 0:
+                    return 'Q sem q'
+        return None if nivel == 0 else 'q sem Q'
+    except ValueError as e:
+        return 'conteúdo que a referência não interpreta (%s)' % e
 
 
 # ──────────────────────────────── opções ──────────────────────────────────────
@@ -377,28 +573,46 @@ PADRAO = {
     'position': None,
     'appearance.title': 'Carimbo de integridade',
     'appearance.font': 'Helvetica',
-    'appearance.font_size': 8,
+    'appearance.font_size': D(8),
     'appearance.show_date': True,
     'appearance.show_size': True,
     'appearance.show_full_hash': False,
     'appearance.border': True,
     'qr.enabled': False,
-    'qr.size': 20,
+    'qr.size': D(20),
     'qr.url': None,
 }
+NUMERO = (int, float, decimal.Decimal)
 TIPOS = {
     'placement': str, 'appearance.title': str, 'appearance.font': str,
-    'appearance.font_size': (int, float), 'appearance.show_date': bool,
+    'appearance.font_size': NUMERO, 'appearance.show_date': bool,
     'appearance.show_size': bool, 'appearance.show_full_hash': bool,
-    'appearance.border': bool, 'qr.enabled': bool, 'qr.size': (int, float),
-    'qr.url': str, 'position.x': (int, float), 'position.y': (int, float),
+    'appearance.border': bool, 'qr.enabled': bool, 'qr.size': NUMERO,
+    'qr.url': str, 'position.x': NUMERO, 'position.y': NUMERO,
     'position.unit': str, 'date': str,
 }
+GRUPOS = ('appearance', 'qr', 'position')
+
+
+def data_valida(s):
+    """AAAA-MM-DDTHH:MI:SSZ com componentes que existem no calendário."""
+    m = re.fullmatch(r'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z', s)
+    if m is None:
+        return False
+    try:
+        datetime.datetime(*(int(x) for x in m.groups()))
+    except ValueError:
+        return False
+    return True
 
 
 def opcoes(op):
-    """p_options -> dicionário plano validado. Recusa o que não conhece."""
-    op = op or {}
+    """p_options -> dicionário plano validado. Recusa o que não conhece.
+
+    Os números saem daqui já arredondados por `q2`: desenho, `/Params` e
+    canônica usam o mesmo valor, na emissão e na reconstrução.
+    """
+    op = {} if op is None else op
     plano = {}
 
     def achata(prefixo, d):
@@ -407,6 +621,10 @@ def opcoes(op):
         for k, v in d.items():
             nome = (prefixo + '.' + k) if prefixo else k
             if isinstance(v, dict):
+                # só os três grupos são objetos; vazio ou não, outro nome é
+                # propriedade desconhecida
+                if prefixo or k not in GRUPOS:
+                    erro(-20901, 'opção desconhecida: %s' % nome)
                 achata(nome, v)
             else:
                 plano[nome] = v
@@ -414,9 +632,14 @@ def opcoes(op):
     for k, v in plano.items():
         if k not in TIPOS:
             erro(-20901, 'opção desconhecida: %s' % k)
-        if isinstance(v, bool) and TIPOS[k] in ((int, float),):
-            erro(-20901, '%s deveria ser número' % k)
-        if not isinstance(v, TIPOS[k]):
+        if TIPOS[k] is NUMERO:
+            if isinstance(v, bool) or not isinstance(v, NUMERO):
+                erro(-20901, '%s deveria ser número' % k)
+            try:
+                plano[k] = q2(v)
+            except (ValueError, decimal.InvalidOperation):
+                erro(-20901, '%s não é um número finito' % k)
+        elif not isinstance(v, TIPOS[k]):
             erro(-20901, '%s com tipo errado' % k)
     o = dict(PADRAO)
     for k in PADRAO:
@@ -437,10 +660,12 @@ def opcoes(op):
             erro(-20901, 'position.unit só aceita mm')
         if 'position.x' not in plano or 'position.y' not in plano:
             erro(-20901, 'position exige x e y')
-        o['position'] = (float(plano['position.x']), float(plano['position.y']))
+        o['position'] = (plano['position.x'], plano['position.y'])
+        if o['position'][0] < 0 or o['position'][1] < 0:
+            erro(-20901, 'position fora da página')
     if 'date' in plano:
-        if not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', plano['date']):
-            erro(-20901, 'date deve ser AAAA-MM-DDTHH:MI:SSZ')
+        if not data_valida(plano['date']):
+            erro(-20901, 'date deve ser uma data válida AAAA-MM-DDTHH:MI:SSZ')
         o['date'] = plano['date']
     return o
 
@@ -456,7 +681,7 @@ def params(o):
 def texto_param(v):
     if isinstance(v, bool):
         return 'true' if v else 'false'
-    if isinstance(v, (int, float)):
+    if isinstance(v, NUMERO):
         return num(v)
     return v
 
@@ -479,7 +704,9 @@ def params_de_pdf(txt):
         elif v in (b'true', b'false'):
             out[nome] = v == b'true'
         else:
-            out[nome] = float(v) if b'.' in v else int(v)
+            if not re.fullmatch(rb'-?\d+(\.\d{1,2})?', v):
+                raise ValueError('número fora do formato 1: %r' % v)
+            out[nome] = D(v.decode('ascii'))
     return out
 
 
@@ -490,7 +717,7 @@ def opcoes_de_params(p):
         if k in o:
             o[k] = v
     if 'position.x' in p:
-        o['position'] = (float(p['position.x']), float(p['position.y']))
+        o['position'] = (p['position.x'], p['position.y'])
     return o
 
 
@@ -520,7 +747,7 @@ def largura(texto, corpo):
     if _LARG is None:
         import font_reference
         _LARG = font_reference.larguras('Helvetica')
-    return sum(_LARG[c] for c in texto.encode('cp1252')) * corpo / 1000.0
+    return D(sum(_LARG[c] for c in texto.encode('cp1252'))) * corpo / 1000
 
 
 def linhas(o, nivel, hsh, tam, data):
@@ -537,29 +764,35 @@ def linhas(o, nivel, hsh, tam, data):
     return out
 
 
-def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz):
-    """O fluxo de conteúdo do carimbo, no formato 1."""
-    corpo = float(o['appearance.font_size'])
-    entre = corpo * 1.25
+def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONTE):
+    """O fluxo de conteúdo do carimbo, no formato 1. Toda conta em Decimal."""
+    corpo = dec(o['appearance.font_size'])
+    entre = corpo * D('1.25')
     pad = 2 * MM
     ls = linhas(o, nivel, hsh, tam, data)
     larg_txt = max(largura(t, corpo) for t in ls)
     alt_txt = entre * (len(ls) - 1) + corpo
-    qr_lado = o['qr.size'] * MM if o['qr.enabled'] else 0
+    qr_lado = dec(o['qr.size']) * MM if o['qr.enabled'] else D(0)
     larg = pad + larg_txt + pad + (qr_lado + pad if qr_lado else 0)
     alt = max(alt_txt, qr_lado) + 2 * pad
     if o['position'] is not None:
-        s, topo = o['position'][0] * MM, alt_vis - o['position'][1] * MM
+        s, topo = dec(o['position'][0]) * MM, alt_vis - dec(o['position'][1]) * MM
     else:
         s, topo = 10 * MM, 10 * MM + alt
     base = topo - alt
+    # Sem detecção de área livre: o espaço é de quem gera o documento. Mas um
+    # carimbo que sai da área visível não é carimbo -- é configuração inválida.
+    if s < 0 or base < 0 or s + larg > larg_vis or topo > alt_vis:
+        erro(-20901, 'o carimbo (%s x %s pt em %s, %s) não cabe na área visível '
+             '(%s x %s pt)' % (num(larg), num(alt), num(s), num(base),
+                               num(larg_vis), num(alt_vis)))
     ops = [b'q', b' '.join(num(x).encode() for x in matriz) + b' cm',
            b'0 g 0 G']
     if o['appearance.border']:
         ops.append(b'0.5 w ' + b' '.join(num(x).encode() for x in (s, base, larg, alt)) + b' re S')
     y = topo - pad - corpo
     for t in ls:
-        ops.append(b'BT /' + NOME_FONTE + b' ' + num(corpo).encode() + b' Tf ' +
+        ops.append(b'BT /' + fonte + b' ' + num(corpo).encode() + b' Tf ' +
                    num(s + pad).encode() + b' ' + num(y).encode() + b' Td (' +
                    winansi(t) + b') Tj ET')
         y -= entre
@@ -640,19 +873,28 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
             (b'Resources', b'<</Font<</' + NOME_FONTE + b' %d 0 R>>>>' % n_font),
             (b'Contents', b'%d 0 R' % n_stamp)])
         r_ents = entradas(doc.obj(raiz))
-        kids = valor(r_ents, b'Kids').strip()
-        troca(r_ents, b'Kids', kids[:-1].rstrip() + b' %d 0 R]' % n_pag)
-        troca(r_ents, b'Count', str(int(valor(r_ents, b'Count')) + 1).encode())
+        # /Kids e /Count podem ser indiretos: a nova versão da raiz os escreve
+        # diretos, com a página nova no fim
+        lista = kids(doc, r_ents) + [n_pag]
+        troca(r_ents, b'Kids', b'[' + b' '.join(
+            b'%d %d R' % (k, doc.gen.get(k, 0)) if k < size else b'%d 0 R' % k
+            for k in lista) + b']')
+        troca(r_ents, b'Count', num(numero(doc, valor(r_ents, b'Count') or b'0') + 1).encode())
         objs[raiz] = dicionario(r_ents)
         objs[n_q] = _stream(b'q')
         objs[n_Q] = _stream(b'Q')
+        nome_fonte = NOME_FONTE
     else:
         oid_pag, ents, h = pags[-1]
-        if not _qQ_equilibrado(_conteudo(doc, ents)):
-            erro(-20906, 'conteúdo da página com Q sem q')
+        oids_cont = fluxos_conteudo(doc, ents)
+        problema = q_equilibrado(_conteudo(doc, oids_cont))
+        if problema:
+            erro(-20906, 'conteúdo da página: %s' % problema)
         caixa = _caixa(doc, h.get(b'CropBox') or h.get(b'MediaBox') or b'[0 0 595 842]')
-        rot = int(h.get(b'Rotate', b'0'))
-        matriz, (lv, av) = matriz_visivel(caixa, rot)
+        rot = numero(doc, h.get(b'Rotate', b'0'))
+        if rot % 90:
+            erro(-20903, '/Rotate que não é múltiplo de 90')
+        matriz, (lv, av) = matriz_visivel(caixa, int(rot))
         ents = list(ents)
         for k in (b'MediaBox', b'CropBox', b'Rotate'):
             if valor(ents, k) is None and k in h:
@@ -660,18 +902,26 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
         res = entradas(doc.resolve(h.get(b'Resources', b'<<>>')))
         fontes = valor(res, b'Font')
         f_ents = entradas(doc.resolve(fontes)) if fontes is not None else []
-        f_ents.append((NOME_FONTE, b'%d 0 R' % n_font))
+        # nome livre, determinístico: PLFPDFStampF, PLFPDFStampF1, PLFPDFStampF2…
+        # comparado já com os #xx desfeitos, que /A#42 e /AB são o mesmo nome
+        usados = {nome_pdf(k) for k, _ in f_ents}
+        nome_fonte, i = NOME_FONTE, 0
+        while nome_fonte in usados:
+            i += 1
+            nome_fonte = NOME_FONTE + str(i).encode()
+        f_ents.append((nome_fonte, b'%d 0 R' % n_font))
         troca(res, b'Font', dicionario(f_ents))
         troca(ents, b'Resources', dicionario(res))
-        cont = valor(ents, b'Contents')
-        meio = b'' if cont is None else (cont.strip()[1:-1].strip() if cont[:1] == b'[' else cont)
+        # o /Contents é reescrito sempre como array direto dos fluxos, seja ele
+        # uma referência a fluxo, um array, ou uma referência a um array
+        meio = b' '.join(b'%d %d R' % (oid, doc.gen.get(oid, 0)) for oid in oids_cont)
         troca(ents, b'Contents', b'[%d 0 R ' % n_q + (meio + b' ' if meio else b'') +
               b'%d 0 R %d 0 R]' % (n_Q, n_stamp))
         objs[oid_pag] = dicionario(ents)
         objs[n_q] = _stream(b'q')
         objs[n_Q] = _stream(b'Q')
 
-    objs[n_stamp] = _stream(desenho(o, nivel, hsh, tam, data, lv, av, matriz))
+    objs[n_stamp] = _stream(desenho(o, nivel, hsh, tam, data, lv, av, matriz, nome_fonte))
     objs[n_font] = fonte
     objs[n_dic] = dicionario(dic)
     troca(cat, b'PLFPDF_Carimbo', b'%d 0 R' % n_dic)
@@ -763,7 +1013,13 @@ def stamp_pdf(pdf, options=None, key=None):
     p = params(o)
     m = mac(key, canonica(FORMATO, 'HMAC-SHA256', len(pdf), hsh, data, p), pdf) \
         if nivel == 'B' else None
-    rev = revisao(doc, o, nivel, hsh, m, data)
+    try:
+        rev = revisao(doc, o, nivel, hsh, m, data)
+    except ErroCarimbo:
+        raise
+    except Exception as e:                                         # noqa: BLE001
+        # estrutura que a leitura não esperava: recusa explícita, nunca saída
+        erro(-20903, 'estrutura do PDF inválida: %s' % e)
     final = pdf + rev
     info = {'format_version': FORMATO, 'level': nivel,
             'algorithm': 'HMAC-SHA256' if nivel == 'B' else 'SHA-256',
@@ -775,17 +1031,56 @@ def stamp_pdf(pdf, options=None, key=None):
     return final, info
 
 
-def _fins_de_revisao(d):
-    """Posições logo depois de cada %%EOF (com a quebra de linha que o segue)."""
-    out = []
-    for m in re.finditer(rb'%%EOF', d):
-        f = m.end()
-        if d[f:f + 2] == b'\r\n':
-            f += 2
-        elif d[f:f + 1] in (b'\n', b'\r'):
-            f += 1
-        out.append(f)
-    return out
+_FECHO = rb'startxref[ \t\r\n\x0c\x00]+(\d+)[ \t\r\n\x0c\x00]+%%EOF(?:\r\n|\r|\n)?'
+
+
+def fins_de_revisao(d):
+    """Onde termina cada revisão, da mais antiga para a mais nova.
+
+    Não é toda ocorrência de `%%EOF`: esses bytes aparecem dentro de fluxos e
+    strings. Uma revisão é uma seção de xref da cadeia de `/Prev`, e termina
+    no `startxref <offset dela> %%EOF` que vem depois dela. A cadeia começa no
+    ÚLTIMO fecho completo do arquivo; o que vier depois dele não é revisão.
+
+    Levanta ValueError se a cadeia não se lê.
+    """
+    fechos = list(re.finditer(_FECHO, d))
+    if not fechos:
+        raise ValueError('nenhum startxref … %%EOF')
+    off = int(fechos[-1].group(1))
+    fins, vistos = [], set()
+    while off is not None:
+        if off in vistos or len(vistos) >= X.MAX_SECOES or off >= len(d):
+            raise ValueError('cadeia de /Prev inválida')
+        vistos.add(off)
+        if d[off:off + 4] == b'xref':
+            t = d.find(b'trailer', off)
+            if t < 0:
+                raise ValueError('xref sem trailer em %d' % off)
+            tr = d[t + 7:].lstrip()
+            ini_tr = len(d) - len(tr)
+            trailer = entradas(tr[:_fim_valor(tr, 0)])
+            depois = ini_tr + _fim_valor(tr, 0)
+        else:
+            dic, dados = X.corpo_do_objeto(d, off)
+            if X.dict_value(dic, b'/Type') != b'/XRef':
+                raise ValueError('objeto em %d não é /Type /XRef' % off)
+            trailer = entradas(dic[dic.index(b'<<'):])
+            ini = off + len(dic) + 6                    # depois de 'stream'
+            ini += 2 if d[ini:ini + 2] == b'\r\n' else (1 if d[ini:ini + 1] in b'\r\n' else 0)
+            depois = ini + len(dados)
+        fecho = next((m for m in fechos if m.start() >= depois and int(m.group(1)) == off),
+                     None)
+        if fecho is None:
+            raise ValueError('revisão em %d sem startxref … %%EOF' % off)
+        fins.append(fecho.end())
+        prev = valor(trailer, b'Prev')
+        off = int(prev) if prev is not None else None
+    return sorted(set(fins))
+
+
+def _so_espaco(b):
+    return not b.strip(b' \t\r\n\x0c\x00')
 
 
 def verify_stamp(pdf, key=None, require=None):
@@ -802,32 +1097,29 @@ def verify_stamp(pdf, key=None, require=None):
         r.update(extra)
         return r
 
-    # 1. a revisão do carimbo, da mais nova para a mais antiga
+    # 1. a revisão do carimbo, pela cadeia de /Prev, da mais nova para a mais
+    #    antiga. Toda revisão da cadeia tem de se ler: uma que não se lê é
+    #    arquivo corrompido, e pular para a anterior daria NO_STAMP a um PDF
+    #    carimbado.
     achado = None
-    fins = _fins_de_revisao(pdf)
-    if not fins:
-        return fim('INVALID_PDF')
-    for f in reversed(fins):
-        try:
+    try:
+        fins = fins_de_revisao(pdf)
+        for f in reversed(fins):
             d = Doc(pdf[:f])
-            cat = entradas(d.obj(d.idx.root))
-        except Exception:                                          # noqa: BLE001
-            # a revisão mais nova tem de se ler: se não se lê, o arquivo está
-            # corrompido, e pular para a anterior daria NO_STAMP a um PDF
-            # carimbado. Só as anteriores podem ser puladas -- um %%EOF dentro
-            # de um fluxo binário não é fim de revisão.
-            if f == fins[-1]:
-                return fim('INVALID_PDF')
-            continue
-        v = valor(cat, b'PLFPDF_Carimbo')
-        if v is not None:
-            achado = (f, d, v)
-            break
+            v = valor(entradas(d.obj(d.idx.root)), b'PLFPDF_Carimbo')
+            if v is not None:
+                achado = (f, d, v)
+                break
+    except ErroCarimbo:
+        return fim('INVALID_PDF')
+    except Exception:                                              # noqa: BLE001
+        return fim('INVALID_PDF')
     if achado is None:
-        try:
-            Doc(pdf)
-        except Exception:                                          # noqa: BLE001
-            return fim('INVALID_PDF')
+        # Sem carimbo na cadeia, mas com bytes depois da última revisão
+        # completa: o arquivo foi cortado no meio de uma revisão -- a do
+        # carimbo, se ele existia. Dizer NO_STAMP afirmaria que nunca houve.
+        if not _so_espaco(pdf[fins[-1]:]):
+            return fim('TRUNCATED')
         return fim('NO_STAMP')
     f_rev, d_rev, v = achado
 
