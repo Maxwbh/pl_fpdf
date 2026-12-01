@@ -1,6 +1,6 @@
 # PL_FPDF Roadmap
 
-**Versão Atual:** 3.4.0 | **Atualizado:** 2026-11-07
+**Versão Atual:** 3.4.0 | **Atualizado:** 2026-12-01
 
 ### Como ler este documento
 
@@ -320,6 +320,32 @@ passaram a ser conferidos por decodificadores reais.
 > diagnósticos), **escrever o inflate** com referência validada no zlib, e só
 > então **ler as estruturas**, com referência validada no MuPDF. Nenhuma das
 > três cabia em uma semana, e pular a primeira teria custado as outras duas.
+
+---
+
+### Carimbo de integridade — sem versão definida
+
+**Prioridade:** a definir · **Origem:** pedido do mantenedor (dez/2026), não a
+medição de uso · **História:** [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página)
+
+O PDF sai com um carimbo na última página que permite conferir se o arquivo é
+o mesmo que foi emitido. O carimbo vem numa **atualização incremental**: a
+revisão original fica intacta, byte a byte, e o hash é calculado sobre ela.
+Validar é cortar o arquivo no fim da revisão original, recalcular e comparar —
+e reconstruir a revisão do carimbo, para que ela não esconda nenhuma outra
+alteração da página.
+
+| Feature | Status |
+|---------|--------|
+| SHA-256 e HMAC-SHA256 em PL/SQL sobre BLOB, sem `DBMS_CRYPTO` | Pendente |
+| Revisão incremental com o carimbo na última página (texto e QR opcional), também sobre PDF com xref em stream; dados no catálogo sob `/PLFPDF_Carimbo` | Pendente |
+| `StampPDF` — nível A (hash) e nível B (HMAC com chave de quem chama) | Pendente |
+| `VerifyStamp` — confere hash ou HMAC e reconstrói a revisão do carimbo | Pendente |
+| Nível C (registro de emissão e página de validação) | **Fora da biblioteca**: sistema de quem usa; a biblioteca só devolve os dados e imprime a URL recebida |
+
+**Não é assinatura digital**, que continua em "Fora de escopo": não há
+certificado, cadeia nem PKCS#7. E a biblioteca continua sem gravar nada — a
+chave do nível B entra por parâmetro e não é guardada.
 
 ---
 
