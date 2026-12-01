@@ -14,6 +14,14 @@ histórico técnico do `docs/MANUTENCAO.md`.
 Cada história se pretende auto-suficiente: quem pegar uma não deveria precisar
 reconstruir o raciocínio, só ler e executar.
 
+**O que toda história traz**, desde dezembro/2026: na abertura, uma linha com
+**estado**, **iniciativa** do roadmap e **prioridade**; depois a história
+(como, quero, para), o escopo, a definição técnica, os critérios de aceite,
+os cenários essenciais de teste e, quando houver, as **decisões pendentes**
+que bloqueiam o desenvolvimento. História concluída não é reescrita: o que
+foi especificado antes fica como estava, e a diferença para o que foi
+entregue vem marcada.
+
 ---
 
 ## Ordem e dependências
@@ -21,10 +29,14 @@ reconstruir o raciocínio, só ler e executar.
 ```
 HU-00 (medicao)      CONCLUIDA
    |
-   +--> HU-01 WinAnsi   CONCLUIDA na 3.4.0 ---> HU-03 Sumario e marcadores
-   |         (o /Title do marcador tem o mesmo defeito de acento)
+   +--> HU-01 WinAnsi   CONCLUIDA na 3.4.0
    |
    +--> HU-02 Subset de TTF   (independente; pode ir em paralelo)
+
+HU-03  links e marcadores, em tres entregas: 03A link interno --> 03B
+       marcadores; 03C sumario depende das duas. Independe da HU-01: o
+       /Title do marcador e text string do PDF, nao texto de fonte WinAnsi
+       (a dependencia que este diagrama mostrava foi corrigida em dez/2026)
 
 HU-04  fora da fila — reavaliar so com norma citavel
 HU-05  levantamento; nao bloqueia ninguem
@@ -32,6 +44,7 @@ HU-06  carimbo de integridade; independente, pedido do mantenedor
        (nao vem da medicao)
 HU-07  tabela com paginacao automatica; independente
 HU-08  homologacao APEX; independente, validacao e nao codigo
+HU-09  codificacao das strings de metadados (/Info); correcao, independente
 ```
 
 HU-00 vinha antes porque podia **mudar o tamanho** da HU-01: se a tabela de
@@ -73,9 +86,9 @@ end loop;
 ```
 
 A chave e `chr(i)`. O `docs/MANUTENCAO.md` desta base já documenta que **`CHR(n)` não
-devolve um byte**: devolve o caractere daquele ponto de código no charset do
-banco, e em AL32UTF8 todo valor de 128 a 255 sai com dois bytes — ou nem sai,
-porque 0x80..0xFF sozinho não e UTF-8 valido.
+devolve um byte**: devolve o caractere cuja codificação, no charset do banco,
+é o valor `n`. Em AL32UTF8, os valores de 128 a 255 sozinhos não são UTF-8
+válido.
 
 Se as 128 chaves altas saem invalidas, colididas ou iguais entre si, então
 `GetStringWidth` de qualquer texto acentuado devolve número errado. E largura
@@ -114,12 +127,18 @@ lado errado.
 
 As três perguntas, na ordem em que foram feitas:
 
-1. **`chr(i)` de 128 a 255 devolve 128 valores distintos?** Sim. Os 256
-   devolvem 256 chaves distintas, e nenhuma colide. A suposição de que
-   `0x80..0xFF` sairia inválido em AL32UTF8 confundiu **byte** com **ponto de
-   código**: `CHR(231)` não pede o byte `0xE7`, pede o caractere U+00E7, que
-   existe e e um só. O que o `docs/MANUTENCAO.md` documenta e que ele não
-   devolve *um byte* — não que devolva chave invalida.
+1. **`chr(i)` de 128 a 255 devolve 128 valores distintos?** No 19c
+   medido, sim: os 256 devolveram 256 chaves distintas, e nenhuma colidiu.
+   **Correção de dezembro/2026 à explicação, não ao resultado.** Esta linha
+   dizia que `CHR(231)` "pede o caractere U+00E7". Não pede: a documentação
+   da Oracle define o `CHR(n)` pelo **equivalente binário** de `n` no charset
+   do banco, e diz que, em charset multibyte, um valor que não é um ponto de
+   código inteiro **não é validado e dá resultado indeterminado**. Em
+   AL32UTF8, `CHR(231)` é um desses casos. As chaves distintas do 19c eram
+   um comportamento indeterminado que por acaso servia — e o **Oracle 26ai**
+   mostrou isso: lá, o mesmo `CHR(i)` levanta `ORA-29275` de 194 a 244, que
+   é por que a 3.3.0 não funciona no 26ai e a 3.4.0 tirou o `CHR(i)` da
+   tabela de larguras.
 2. **`GetStringWidth` do acentuado bate com o AFM?** Sim, quando chega a
    consultar. E o valor certo e o **mesmo do glifo base**: nas 14 fontes
    padrão o acentuado tem a largura de avanço do caractere que acentua — `a` e
@@ -149,6 +168,11 @@ desta história — o motivo foi medido, não escolhido.
 **Peso: o mais alto da fila.** Não é funcionalidade que falta — é defeito na
 superfície mais usada da biblioteca.
 
+> **Como ler esta história.** Do "O defeito" até "Como testar" está a
+> **especificação original**, de setembro/2026, guardada como foi escrita —
+> com uma correção marcada no caso de uso 3. O **resultado da investigação**
+> está na HU-00, e a **implementação entregue**, em "Como ficou".
+
 **Como** desenvolvedor que gera boleto, nota e relatório em português,
 **quero** que `Cell`, `MultiCell`, `Write`, `Text` e os overlays escrevam
 acento corretamente com as fontes padrão,
@@ -175,9 +199,11 @@ Está mascarado hoje porque os exemplos da base evitam acento.
 2. **Relatório administrativo.** Cabeçalho "Relatório de Produção — Marco" com
    `Cell` centralizada: hoje sai com dois glifos errados **e** desalinhada, se
    a HU-00 confirmar o defeito de largura.
-3. **Recusa explicita.** Um título que traga travessão `—` ou aspas curvas
-   `""` — caracteres que **não existem** no cp1252 na posição esperada. O
-   sistema deve **avisar**, não desenhar lixo em silêncio.
+3. **Recusa explicita.** Um título que traga um caractere que **não existe**
+   no cp1252 — um ideograma como `漢`, ou o `≤` — deve **avisar**, não
+   desenhar lixo em silêncio. *Corrigido em dezembro/2026: o exemplo era o
+   travessão `—` e as aspas curvas `“ ”`, e eles **existem** no cp1252
+   (0x97, 0x93 e 0x94); a entrega os converte.*
 
 ### Definição da lógica
 
@@ -207,7 +233,7 @@ meio de um caractere multibyte não volta como ele.
 **Passo 3 — a recusa.** Caractere sem correspondente no cp1252 levanta erro
 próprio, com o caractere e a posição na mensagem. Não trocar por `?` nem
 descartar. E o princípio 2 da base: recusar em vez de entregar errado. Um
-travessão virando `?` em silêncio e o tipo de defeito que só aparece quando o
+`≤` virando `?` em silêncio e o tipo de defeito que só aparece quando o
 documento já foi assinado.
 
 **Passo 4 — onde chamar.** Na saída de texto, e **só quando a fonte for
@@ -292,6 +318,9 @@ referência em `dev/scripts/winansi_reference/`; testes em
 ---
 
 ## HU-02 — Fonte embutida sem carregar a fonte inteira
+
+**Estado:** proposta, quase pronta — falta a referência do passo 2 ·
+**Iniciativa:** R-02 · **Prioridade:** P1 (proposta).
 
 **Peso: alto, e o único item da fila com impacto medido em número.**
 
@@ -414,6 +443,54 @@ por exemplo). Padrão ligado.
   sabe tratar, fonte com `CFF` em vez de `glyf` — sai **inteiro e avisado**,
   ou é recusado. Nunca podado errado em silêncio.
 
+### Escopo e regras da primeira entrega
+
+Fechado na revisão de dezembro/2026, antes de qualquer código:
+
+- **HU02-A — a redução precisa ser medida de novo.** A tabela de "A medida" é
+  do `fontTools`, que **renumera** os glifos. Manter os GID deixa a `loca` e a
+  `hmtx` do tamanho da fonte inteira (4 bytes por glifo cada, numa DejaVuSans
+  de quase 6 mil glifos), só que comprimíveis. A referência do passo 2 mede a
+  redução **da estratégia escolhida**; se ela ficar longe da medida, a
+  renumeração volta à mesa.
+- **HU02-B — fontes suportadas.** Só **TrueType estática com `glyf` e
+  `loca`** é podada. O resto não é podado, e o que acontece com ele hoje,
+  conferido no código em dezembro/2026:
+  - **coleção (`.ttc`)**: recusada com `-20202` já na carga — continua assim;
+  - **fonte variável** (`fvar`): o parser não a distingue, e ela sai inteira,
+    com a instância padrão — continua inteira, sem subset;
+  - **OpenType com contornos `CFF`** (assinatura `OTTO`): o parser **aceita**,
+    e o emissor a grava como `/FontFile2`, que é o fluxo de TrueType. O certo
+    para CFF é `/FontFile3` com `/Subtype /OpenType`. **Suspeita de defeito,
+    não testada:** a referência do passo 2 confere com uma fonte CFF real; se
+    confirmar, a correção é recusar CFF até haver `/FontFile3`, e ela pode
+    sair antes do subset.
+- **HU02-C — subsets distintos após merge.** O prefixo de seis letras sai de
+  um hash do nome da fonte **e** do conjunto de glifos. Dois documentos com
+  a mesma fonte e conjuntos diferentes, juntados pelo `MergePDFs`, ficam com
+  prefixos diferentes; com o mesmo conjunto, com o mesmo prefixo — e a mesma
+  fonte, então não há conflito.
+- **HU02-D — `SetFontSubset`.** Vale para o documento inteiro, padrão ligado,
+  e é lido **na emissão** (`OutputBlob` e afins): o valor que conta é o do
+  momento em que o PDF é fechado. O `Reset` volta ao padrão.
+- **HU02-E — como o fallback é comunicado.** Fonte que sai inteira em vez de
+  podada (bit 0x0100, formato fora do escopo) é registrada no log da
+  biblioteca (`SetLogLevel`). Se isso basta, ou se quem chama precisa de uma
+  consulta por fonte depois da emissão, é decisão pendente.
+- **HU02-F — todo caminho de escrita.** O conjunto de glifos tem de juntar o
+  texto de **toda** forma de escrever com a fonte: `Cell`, `MultiCell`,
+  `Write`, `Text`, `CellRotated`, `WriteRotated`, o que os procedimentos de
+  cabeçalho e rodapé escrevem, e os dígitos que substituem o `{nb}` do
+  `SetAliasNbPages` — que só são conhecidos no fim, e por isso os dez dígitos
+  entram sempre que o alias estiver ligado.
+
+### Decisões pendentes
+
+- O canal do fallback (HU02-E).
+- Se a suspeita do CFF (HU02-B) se confirmar: recusar CFF, ou emitir
+  `/FontFile3`.
+- Manter GID ou renumerar, depois da medida da HU02-A.
+
 ### Critério de aceite
 
 - [ ] Referência Python validada contra MuPDF
@@ -431,7 +508,13 @@ por exemplo). Padrão ligado.
       que o resultado pede, `indexToLocFormat` coerente
 - [ ] Soma de cada tabela e `checkSumAdjustment` recalculados; a fonte
       abre no MuPDF e no `fontTools` sem aviso
-- [ ] Prefixo de subset no `/BaseFont` e no `/FontName`
+- [ ] Prefixo de subset no `/BaseFont` e no `/FontName`, distinto por
+      conjunto de glifos, conferido num `MergePDFs` de dois documentos
+- [ ] Redução medida com a estratégia definitiva e registrada aqui
+- [ ] Texto de `Write`, `Text`, `CellRotated`, `WriteRotated`, cabeçalho,
+      rodapé e `{nb}` sai inteiro com a fonte podada
+- [ ] Fonte variável, `CFF` e `.ttc` não são podadas
+- [ ] `SetFontSubset` lido na emissão e devolvido ao padrão pelo `Reset`
 - [ ] Fonte que a poda não suporta sai inteira com aviso, ou é recusada
 
 ### Como testar
@@ -449,6 +532,10 @@ por exemplo). Padrão ligado.
 
 ## HU-03 — Sumario e marcadores de navegação
 
+**Estado:** proposta, em três entregas — HU-03A pronta para detalhar, 03B
+depois dela, 03C com decisão pendente · **Iniciativas:** R-03, R-04, R-05 ·
+**Prioridade:** P1 para 03A e 03B, P2 para 03C (proposta).
+
 **Peso: médio-alto.** 9 casos na fonte A, e a única estrutura da fila que o
 PDF resolve com dicionário simples — sem binário, sem codificação.
 
@@ -463,9 +550,9 @@ saem em ordem, cada uma com o seu critério:
 
 | Entrega | Iniciativa no ROADMAP | O que resolve |
 |---|---|---|
-| 1. Link interno | R-03 | Navegar de um ponto do documento para uma página — o que `AddLink`/`SetLink` prometem e hoje recusam com `ORA-20601` |
-| 2. Marcadores | R-04 | O painel lateral do leitor |
-| 3. Sumário automático | R-05 | A página de índice, com número e link |
+| HU-03A — Link interno | R-03 | Navegar de um ponto do documento para uma página — o que `AddLink`/`SetLink` prometem e hoje recusam com `ORA-20601` |
+| HU-03B — Marcadores | R-04 | O painel lateral do leitor |
+| HU-03C — Sumário automático | R-05 | A página de índice, com número e link |
 
 O link interno vem primeiro porque escreve o mesmo `/Dest` (página e posição)
 de que o marcador precisa; feito antes, o marcador só o reaproveita. O
@@ -519,10 +606,8 @@ o que o WinAnsi não tem — grego, cirílico, símbolos —, que num marcador n
 precisa de fonte.
 
 **Defeito latente achado ao revisar este passo:** o `/Info` do documento
-(`SetTitle`, `SetAuthor`, `SetSubject`, `SetKeywords`, `SetCreator`) passa
-hoje pelo `UTF8ToPDFString`, que converte para WinAnsi. Um título com "—" ou
-"€" sai trocado nas propriedades do documento. A correção é a mesma regra, e
-pode sair antes desta história.
+passa hoje pelo `UTF8ToPDFString`, que converte para WinAnsi. Registrado como
+correção separada, na **HU-09**, para não bloquear esta história.
 
 **Passo 5 — o sumario visível e outro problema, e o mais chato.** A página com
 os títulos e os números exige saber o número da página de cada capítulo, que
@@ -531,11 +616,56 @@ base já usa: escrever um marcador no lugar e substituir na emissão. **Sugestã
 de escopo:** entregar os marcadores primeiro (que são baratos e já resolvem
 navegação) e tratar o sumario visível como história separada.
 
+*Revisão de dezembro/2026:* o marcador no lugar, como o `{nb}`, **não basta**
+para o sumário. O `{nb}` troca um texto por outro de tamanho parecido; o
+sumário **ocupa páginas**, e incluí-lo muda o número de página de tudo o que
+vem depois — inclusive os que ele mesmo lista. Ver as regras da HU-03C.
+
+### Regras fechadas em dezembro/2026
+
+**HU-03A — link interno.**
+
+- *Destino futuro:* `SetLink` para uma página que ainda não existe é aceito;
+  o destino só é resolvido no fechamento do documento.
+- *Link sem destino:* `AddLink` sem `SetLink` correspondente, ou `SetLink`
+  para página que não chegou a existir, faz o fechamento **recusar** com erro
+  claro, citando o identificador. Não sai link quebrado em silêncio.
+- *Identificador inválido* — que não veio de `AddLink` — continua recusado
+  com `-20601` na própria chamada.
+
+**Páginas e documentos manipulados** (vale para 03A e 03B). Esta entrega
+cobre o documento **gerado**. Nas operações sobre PDF carregado —
+`MergePDFs`, `RemovePage`, `SplitPDF`, `ExtractPages` —, a regra é **nenhum
+destino pendurado**: link ou marcador que aponta para página removida ou
+ausente do resultado é **descartado**, não deixado apontando para o nada. O
+que o copiador faz hoje com `/Annots`, `/Dest` e `/Outlines` de um PDF
+carregado é medido na referência antes de a regra virar código; levar os
+marcadores de um PDF carregado adiante é o item "ler os marcadores" do
+backlog.
+
+**HU-03C — paginação do sumário.** Três caminhos, e a escolha é decisão
+pendente:
+
+| Caminho | Como | Custo |
+|---|---|---|
+| Reservar | Quem chama diz quantas páginas o sumário ocupa; a biblioteca recusa se não couber | Simples; exige uma estimativa de quem chama |
+| Sumário no fim | Gera o sumário depois de tudo e o move para o começo | Depende de reordenar páginas (R-10) |
+| Duas passadas | O documento é gerado duas vezes: a primeira só mede | Correto em qualquer caso; dobra o custo e exige que a geração seja repetível |
+
+Para a primeira entrega, o caminho de menor risco é **reservar**.
+
+### Decisões pendentes
+
+- O caminho de paginação do sumário (HU-03C).
+- O código de erro do link sem destino, na faixa do assunto.
+
+
+
 ### Critério de aceite
 
 Separado pelas três entregas, que saem em momentos diferentes.
 
-**R-03 — Link interno**
+**HU-03A — Link interno (R-03)**
 
 - [ ] `AddLink` devolve um identificador e `SetLink` define página e posição;
       um `Link`, `Cell` ou `Write` com esse identificador navega até lá
@@ -543,10 +673,12 @@ Separado pelas três entregas, que saem em momentos diferentes.
       arquivo no MuPDF
 - [ ] Link para página que ainda não existe na hora da chamada funciona,
       porque o destino só é resolvido na emissão
+- [ ] `AddLink` sem `SetLink`, ou destino para página inexistente: o
+      fechamento recusa, citando o identificador
 - [ ] Identificador que não veio do `AddLink` continua recusado com `-20601`
 - [ ] O `MIGRATION.md` diz que `AddLink` e `SetLink` passaram a funcionar
 
-**R-04 — Marcadores**
+**HU-03B — Marcadores (R-04)**
 
 - [ ] Três níveis de hierarquia, encadeamento correto nos dois sentidos
 - [ ] `/Dest` de cada marcador aponta para a página certa, reaproveitando o
@@ -557,13 +689,15 @@ Separado pelas três entregas, que saem em momentos diferentes.
       leitores
 - [ ] Documento sem nenhum marcador continua sem `/Outlines` no catálogo
 - [ ] Marcador sobrevive ao `MergePDFs`, ou a limitação está documentada
+- [ ] Nenhum link nem marcador aponta para página que não está no resultado
+      de `MergePDFs`, `RemovePage`, `SplitPDF` ou `ExtractPages`
 
-**R-05 — Sumário automático**
+**HU-03C — Sumário automático (R-05)**
 
 - [ ] A página de sumário traz o título e o número de página de cada
       capítulo, e cada linha é um link interno
 - [ ] O número de página está certo mesmo quando o próprio sumário ocupa
-      mais de uma página
+      mais de uma página, pelo caminho de paginação escolhido
 - [ ] Funciona com cabeçalho e rodapé automáticos (`SetHeaderProc`,
       `SetFooterProc`)
 
@@ -582,8 +716,17 @@ história, de tamanho parecido.
 
 ## HU-04 — PDF marcado (tagged / PDF-UA) — fora da fila
 
+**Estado:** backlog · **Iniciativa:** R-14 · **Prioridade:** P3, reavaliar
+com norma citável.
+
 **Não está priorizada.** Registrada para não se perder, e para que a próxima
 pessoa a levantar o assunto encontre a análise em vez de refazê-la.
+
+**Duas coisas diferentes, que o título junta:** *PDF marcado* (tagged PDF) é
+a estrutura semântica do documento — a árvore `/StructTreeRoot`, a ordem de
+leitura, o texto alternativo. *PDF/UA* (ISO 14289) é a **conformidade** com
+requisitos de acessibilidade, verificada por validador. Ter a árvore não
+torna o documento conforme; é pré-requisito.
 
 **Por que saiu:** era o terceiro item por argumento de licitação pública. A
 medição o põe em **1 caso de 174** na fonte A — penúltimo, empatado com o
@@ -599,17 +742,29 @@ módulo que se acrescenta ao lado, e essa e a diferença entre ele e os outros
 três.
 
 **Gatilho para reavaliar:** exigência contratual concreta, ou norma que se
-possa citar. Nesse caso ele sobe direto, porque nenhuma biblioteca PL/SQL
-livre faz isso — deixa de ser paridade e vira diferencial.
+possa citar. Nesse caso ele sobe direto: nas bibliotecas PL/SQL livres
+consultadas em setembro/2026, nenhuma gerava PDF marcado — seria
+diferencial, não paridade. O levantamento não foi exaustivo, e a afirmação
+vale só para o que se consultou.
 
 ---
 
 ## HU-05 — Metade da API pública não tem chamador
 
+**Estado:** CONCLUÍDA em setembro/2026 · **Iniciativa:** — (achado da
+própria medição).
+
+**Os números abaixo são o retrato de setembro/2026, e estão aqui como
+histórico.** A situação atual, API por API, é a do `docs/TRACEABILITY.md`,
+gerado e conferido no CI: das 119 APIs do `PL_FPDF`, 118 têm teste ou
+amostra. O `PL_FPDF_UTIL` é auxiliar e é validado pelas funcionalidades do
+`PL_FPDF`, sem suíte própria — decisão do mantenedor.
+
 **Achado da própria medição, não veio de fora.**
 
-69 das 138 APIs públicas são exercitadas por `examples/` e `dev/tests/`. As
-outras 69 compilam, e ninguém as chama neste repositório.
+69 das 138 APIs públicas (as do `PL_FPDF` e as do `PL_FPDF_UTIL`, contadas
+juntas) eram exercitadas por `examples/` e `dev/tests/`. As outras 69
+compilavam, e ninguém as chamava neste repositório.
 
 Não e o mesmo que estarem quebradas. Mas e **exatamente a situação** em que
 `AddWatermark` passou meses marcado como pronto sem desenhar nada: sem
@@ -659,6 +814,9 @@ decisão, não implementação.
 ---
 
 ## HU-06 — Carimbo de integridade: hash do arquivo na última página
+
+**Estado:** proposta; **não começar antes de o contrato do passo 5 ser
+aprovado** · **Iniciativa:** R-07 · **Prioridade:** P1 (proposta).
 
 **Origem:** pedido do mantenedor, em dezembro/2026. **Não vem da medição** de
 demanda de setembro, e por isso não tem peso calculado. No ROADMAP é a
@@ -749,11 +907,18 @@ MuPDF abre o arquivo e mostra o carimbo na última página, que o `qpdf
 **Passo 3 — a revisão do carimbo.** Acrescentada depois do `%%EOF` da
 revisão 1, sem alterar nenhum byte anterior:
 
-- um fluxo de conteúdo com o texto do carimbo (e o QR, se pedido), entre
-  `q`/`Q` para não herdar o estado gráfico da página;
+- um fluxo de conteúdo com o texto do carimbo (e o QR, se pedido);
 - uma nova versão do objeto da **última página**, igual à original com o
-  `/Contents` virando um array (o original e o do carimbo) e o recurso de
-  fonte do carimbo acrescentado ao `/Resources`;
+  `/Contents` virando um array e o recurso de fonte do carimbo acrescentado
+  ao `/Resources`. O array é `[q, conteúdo original…, Q, carimbo]`: dois
+  fluxos mínimos, um só com `q` e outro só com `Q`, **embrulham o conteúdo
+  original**. *Corrigido em dezembro/2026:* este item dizia que pôr o carimbo
+  entre `q` e `Q` evitava herdar o estado gráfico da página, e não evita —
+  `q` **guarda** o estado do momento, não o zera. Se o conteúdo original
+  termina com uma transformação (`cm`), um recorte (`W n`) ou uma cor em
+  vigor, o carimbo herdaria tudo. Embrulhando o original, o `Q` final devolve
+  o estado inicial da página, e o carimbo começa dele: define a própria
+  posição, fonte, cor e espessura, sem depender de nada que veio antes;
 - um dicionário com os dados do carimbo legíveis por máquina — algoritmo,
   nível (A ou B), tamanho da revisão 1 em bytes, hash ou HMAC, data e o texto
   impresso —, referenciado por uma nova versão do catálogo (`/Root`) pela
@@ -772,6 +937,19 @@ depois de xref em stream —, porque a ISO 32000 não garante que leitor siga
 uma xref clássica apontando, por `/Prev`, para uma em stream. A referência do
 passo 2 confere os dois casos no MuPDF e no `qpdf`.
 
+**O que esta escrita é, e o que não é.** É só a **seção de atualização** do
+carimbo: poucos objetos e uma xref pequena. Não é a escrita geral de
+documentos com xref em stream e object streams, que é a iniciativa R-13 e
+continua sem data. Os casos que a primeira entrega define:
+
+| Arquivo de entrada | Comportamento |
+|---|---|
+| xref clássica | revisão com xref clássica |
+| xref em stream | revisão com xref em stream (objeto `/Type /XRef`, sem object stream) |
+| Híbrido (`/XRefStm`) | **recusado** na primeira entrega: é o caso em que o leitor desta base já pagou por objetos escondidos, e o risco não compensa |
+| Página com recursos herdados (`/Resources`, `/MediaBox`, `/CropBox` ou `/Rotate` só no nó pai da árvore de páginas) | A nova versão da página leva esses valores **explícitos**, resolvidos pela herança, para o carimbo não depender do nó pai |
+| Carimbo em página nova (opção) | A revisão leva também a página nova e uma nova versão do nó `/Pages` pai, com o `/Kids` e o `/Count` acertados — e de cada ancestral, porque o `/Count` sobe a árvore |
+
 **Passo 4 — a validação reconstrói, não só compara.** Conferir apenas o hash
 da revisão 1 **não basta**: a revisão 2 também pode mudar a página — um
 retângulo branco por cima de um valor, por exemplo — e o hash da revisão 1
@@ -787,8 +965,9 @@ continuaria batendo. Por isso a validação:
    compara **byte a byte** com a revisão 2 do arquivo;
 5. recusa se houver qualquer byte depois do `%%EOF` da revisão do carimbo.
 
-No nível B, o HMAC cobre a revisão 1 **e** os dados do carimbo (tamanho,
-data, texto), para que nenhum deles possa ser trocado sem a chave.
+No nível B, o HMAC cobre a revisão 1 **e** todos os dados que mudam o
+carimbo, na representação canônica do passo 5, para que nenhum deles possa
+ser trocado sem a chave.
 
 **Passo 5 — a API e o contrato de segurança.** A revisão de dezembro/2026
 achou o contrato incompleto: o `StampPDF` não tinha por onde receber a chave
@@ -800,8 +979,10 @@ FUNCTION StampPDF(p_pdf     IN BLOB,
                                                             -- QR, URL, nova página
                   p_key     IN RAW DEFAULT NULL)            -- com chave, nível B
                   RETURN BLOB;
-FUNCTION GetStampInfo RETURN JSON_OBJECT_T;   -- hash, tamanho, data e nível do
-                                              -- último StampPDF da sessão
+FUNCTION GetStampInfo RETURN JSON_OBJECT_T;   -- do último StampPDF da sessão:
+                                              -- hash da revisão 1, hash do
+                                              -- arquivo final, tamanho, data,
+                                              -- nível e versão do formato
 FUNCTION VerifyStamp(p_pdf     IN BLOB,
                      p_key     IN RAW DEFAULT NULL,
                      p_require IN VARCHAR2 DEFAULT NULL)    -- 'A' ou 'B'
@@ -815,7 +996,11 @@ As regras que o contrato fixa:
 | A chave | Só por parâmetro, em RAW. **Nunca** guardada no estado do package, escrita no PDF, em mensagem de erro ou em log. Onde ela mora — wallet, tabela cifrada, cofre — é decisão de quem chama |
 | Nível exigido | `VerifyStamp` com `p_require => 'B'` **recusa** carimbo de nível A, com motivo próprio — quem exige autenticação não pode aceitar em silêncio um carimbo que qualquer um recalcula. Sem `p_require`, vale o nível que o carimbo declara, e o retorno diz qual foi |
 | Chave sem nível B | `VerifyStamp` com chave sobre carimbo de nível A recusa, pelo mesmo motivo |
-| Metadados autenticados | No nível B, o HMAC cobre uma representação **canônica**: `PLFPDF-CARIMBO/1`, o algoritmo, o tamanho da revisão 1 em decimal, a data em ISO 8601 UTC e o texto impresso, nessa ordem, separados por `0x0A`, em UTF-8, seguidos dos bytes da revisão 1. O número de versão no início deixa mudar o formato depois sem ambiguidade |
+| Dois hashes, dois papéis | O **hash da revisão 1** é o que o carimbo leva e o que o `VerifyStamp` confere: prova o conteúdo antes do carimbo. O **hash do arquivo final**, carimbado, não cabe dentro dele mesmo, e sai só pelo `GetStampInfo`: é o que o sistema do nível C registra, porque é o arquivo que ele entregou |
+| Metadados autenticados | No nível B, o HMAC cobre uma representação **canônica** de **tudo o que muda o carimbo**: versão do formato, algoritmo, nível, tamanho da revisão 1, data, texto, fonte e corpo, posição, página (última ou nova), QR e URL. Cada campo vai como `nome:tamanho:valor` — o tamanho em bytes, em decimal —, em UTF-8, numa ordem fixa, e a revisão 1 vai por último. Com o tamanho explícito, nenhum valor pode conter um separador que mude a leitura dos outros |
+| Versão do formato | O dicionário `/PLFPDF_Carimbo` traz `/V 1`, a **versão do formato do carimbo**, independente da versão da biblioteca. Mudar o desenho, o texto ou a ordem dos campos é versão nova do formato |
+| Documentos antigos | Uma versão da biblioteca que conhece o formato `n` continua reconstruindo e validando o formato `n` para sempre — o gerador de cada versão de formato é congelado. Formato desconhecido é **recusado** com motivo explícito, nunca "tentado" |
+| Independência de NLS | Número no conteúdo e na representação canônica sai com ponto decimal e formato fixo, sem depender de `NLS_NUMERIC_CHARACTERS`; data sempre em UTC, `AAAA-MM-DDTHH24:MI:SSZ`, sem depender de `NLS_DATE_FORMAT` nem do fuso da sessão. O mesmo carimbo é reconstruído igual em qualquer sessão |
 | Comparação do HMAC | Em tempo constante: percorre todos os bytes acumulando a diferença, sem sair no primeiro byte diferente |
 | Vários carimbos | Na primeira entrega, `StampPDF` **recusa** PDF que já tenha `/PLFPDF_Carimbo` |
 | `GetStampInfo` | Descreve o último `StampPDF` bem-sucedido da sessão. É limpo pelo `Reset` e substituído pelo próximo `StampPDF`; um `StampPDF` que falha o deixa vazio. Nunca contém a chave |
@@ -845,27 +1030,38 @@ chama informar.
 
 ### Critério de aceite
 
-- [ ] SHA-256 confere com os vetores do FIPS 180-4 (vazio, `abc`, a mensagem
-      de 448 bits, um milhão de `a`) e com o `sha256sum` de PDFs reais
-- [ ] HMAC-SHA256 confere com os casos 1 a 7 da RFC 4231
-- [ ] Vazão medida e documentada para um PDF de 1 MB
-- [ ] Referência Python validada: MuPDF mostra o carimbo, `qpdf --check`
-      sem erro, hash igual ao do `hashlib`
-- [ ] O PDF carimbado tem a revisão 1 **idêntica**, byte a byte, ao PDF de
-      entrada
-- [ ] `VerifyStamp` válido no arquivo recém-carimbado, nos níveis A e B,
-      com a revisão 1 em xref clássica **e** em xref em stream
-- [ ] `VerifyStamp` inválido, com motivo, em cada caso do "Como testar"
-- [ ] A chave do nível B não aparece em nenhuma mensagem de erro, nem no
-      estado do package depois da chamada
-- [ ] `VerifyStamp` com `p_require => 'B'` recusa carimbo de nível A
-- [ ] HMAC sobre a representação canônica; a comparação não sai cedo
-- [ ] PDF com `/PLFPDF_Carimbo` recusado pelo `StampPDF`
-- [ ] Carimbo na posição certa em página com `/Rotate` 90, 180 e 270
-- [ ] Tempo medido em 100 KB, 1 MB e 10 MB, e o teto documentado
-- [ ] `StampPDF`, `GetStampInfo` e `VerifyStamp` documentados em Javadoc,
-      com os limites acima e um exemplo do nível C como código de quem usa
-      a biblioteca, fora dela
+Agrupado em oito grupos de homologação. A criptografia é validada **pelas
+funções públicas** `StampPDF` e `VerifyStamp`, como o resto da biblioteca: o
+hash que o `StampPDF` devolve é comparado ao `sha256sum` do arquivo de
+entrada, e os vetores do FIPS 180-4 (vazio, `abc`, 448 bits, um milhão de
+`a`) e da RFC 4231 (casos 1 a 7) ficam num autoteste que o `StampPDF` chama,
+como o `EncryptPDF` chama o `aes_autoteste`.
+
+1. **Emissão SHA-256** — o hash do carimbo é o `sha256sum` da revisão 1; a
+   revisão 1 sai **idêntica**, byte a byte, ao PDF de entrada; o carimbo
+   aparece na última página no MuPDF e no navegador.
+2. **Emissão e verificação HMAC** — válido com a chave certa; inválido com a
+   chave errada e sem chave; a chave não aparece em mensagem de erro nem
+   fica no estado do package; a comparação não sai no primeiro byte
+   diferente.
+3. **Documento alterado** — inválido, com motivo, em cada caso do "Como
+   testar".
+4. **Nível inadequado** — `p_require => 'B'` recusa carimbo de nível A;
+   chave sobre carimbo de nível A é recusada.
+5. **Compatibilidade estrutural** — xref clássica e xref em stream
+   carimbadas e válidas no MuPDF e no `qpdf --check`; recursos herdados
+   resolvidos; híbrido recusado.
+6. **Posicionamento** — carimbo no lugar pedido em página com `/Rotate` 0,
+   90, 180 e 270, e sobre conteúdo que termina com `cm` ou recorte em vigor.
+7. **Documento não suportado** — cifrado, já assinado, malformado ou já
+   carimbado: recusa clara, sem saída corrompida.
+8. **Compatibilidade futura e desempenho** — mesmo PDF e mesma data dão o
+   mesmo arquivo em sessões com NLS diferentes; formato desconhecido é
+   recusado; tempo medido em 100 KB, 1 MB e 10 MB, com o teto documentado.
+
+E a documentação: `StampPDF`, `GetStampInfo` e `VerifyStamp` em Javadoc,
+com os limites acima e um exemplo do nível C como código de quem usa a
+biblioteca, fora dela.
 
 ### Como testar
 
@@ -896,6 +1092,12 @@ com a mesma data sai byte a byte igual; o carimbo aparece na última página no
 MuPDF e no navegador; o PDF de entrada com xref em stream é carimbado com
 revisão em xref em stream, e valida.
 
+### Decisões pendentes
+
+- Aprovar o contrato do passo 5 (API e regras) antes de começar.
+- SHA-256 próprio como padrão, e se o `DBMS_CRYPTO` entra como caminho
+  opcional quando houver GRANT (passo 1).
+
 **Estimativa:** 8 a 11 dias — 2 a 3 para SHA-256 e HMAC com os vetores, 4 a
 6 para a revisão incremental, a reconstrução e as duas APIs, 2 para testes e
 documentação.
@@ -903,6 +1105,9 @@ documentação.
 ---
 
 ## HU-07 — Tabela com paginação automática
+
+**Estado:** proposta; pronta para desenvolvimento quando o contrato do passo
+5 for aprovado · **Iniciativa:** R-01 · **Prioridade:** P1 (proposta).
 
 **Origem:** revisão de dezembro/2026. No ROADMAP é a iniciativa **R-01**,
 proposta como P1.
@@ -947,9 +1152,40 @@ erro claro — decidir na referência.
 **Passo 4 — linhas de total e subtotal** que quem chama marca como tais,
 com estilo próprio, e a opção de não deixá-las sozinhas no topo de uma página.
 
-**Passo 5 — a API**, no estilo da base, com as colunas e o estilo num
-`JSON_OBJECT_T`. Uma chamada por linha, para não exigir que quem chama
-carregue o relatório inteiro na memória.
+**Passo 5 — a API.** Uma chamada por linha, para não exigir que quem chama
+carregue o relatório inteiro na memória. Proposta para aprovação — os nomes
+seguem o estilo da base e podem mudar:
+
+```
+PROCEDURE BeginTable(p_columns IN JSON_ARRAY_T,             -- título, largura,
+                     p_options IN JSON_OBJECT_T DEFAULT NULL); -- alinhamento por coluna
+PROCEDURE AddTableRow(p_cells IN JSON_ARRAY_T,              -- um texto por coluna
+                      p_kind  IN VARCHAR2 DEFAULT 'ROW');   -- 'ROW', 'SUBTOTAL', 'TOTAL'
+PROCEDURE EndTable;
+```
+
+O estilo (fonte, cores, borda, preenchimento, do cabeçalho e das linhas de
+dado e de total) vai em `p_options`; um `SetTableStyle` separado só entra se
+o uso mostrar que faz falta.
+
+As regras do contrato:
+
+| Tema | Regra |
+|---|---|
+| Largura das colunas | Toda absoluta (na unidade do documento) **ou** toda proporcional (pesos sobre a largura útil); misturar as duas numa tabela é recusado |
+| Linha mais alta que a área útil de uma página | **Recusada** na primeira entrega, com erro claro |
+| Cabeçalho | Repetido em toda página; nunca fica sozinho no pé de uma página |
+| Total e subtotal | O valor vem pronto de quem chama; a biblioteca só o desenha com o estilo de total |
+| Subtotal isolado | Para não deixar um subtotal sozinho no topo de uma página, a biblioteca **retém a última linha de dado** até a chamada seguinte: se ela e o subtotal não cabem, os dois vão juntos para a página nova. É a única linha mantida em memória |
+| Estado depois do `EndTable` | Fonte, cores e espessura de linha voltam ao que eram antes do `BeginTable`; o cursor fica logo abaixo da tabela |
+| `BeginTable` com tabela aberta, `AddTableRow` sem tabela, ou fechar o documento com tabela aberta | Recusado com erro claro; não há tabela dentro de tabela |
+| Erro no meio da tabela | O `Reset` limpa a tabela pendente junto com o resto do documento |
+
+### Decisões pendentes
+
+- Aprovar a API e as regras acima.
+- A faixa de códigos de erro do assunto "tabela" (`check_error_codes.py`
+  exige uma faixa por assunto).
 
 ### Critério de aceite
 
@@ -983,6 +1219,9 @@ qualquer interpretação de HTML.
 
 ## HU-08 — Homologação Oracle APEX numa instância real
 
+**Estado:** pronta para execução · **Iniciativa:** R-06 · **Prioridade:** P1
+(proposta).
+
 **Origem:** revisão de dezembro/2026. No ROADMAP é a iniciativa **R-06**.
 É validação, não código novo: os packages não ganham dependência do APEX.
 
@@ -1008,7 +1247,19 @@ O próprio guia avisa isso no topo da seção.
 | Geração num processo APEX | O estado do package começa limpo e é limpo no fim |
 | Sessões concorrentes | Dois usuários gerando ao mesmo tempo não misturam documentos |
 | PDF protegido | O cifrado pela biblioteca abre num leitor independente com a senha |
-| Requisições seguidas pelo ORDS | O ORDS reaproveita a sessão do banco entre requisições: duas requisições seguidas na mesma sessão não herdam documento, fonte nem estado uma da outra |
+| Requisições seguidas pelo ORDS | Duas requisições seguidas que **de fato** caiam na mesma sessão do banco não herdam documento, fonte nem estado uma da outra. Não basta presumir o reaproveitamento: cada requisição registra o `SID` e o `SESSIONID` da sessão (`SYS_CONTEXT('USERENV', 'SID')` e `'SESSIONID'`, sem precisar de `V$SESSION`), e o teste só vale quando os dois batem — se preciso, com o pool do ORDS reduzido a uma conexão |
+
+### Evidência mínima da homologação
+
+| Evidência | Conteúdo |
+|---|---|
+| Ambiente | Versões do Oracle, do APEX e do ORDS |
+| Download | O PDF gerado, aberto num leitor |
+| Visualização | Captura do PDF aberto no navegador |
+| Persistência | Hash do BLOB gravado e do recuperado, iguais |
+| E-mail | O anexo recebido, aberto |
+| Sessões | Os `SID` registrados nas requisições seguidas, e o resultado |
+| Criptografia | O PDF cifrado aberto com a senha num leitor independente |
 
 ### Critério de aceite
 
@@ -1019,3 +1270,46 @@ O próprio guia avisa isso no topo da seção.
 - [ ] Nenhuma dependência do APEX nos packages
 
 **Estimativa:** 1 a 2 dias, com uma instância disponível.
+
+---
+
+## HU-09 — Metadados do documento com a codificação certa
+
+**Estado:** proposta; pronta para desenvolvimento · **Iniciativa:** R-18 ·
+**Prioridade:** a definir — é correção pequena e independente.
+
+**Origem:** achado na revisão da HU-03, em dezembro/2026.
+
+**Como** quem gera um documento com título, autor e assunto,
+**quero** que as propriedades do PDF mostrem exatamente o texto que passei,
+**para** não ver "—" ou "€" trocados por outro caractere no leitor.
+
+### O defeito
+
+`SetTitle`, `SetAuthor`, `SetSubject`, `SetKeywords` e `SetCreator` gravam
+no `/Info` strings que passam pelo `UTF8ToPDFString`, que converte para
+**WinAnsi** — a codificação de fonte da HU-01. Mas o `/Info` guarda *text
+strings* da estrutura do PDF (ISO 32000-1, 7.9.2.2), que o leitor interpreta
+como **PDFDocEncoding** ou, com o BOM `FE FF`, como **UTF-16BE**. As duas
+coincidem de 0xA0 a 0xFF, onde estão os acentos do português, e divergem de
+0x80 a 0x9F: "—", aspas curvas e "€" aparecem como outros caracteres. E o
+que não existe no WinAnsi é recusado, embora o `/Info` não precise de fonte.
+
+### Definição da lógica
+
+A mesma regra do `/Title` dos marcadores (HU-03B): **ASCII puro** quando o
+texto for todo ASCII, **UTF-16BE com BOM** quando não for. A conversão é uma
+rotina só, usada pelo `/Info` e pelos marcadores — escrita aqui, reaproveitada
+na HU-03B.
+
+### Critério de aceite
+
+- [ ] Título e autor com acentos, "—", "€" e um caractere fora do WinAnsi
+      aparecem iguais nas propriedades do documento, em dois leitores
+- [ ] Texto só ASCII continua saindo em ASCII, sem BOM
+- [ ] O texto desenhado na página não muda: a conversão WinAnsi das fontes
+      padrão continua como está
+- [ ] `CHANGELOG` registra a correção; o `MIGRATION` só se o arquivo de
+      alguém mudar de forma visível
+
+**Estimativa:** 1 dia.

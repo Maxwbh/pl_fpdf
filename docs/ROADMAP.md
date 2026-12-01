@@ -99,9 +99,9 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 |----|-----------|---------|-----------|--------------|------------|--------|----------|
 | R-01 | Tabela com paginação automática | A superfície mais usada de qualquer biblioteca de PDF; hoje há só `Cell` e `MultiCell` | P1 | Média/Alta | — | Proposto | [HU-07](HISTORIAS.md#hu-07--tabela-com-paginação-automática) |
 | R-02 | Subset de fonte TrueType | A fonte embutida chega a 95% do arquivo | P1 | Alta | — | Proposto | [HU-02](HISTORIAS.md#hu-02--fonte-embutida-sem-carregar-a-fonte-inteira) |
-| R-03 | Link interno (`/Dest`) | `AddLink` e `SetLink` existem na spec e recusam com `ORA-20601`: nunca funcionaram | P1 | Média | — | Proposto | [HU-03](HISTORIAS.md#hu-03--sumario-e-marcadores-de-navegação), parte 1 |
-| R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, parte 2 |
-| R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, parte 3 |
+| R-03 | Link interno (`/Dest`) | `AddLink` e `SetLink` existem na spec e recusam com `ORA-20601`: nunca funcionaram | P1 | Média | — | Proposto | [HU-03](HISTORIAS.md#hu-03--sumario-e-marcadores-de-navegação), HU-03A |
+| R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, HU-03B |
+| R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, HU-03C |
 | R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração rodaram contra stubs | P1 | Baixa/Média | — | Proposto | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
 | R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Proposto | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
 | R-08 | Anotações e formulários (AcroForms), em etapas | Mesma máquina do `/Annots` que o link já usa | P2 | Alta | — | Proposto | a escrever |
@@ -114,6 +114,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-15 | Conformidade com o PDF 2.0 | `SetPDFVersion('2.0')` existe, mas mudar o cabeçalho não é conformidade | P3 | Alta | — | Proposto | — |
 | R-16 | ZUGFeRD / Factur-X | Documento fiscal híbrido europeu | Backlog | Alta | R-12, R-09 | Proposto | — |
 | R-17 | Preparação para assinatura externa | Deixar o PDF pronto para um componente externo assinar, sem certificado nem chave aqui | — | Média | R-07 | Em análise: decisão do mantenedor | — |
+| R-18 | Codificação dos metadados do documento (`/Info`) | Correção: título com "—" ou "€" sai trocado nas propriedades do PDF | — | Baixa | — | Proposto | [HU-09](HISTORIAS.md#hu-09--metadados-do-documento-com-a-codificação-certa) |
 
 **Sobre cada uma, o que a tabela não comporta:**
 
@@ -133,7 +134,8 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
   de paginar tudo. O título do marcador é *text string* do PDF (UTF-16BE ou
   PDFDocEncoding), não texto de fonte WinAnsi — e a revisão disso achou um
   defeito latente no `/Info` do documento, que hoje sai em WinAnsi e troca
-  "—" e "€" no título; está na HU-03 e pode ser corrigido antes.
+  "—" e "€" no título; virou a correção R-18 (HU-09), separada para não
+  bloquear os marcadores.
 - **R-07** é integridade, não assinatura: o nível A (SHA-256) não comprova
   origem, o nível B (HMAC) depende da chave que quem chama guarda, e o nível C
   (registro de emissão) fica fora da biblioteca.
@@ -194,7 +196,7 @@ dia. Uma versão pode ser dividida se o esforço pedir.
 
 | Versão | Objetivo | Itens | Estado |
 |--------|----------|-------|--------|
-| 3.5.x | Produtividade na geração de documentos | R-06, R-03, R-04, R-01, R-02 | Proposto |
+| 3.5.x | Produtividade na geração de documentos | R-06, R-03, R-04, R-01, R-02 (e R-18, se aprovada) | Proposto |
 | 3.6.x | Integridade documental | R-07, e R-17 se aprovada | Proposto |
 | 3.7.x | Documentos interativos | R-08 | Proposto |
 | 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11 | Proposto |
@@ -239,6 +241,8 @@ R-02 subset TTF - - - > R-12 PDF/A -------+   (- - - desejável, não bloqueia)
 R-09 anexo incorporado --------------------+
 
 R-07 carimbo (escrita incremental) ----> R-17 assinatura externa (em análise)
+
+R-18 metadados (/Info) - - - > R-04 marcadores   (mesma conversão de text string)
 
 Independentes: R-01 tabelas · R-06 APEX · R-08 formulários · R-10 páginas ·
                R-13 escrita de xref em stream · R-14 PDF/UA · R-15 PDF 2.0
@@ -336,6 +340,10 @@ enquanto o mantenedor não decidir.
 | HU-06: contrato de segurança do carimbo | Aprovar a API e as regras da seção "Contrato" da história antes de o R-07 começar |
 | R-12: perfil de PDF/A e validador | PDF/A-2b e veraPDF são os candidatos |
 | R-08: escrever a história de anotações e formulários | Antes ou depois de a 3.5.x começar |
+| HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
+| HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
+| HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
+| R-18 / HU-09: prioridade da correção do `/Info` | É pequena e independente; pode entrar em qualquer versão |
 
 ---
 
