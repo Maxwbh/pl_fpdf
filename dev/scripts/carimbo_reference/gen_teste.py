@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Gera dev/tests/test_carimbo.sql a partir das amostras de homologacao/.
+Gera dev/tests/test_carimbo.sql a partir das amostras de `homologacao/`.
 
 O teste do carimbo precisa dos PDFs da homologação cruzada dentro do banco, e
 a SQL Window do PL/SQL Developer não lê arquivo: eles entram em hexadecimal,
@@ -365,7 +365,7 @@ def gerar():
                         sql_str(c['info']['final_sha256']), c['info']['final_size'],
                         bloco_hex(orig), bloco_hex(carimbado)))
     cab = CABECALHO.replace('%(data)s', man['date']).replace('%(chave)s', man['key_hex'].upper())
-    # %% vira % no CABECALHO: os literais de PDF usam '%PDF' e '%%EOF'
+    # %% vira % no cabeçalho: os literais de PDF usam '%PDF' e '%%EOF'
     cab = cab.replace('%%', '%')
     meio = MEIO.replace('%%', '%')
     return cab + '\n'.join(corpo) + '\n' + meio
