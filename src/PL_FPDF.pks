@@ -2353,5 +2353,53 @@ PROCEDURE SetPermissions(
   p_assemble IN BOOLEAN DEFAULT FALSE,
   p_print_high IN BOOLEAN DEFAULT TRUE
 );
+/**
+ * Carimbo de integridade (HU-06): acrescenta ao fim do PDF uma atualização
+ * incremental com um carimbo visível e o dicionário /PLFPDF_Carimbo, sem
+ * mudar um byte do original. Sem chave, nível A: o carimbo declara o tamanho
+ * e o SHA-256 do original, e qualquer um recalcula. Com chave, nível B: um
+ * HMAC-SHA256 cobre o original e tudo o que muda o carimbo. A chave nunca vai
+ * para o PDF nem fica no estado do package.
+ *
+ * @param p_pdf o PDF original
+ * @param p_options aparência e posição, em JSON; NULL para os padrões. Chaves:
+ *        placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'},
+ *        appearance {title, font 'Helvetica', font_size 4..24, show_date,
+ *        show_size, show_full_hash, border}, qr {enabled, size 10..100,
+ *        url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ'
+ * @param p_key a chave do nível B, com no mínimo 32 bytes; NULL para o nível A
+ * @return BLOB - o PDF carimbado: o original seguido da revisão do carimbo
+ * @raises -20900 p_pdf nulo ou vazio
+ * @raises -20901 p_options inválido, ou carimbo fora da área visível
+ * @raises -20902 chave com menos de 32 bytes
+ * @raises -20903 PDF malformado
+ * @raises -20904 PDF cifrado ou assinado digitalmente
+ * @raises -20905 PDF já carimbado
+ * @raises -20906 estrutura não suportada: xref híbrida, sem páginas, q/Q desequilibrado
+ * @raises -20907 PDF acima do limite operacional
+ * @raises -20909 SHA-256 ou HMAC divergente dos vetores de teste
+ * @since 3.5.0
+ * @example
+ *   l_carimbado := PL_FPDF.StampPDF(l_pdf,
+ *                    JSON_OBJECT_T('{"qr": {"enabled": true}}'));
+ */
+FUNCTION StampPDF(p_pdf     IN BLOB,
+                  p_options IN JSON_OBJECT_T DEFAULT NULL,
+                  p_key     IN RAW DEFAULT NULL) RETURN BLOB;
+
+/**
+ * O último StampPDF bem-sucedido da sessão: format_version, level,
+ * algorithm, original_sha256, original_size, final_sha256, final_size,
+ * issued_at e, no nível B, authentication_tag. Objeto vazio depois de um
+ * StampPDF que falhou e depois do Reset. Nunca contém a chave.
+ *
+ * @return JSON_OBJECT_T - as informações do carimbo
+ * @since 3.5.0
+ * @example
+ *   l_carimbado := PL_FPDF.StampPDF(l_pdf);
+ *   DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string('original_sha256'));
+ */
+FUNCTION GetStampInfo RETURN JSON_OBJECT_T;
+
 END PL_FPDF;
 /

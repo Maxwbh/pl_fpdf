@@ -99,6 +99,10 @@ TYPE t_sha_ctx IS RECORD (
   resto RAW(64),
   total NUMBER := 0
 );
+-- O estado do último sha256_digest ANTES do fechamento: sha256_continua parte
+-- dele. O SHA-256 do arquivo carimbado é o do original seguido da revisão, e
+-- refazer o original inteiro dobraria o custo num PDF grande.
+g_sha_salvo t_sha_ctx;
 -- =============================================================================
 -- AES: tabelas montadas uma vez por sessão
 --
@@ -2993,8 +2997,30 @@ BEGIN
     sha256_update(l_ctx, l_raw);
     l_pos := l_pos + l_qtd;
   END LOOP;
+  g_sha_salvo := l_ctx;
   RETURN sha256_final(l_ctx);
 END sha256_digest;
+
+FUNCTION sha256_continua(p_lob IN BLOB, p_ini IN INTEGER DEFAULT 1) RETURN RAW IS
+  co_pedaco CONSTANT PLS_INTEGER := 32704;
+  l_ctx  t_sha_ctx := g_sha_salvo;
+  l_tam  INTEGER := NVL(DBMS_LOB.GETLENGTH(p_lob), 0);
+  l_pos  INTEGER := NVL(p_ini, 1);
+  l_qtd  INTEGER;
+  l_raw  RAW(32767);
+BEGIN
+  IF l_ctx.h.COUNT = 0 THEN
+    RAISE_APPLICATION_ERROR(-20909,
+      'sha256_continua sem sha256_digest antes. / sha256_continua needs a previous sha256_digest.');
+  END IF;
+  WHILE l_pos <= l_tam LOOP
+    l_qtd := LEAST(co_pedaco, l_tam - l_pos + 1);
+    DBMS_LOB.READ(p_lob, l_qtd, l_pos, l_raw);
+    sha256_update(l_ctx, l_raw);
+    l_pos := l_pos + l_qtd;
+  END LOOP;
+  RETURN sha256_final(l_ctx);
+END sha256_continua;
 
 FUNCTION hmac_sha256(p_chave IN RAW,
                      p_msg   IN RAW,
@@ -3003,6 +3029,8 @@ FUNCTION hmac_sha256(p_chave IN RAW,
   l_k    RAW(64);
   l_ipad RAW(64);
   l_opad RAW(64);
+  l_salvo t_sha_ctx := g_sha_salvo;     -- o HMAC não mexe no que sha256_continua usa
+  l_mac  RAW(32);
 BEGIN
   IF p_chave IS NULL THEN
     RAISE_APPLICATION_ERROR(-20902, 'hmac_sha256: chave nula. / null key.');
@@ -3013,8 +3041,10 @@ BEGIN
   l_k := UTL_RAW.CONCAT(l_k, HEXTORAW(RPAD('0', (64 - UTL_RAW.LENGTH(l_k)) * 2, '0')));
   l_ipad := UTL_RAW.BIT_XOR(l_k, HEXTORAW(RPAD('36', 128, '36')));
   l_opad := UTL_RAW.BIT_XOR(l_k, HEXTORAW(RPAD('5C', 128, '5C')));
-  RETURN sha256_digest(UTL_RAW.CONCAT(l_opad,
-           sha256_digest(UTL_RAW.CONCAT(l_ipad, p_msg), p_lob, p_tam)));
+  l_mac := sha256_digest(UTL_RAW.CONCAT(l_opad,
+             sha256_digest(UTL_RAW.CONCAT(l_ipad, p_msg), p_lob, p_tam)));
+  g_sha_salvo := l_salvo;
+  RETURN l_mac;
 END hmac_sha256;
 
 PROCEDURE sha256_autoteste IS

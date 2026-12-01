@@ -318,6 +318,23 @@ FUNCTION  sha256_digest(p_prefixo IN RAW,
                         p_tam     IN INTEGER DEFAULT NULL) RETURN RAW;
 
 /**
+ * Continua o último sha256_digest da sessão a partir do estado ANTES do
+ * fechamento, com mais bytes: devolve o SHA-256 do que aquele recebeu seguido
+ * de p_lob a partir de p_ini. É o que dá o hash do arquivo carimbado sem ler
+ * o original de novo.
+ *
+ * @param p_lob os bytes a acrescentar
+ * @param p_ini a partir de qual byte de p_lob (base 1)
+ * @return RAW - os 32 bytes do resumo
+ * @raises -20909 se não houve sha256_digest antes nesta sessão
+ * @since 3.5.0
+ * @example
+ *   l_orig  := PL_FPDF_UTIL.sha256_digest(NULL, l_pdf, l_tam);
+ *   l_final := PL_FPDF_UTIL.sha256_continua(l_pdf, l_tam + 1);
+ */
+FUNCTION  sha256_continua(p_lob IN BLOB, p_ini IN INTEGER DEFAULT 1) RETURN RAW;
+
+/**
  * HMAC-SHA256 (RFC 2104) sobre p_msg seguido dos primeiros p_tam bytes de
  * p_lob. A chave nunca é guardada no estado do package.
  *

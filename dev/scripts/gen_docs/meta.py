@@ -115,8 +115,14 @@ FORA_DA_REFERENCIA = [
     'aes_verificar_r6',
     'aes_autoteste',
     'sha256_digest',
+    'sha256_continua',
     'hmac_sha256',
     'sha256_autoteste',
+    # PL_FPDF, carimbo de integridade (HU-06): fora da referência só até a
+    # etapa de documentação da história, que escreve a versão em inglês e o
+    # grupo próprio. Sai daqui nessa etapa -- não é omissão definitiva.
+    'StampPDF',
+    'GetStampInfo',
 ]
 
 # API -> APIs que se usam junto
