@@ -85,6 +85,10 @@ def main():
     ap.add_argument('--user', default=os.environ.get('PLFPDF_USER'))
     ap.add_argument('--tamanhos', default='0.1,1,10,50', help='em MB, separados por vírgula')
     ap.add_argument('--json', default=None, help='grava as medidas neste arquivo')
+    ap.add_argument('--layout', default=None, choices=('minimal', 'compact', 'complete'),
+                    help='mede o formato 2 com este nível visual (sem ele, o formato 1)')
+    ap.add_argument('--sem-conteudo', action='store_true',
+                    help='não mede o caso com a massa no conteúdo da página')
     args = ap.parse_args()
     if not args.dsn or not args.user:
         ap.error('informe --dsn e --user (ou PLFPDF_DSN e PLFPDF_USER)')
@@ -112,14 +116,19 @@ def main():
     print(versao)
     medidas = []
     casos = [(float(t), False) for t in args.tamanhos.split(',')]
-    casos.append((min(10.0, max(float(t) for t in args.tamanhos.split(','))), True))
+    if not args.sem_conteudo:
+        casos.append((min(10.0, max(float(t) for t in args.tamanhos.split(','))), True))
+    op = {'date': DATA}
+    if args.layout:
+        op = {'date': '2026-12-01T13:08:45.327Z', 'appearance': {'layout': args.layout}}
+        print('formato 2, layout %s' % args.layout)
     for mb, no_conteudo in casos:
         pdf = pdf_de(int(mb * 1024 * 1024), no_conteudo)
         rotulo = '%g MB%s' % (mb, ' (massa no conteúdo)' if no_conteudo else '')
         print('\n%s: %d bytes' % (rotulo, len(pdf)))
         for nivel in ('A', 'B'):
             chave = CHAVE if nivel == 'B' else None
-            esperado, _ = C.stamp_pdf(pdf, {'date': DATA}, chave)
+            esperado, _ = C.stamp_pdf(pdf, op, chave)
             for op in ('StampPDF', 'VerifyStamp'):
                 con = sessao()
                 cur = con.cursor()
@@ -130,8 +139,8 @@ def main():
                 t = time.time()
                 if op == 'StampPDF':
                     out = cur.var(oracledb.DB_TYPE_BLOB)
-                    cur.execute("begin :o := PL_FPDF.StampPDF(:p, JSON_OBJECT_T('{\"date\": \"%s\"}'), :k); end;"
-                                % DATA, o=out, p=lob, k=chave)
+                    cur.execute('begin :o := PL_FPDF.StampPDF(:p, JSON_OBJECT_T.parse(:j), :k); end;',
+                                o=out, p=lob, j=json.dumps(op), k=chave)
                     dur = time.time() - t
                     ok = out.getvalue().read() == esperado
                 else:
@@ -141,7 +150,7 @@ def main():
                     dur = time.time() - t
                     ok = json.loads(out.getvalue())['reason'] == 'OK'
                 depois = memoria(cur)
-                m = {'tamanho_mb': mb, 'massa_no_conteudo': no_conteudo, 'nivel': nivel,
+                m = {'formato': 2 if args.layout else 1, 'layout': args.layout, 'tamanho_mb': mb, 'massa_no_conteudo': no_conteudo, 'nivel': nivel,
                      'operacao': op, 'segundos': round(dur, 2), 'confere': ok}
                 txt = ''
                 if depois:
