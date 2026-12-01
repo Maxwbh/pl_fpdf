@@ -1227,6 +1227,27 @@ antes da seguinte.
 | 7 | Medidas | `mede_oracle.py` no 26ai; o 19c fica com o mantenedor |
 | 8 | Documentação | Javadoc, referência da API e guia em português e inglês, rastreabilidade |
 
+**Medidas no Oracle 26ai** (Free 23.26.3, PL/SQL interpretado, uma sessão
+nova por chamada, cada resultado conferido pela referência):
+
+| PDF | StampPDF A | VerifyStamp A | StampPDF B | VerifyStamp B | PGA máx. |
+|-----|-----------:|--------------:|-----------:|--------------:|---------:|
+| 100 KB | 0,29 s | 0,37 s | 0,66 s | 0,61 s | 5,0 MB |
+| 1 MB | 3,00 s | 3,28 s | 6,17 s | 7,51 s | 5,0 MB |
+| 10 MB | 31,0 s | 29,7 s | 60,5 s | 59,6 s | 18,7 MB |
+| 50 MB | 154 s | 147 s | 287 s | 284 s | 18,7 MB |
+| 10 MB, massa no conteúdo | 48,6 s | 47,2 s | 71,9 s | 74,4 s | 18,7 MB |
+
+O tempo é linear no tamanho: o SHA-256 em PL/SQL faz cerca de 3 s por MB, e
+o nível B lê o original duas vezes (hash e HMAC). Conteúdo grande na última
+página custa mais 1,7 s por MB, da leitura dos operadores para conferir
+`q`/`Q`. A memória da sessão para em 19 MB: os LOBs vão para o temporário.
+Em 150 chamadas seguidas na mesma sessão, com os caminhos de erro, o número
+de LOBs temporários e a PGA não crescem. **Limite:** 50 MB, mantido; o tempo
+orienta o uso (síncrono até alguns MB, job da aplicação acima disso, ver o
+guia), não um limite menor. **O 19c não foi medido** nem homologado: não há
+19c neste ambiente.
+
 O que a porta mostrou e voltou para a referência, sem mudar um byte das
 amostras: fluxo de conteúdo com `/Length` indireto; PDF cifrado com object
 streams, que dava -20903 e passou a dar -20904; string hexadecimal no fim de um
