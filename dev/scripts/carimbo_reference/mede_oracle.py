@@ -118,9 +118,9 @@ def main():
     casos = [(float(t), False) for t in args.tamanhos.split(',')]
     if not args.sem_conteudo:
         casos.append((min(10.0, max(float(t) for t in args.tamanhos.split(','))), True))
-    op = {'date': DATA}
+    opcoes = {'date': DATA}
     if args.layout:
-        op = {'date': '2026-12-01T13:08:45.327Z', 'appearance': {'layout': args.layout}}
+        opcoes = {'date': '2026-12-01T13:08:45.327Z', 'appearance': {'layout': args.layout}}
         print('formato 2, layout %s' % args.layout)
     for mb, no_conteudo in casos:
         pdf = pdf_de(int(mb * 1024 * 1024), no_conteudo)
@@ -128,7 +128,7 @@ def main():
         print('\n%s: %d bytes' % (rotulo, len(pdf)))
         for nivel in ('A', 'B'):
             chave = CHAVE if nivel == 'B' else None
-            esperado, _ = C.stamp_pdf(pdf, op, chave)
+            esperado, _ = C.stamp_pdf(pdf, opcoes, chave)
             for op in ('StampPDF', 'VerifyStamp'):
                 con = sessao()
                 cur = con.cursor()
@@ -140,7 +140,7 @@ def main():
                 if op == 'StampPDF':
                     out = cur.var(oracledb.DB_TYPE_BLOB)
                     cur.execute('begin :o := PL_FPDF.StampPDF(:p, JSON_OBJECT_T.parse(:j), :k); end;',
-                                o=out, p=lob, j=json.dumps(op), k=chave)
+                                o=out, p=lob, j=json.dumps(opcoes), k=chave)
                     dur = time.time() - t
                     ok = out.getvalue().read() == esperado
                 else:
