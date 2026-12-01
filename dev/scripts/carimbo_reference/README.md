@@ -38,9 +38,10 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
   conta, e a comparação do carimbo reconstruído se limita à extensão da
   revisão dele — o que vem depois é `LATER_REVISION`, não adulteração.
 - As recusas de `stamp_pdf` usam a faixa -20900 a -20909:
-  - PDF cifrado ou assinado (`/ByteRange`): -20904;
+  - PDF cifrado ou assinado: -20904;
   - xref híbrida, PDF sem páginas, conteúdo com `q`/`Q` desequilibrado ou que
-    a leitura não interpreta, fluxo com filtro não suportado: -20906;
+    a leitura não interpreta (imagem inline de tamanho ambíguo incluída),
+    fluxo com filtro não suportado: -20906;
   - referência a objeto inexistente, `/Contents` que não é fluxo nem array:
     -20903;
   - opção desconhecida, de tipo errado, número não finito, data impossível,
@@ -53,7 +54,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
 python dev/scripts/carimbo_reference/validate.py
 ```
 
-143 verificações, em quatro camadas:
+159 verificações, em quatro camadas:
 
 1. **Vetores oficiais**:
    - SHA-256 do FIPS 180-4: vazio, `abc`, 448 bits e um milhão de `a`;
@@ -74,9 +75,9 @@ python dev/scripts/carimbo_reference/validate.py
    - o limite do nível A, deixado explícito: quem recalcula o hash e reescreve
      o dicionário passa, que é o que o nível A promete;
    - cada recusa de `stamp_pdf`, inclusive o arquivo um byte acima do limite.
-4. **Os ajustes da homologação (CT-01 a CT-07)**. Rodados contra o código
-   anterior aos ajustes, CT-01, CT-02, CT-04, CT-05, CT-06 e CT-07 falham;
-   CT-03 passava por acaso, e fica como guarda da leitura pela cadeia:
+4. **Os ajustes das homologações (CT-01 a CT-08)**. Rodados contra o código
+   anterior a cada ajuste, todos falham, menos o CT-03, que passava por
+   acaso e fica como guarda da leitura pela cadeia:
    - números fracionários (8.125, 20.555) emitidos e verificados;
    - `q` sem `Q`, `q` e `Q` dentro de string, hexadecimal, comentário, nome e
      imagem inline;
@@ -86,10 +87,32 @@ python dev/scripts/carimbo_reference/validate.py
    - opções inválidas, data impossível, carimbo fora da página;
    - dicionário inválido, arquivo cortado em quatro pontos, limite;
    - o `/MAC` conferido pelo `openssl` sobre a canônica montada à mão no
-     próprio teste, sem passar por `canonica()` nem `mac()`.
+     próprio teste, sem passar por `canonica()` nem `mac()`;
+   - imagem inline com `EI` dentro dos dados, ASCIIHex, `/L`, e as ambíguas
+     recusadas; assinatura dentro de object stream comprimido, e a palavra
+     `/ByteRange` num texto, que não é assinatura; cada campo do dicionário
+     fora do domínio dando `INVALID_STAMP`, sem exceção.
 
 Dependências: `pymupdf`, `zxing-cpp`, `pillow` e os executáveis `qpdf` e
 `openssl`.
+
+## Amostras para a homologação cruzada
+
+`homologacao/` guarda cinco casos — xref clássica e em stream, níveis A e B,
+QR, números fracionários, `/Rotate` herdado, `new_page`, revisão anterior,
+título com acentos e travessão —, cada um com o original, o carimbado e, no
+`manifesto.json`, as opções, a data, a chave e o `GetStampInfo` esperado.
+
+```
+python dev/scripts/carimbo_reference/gen_amostras.py --check
+```
+
+O CI refaz cada carimbado a partir do original gravado e exige o mesmo
+arquivo, byte a byte: é a trava do formato congelado. A porta em PL/SQL é
+conferida contra os mesmos arquivos, nos dois sentidos — o Oracle tem de
+produzir o carimbado a partir do original, e o `VerifyStamp` dele tem de dar
+`OK` para cada carimbado daqui. Os originais ficam gravados porque o de xref
+em stream sai do MuPDF, e uma versão nova dele mudaria os bytes.
 
 **O que esta validação não prova** e fica para o Oracle: a independência de
 NLS e de fuso na porta (aqui, só o fuso do processo muda); o consumo de
@@ -132,6 +155,25 @@ memória e o tempo nos quatro tamanhos do CA-08; o valor definitivo do
   estar dentro de um fluxo.
 - **Arquivo cortado**: toda revisão da cadeia tem de se ler, senão
   `INVALID_PDF`. Sem carimbo na cadeia e com bytes depois da última revisão
-  completa, o arquivo foi cortado no meio de uma revisão: `TRUNCATED`, não
-  `NO_STAMP`. Cortado exatamente no fim do original, é o original: `NO_STAMP`.
+  completa, `TRUNCATED`, não `NO_STAMP`: há conteúdo incompleto ou não
+  reconhecido depois da última revisão válida — o caso típico é o arquivo
+  cortado no meio da revisão do carimbo, mas os bytes também podem ser outra
+  coisa acrescentada, e o motivo não afirma qual. Cortado exatamente no fim
+  do original, é o original: `NO_STAMP`.
+- **Imagem inline**: o tamanho dos dados tem de ser conhecido — `/L` ou
+  `/Length`, as dimensões de uma imagem sem filtro, ou o fim de um filtro
+  ASCII. Filtro binário sem `/L`, ou espaço de cor por nome de recurso: a
+  imagem é ambígua e a página é recusada (-20906), em vez de presumir que o
+  primeiro `EI` cercado de espaço é o fim.
+- **Assinatura**: pela estrutura — `/Perms` no catálogo, `/SigFlags` com o
+  bit 1, ou campo `/FT /Sig` (herdável) com `/V`. Procurar `/ByteRange` nos
+  bytes acusava o PDF que só menciona a palavra e não via a assinatura dentro
+  de um object stream comprimido. Limite que fica: assinatura num objeto que
+  nenhum campo aponta não conta — e não é assinatura que um leitor mostre.
+- **Dicionário do carimbo**: cada campo no domínio do formato 1 antes de
+  qualquer comparação — exatamente os campos esperados, sem repetição;
+  `/Hash` e `/MAC` com 64 dígitos hexadecimais minúsculos; `/Len` inteiro
+  positivo; `/Date` que existe no calendário; `/Params` com as opções que o
+  `StampPDF` escreveria, no domínio delas e na forma arredondada. Fora disso,
+  `INVALID_STAMP`, nunca exceção.
 - **Comparação de hash e MAC em tempo constante**.

@@ -129,6 +129,20 @@ def montar(objs, trailer_extra=b''):
     return bytes(out)
 
 
+def pdf_assinado(sigflags=b'/SigFlags 3', perms=b''):
+    """Um campo de assinatura com valor, como um assinador deixa.
+
+    O /FT fica no campo pai e o /V no filho: o tipo é herdável.
+    """
+    return montar({1: b'<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[5 0 R]' + sigflags +
+                      b'>>' + perms + b'>>',
+                   2: b'<</Type/Pages/Count 1/Kids[3 0 R]>>',
+                   3: b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>',
+                   4: b'<</Type/Sig/Filter/Adobe.PPKLite/ByteRange[0 10 20 30]/Contents<00>>>',
+                   5: b'<</FT/Sig/T(assinatura)/Kids[6 0 R]>>',
+                   6: b'<</Parent 5 0 R/V 4 0 R>>'})
+
+
 def pdf_herdado():
     """Recursos, MediaBox e Rotate só no nó /Pages."""
     fluxo = b'BT /F1 14 Tf 72 742 Td (Herdado) Tj ET\n'
@@ -384,11 +398,7 @@ def ca07():
     cif = pymupdf.open(stream=base).tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256,
                                             user_pw='u', owner_pw='o')
     check(recusa(-20904, C.stamp_pdf, cif), 'cifrado: -20904')
-    ass = montar({1: b'<</Type/Catalog/Pages 2 0 R>>',
-                  2: b'<</Type/Pages/Count 1/Kids[3 0 R]>>',
-                  3: b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>',
-                  4: b'<</Type/Sig/ByteRange[0 10 20 30]/Contents<00>>>'})
-    check(recusa(-20904, C.stamp_pdf, ass), 'assinado: -20904')
+    check(recusa(-20904, C.stamp_pdf, pdf_assinado()), 'assinado: -20904')
     ja, _ = C.stamp_pdf(base, {'date': DATA})
     check(recusa(-20905, C.stamp_pdf, ja), 'já carimbado: -20905')
     hib = pdf_hibrido()
@@ -648,10 +658,62 @@ def ct07():
                                    .hexdigest()), '%s: openssl e hmac concordam' % rotulo)
 
 
+def ct08():
+    print('CT-08 — imagem inline, assinatura e domínio do dicionário (OBS-01 a OBS-03)')
+    # OBS-01: o tamanho da imagem inline tem de ser conhecido
+    img = b'q 10 0 0 10 100 100 cm BI /W 5 /H 1 /BPC 8 /CS /G ID  EI Q EI Q\n'
+    emite_e_confere(pagina_unica(img), {},
+                    'sem filtro: os 5 bytes " EI Q" são dado, não fim da imagem')
+    img = b'q 10 0 0 10 100 100 cm BI /W 2 /H 1 /BPC 8 /CS /G /F /AHx ID 5171> EI Q\n'
+    emite_e_confere(pagina_unica(img), {}, 'ASCIIHex: termina no ">"')
+    img = b'q 10 0 0 10 100 100 cm BI /W 2 /H 1 /BPC 8 /CS /G /L 2 ID Qq EI Q\n'
+    emite_e_confere(pagina_unica(img), {}, 'com /L: termina no tamanho declarado')
+    img = b'q 10 0 0 10 100 100 cm BI /W 2 /H 1 /BPC 8 /CS /G /F /Fl ID xy EI Q\n'
+    check(recusa(-20906, C.stamp_pdf, pagina_unica(img), {'date': DATA}),
+          'filtro binário sem /L: ambígua, -20906')
+    img = b'q 10 0 0 10 100 100 cm BI /W 2 /H 1 /BPC 8 /CS /Cs1 ID xy EI Q\n'
+    check(recusa(-20906, C.stamp_pdf, pagina_unica(img), {'date': DATA}),
+          'espaço de cor por nome de recurso: tamanho desconhecido, -20906')
+
+    # OBS-02: assinatura pela estrutura, não pelos bytes
+    check(recusa(-20904, C.stamp_pdf, pdf_assinado(sigflags=b''), {'date': DATA}),
+          'campo /Sig com /V, sem /SigFlags: -20904')
+    check(recusa(-20904, C.stamp_pdf, pdf_assinado(sigflags=b'', perms=b'/Perms<<>>'),
+                 {'date': DATA}), '/Perms no catálogo: -20904')
+    comp = pymupdf.open(stream=pdf_assinado(sigflags=b'')).tobytes(use_objstms=1, garbage=1,
+                                                                    deflate=True)
+    check(b'ByteRange' not in comp and recusa(-20904, C.stamp_pdf, comp, {'date': DATA}),
+          'assinatura dentro de object stream comprimido: -20904 (a busca por bytes não via)')
+    falso = pagina_unica(b'BT /F1 9 Tf 72 700 Td (/ByteRange [0 1 2 3]) Tj ET\n',
+                         extra={6: b'<</Type/Sig/ByteRange[0 10 20 30]>>'})
+    emite_e_confere(falso, {}, '"/ByteRange" no texto e num objeto solto: não é assinatura')
+
+    # OBS-03: domínio de cada campo, retorno controlado
+    orig = pdf_classico()
+    a, _ = C.stamp_pdf(orig, {'date': DATA})
+    h = hashlib.sha256(orig).hexdigest().encode()
+    casos = [(b'/Hash (' + h, b'/Hash (\xe9' + h[1:], '/Hash com caractere não ASCII'),
+             (b'/Hash (' + h, b'/Hash (' + h.upper(), '/Hash em maiúsculas'),
+             (b'/Date (2026-12-01', b'/Date (2026-13-01', '/Date com mês 13'),
+             (b'/Len ' + str(len(orig)).encode(), b'/Len -' + str(len(orig)).encode()[1:],
+              '/Len negativo'),
+             (b'/qr.size 20', b'/qr.sizf 20', '/Params com chave desconhecida'),
+             (b'/appearance.font_size 8', b'/appearance.font_size 0',
+              '/Params com valor fora do domínio'),
+             (b'/V 1/', b'/V x/', '/V que não é número')]
+    for velho, novo, rotulo in casos:
+        assert velho in a, rotulo
+        try:
+            r = C.verify_stamp(a.replace(velho, novo, 1))['reason']
+        except Exception as e:                                     # noqa: BLE001
+            r = 'exceção %s' % type(e).__name__
+        check(r == 'INVALID_STAMP', '%s: INVALID_STAMP (deu %s)' % (rotulo, r))
+
+
 def main():
     vetores()
     ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
-    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07()
+    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08()
     print()
     if FALHAS:
         print('%d falha(s)' % len(FALHAS))

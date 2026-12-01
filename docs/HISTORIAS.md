@@ -1086,7 +1086,7 @@ Os motivos do `VerifyStamp`:
 | `UNSUPPORTED_FORMAT` | `/V` desconhecido |
 | `INVALID_PDF` | A estrutura do arquivo não se lê |
 | `INVALID_STAMP` | O dicionário ou o `/Params` está incompleto ou fora do formato |
-| `TRUNCATED` | O arquivo não tem os `/Len` bytes do original, ou o original não termina em `%%EOF`; ou, sem carimbo na cadeia de revisões, o arquivo termina no meio de uma revisão — foi cortado |
+| `TRUNCATED` | O arquivo não tem os `/Len` bytes do original, ou o original não termina em `%%EOF`; ou, sem carimbo na cadeia de revisões, há conteúdo incompleto ou não reconhecido depois da última revisão válida — o caso típico é o arquivo cortado no meio da revisão do carimbo |
 | `HASH_MISMATCH` | O SHA-256 do original não confere com o `/Hash` |
 | `KEY_REQUIRED` | Carimbo de nível B, ou `p_require => 'B'`, sem chave informada |
 | `AUTHENTICATION_FAILED` | O MAC não confere. Chave errada e dado autenticado adulterado dão o **mesmo** motivo: o MAC não tem como distinguir um do outro |
@@ -1274,6 +1274,14 @@ documentação, mais as medidas do limite operacional.
   O arquivo cortado no meio de uma revisão passa a dar `TRUNCATED`, como o
   cenário de teste já pedia. A referência está em
   `dev/scripts/carimbo_reference/`.
+- **dez/2026, segunda homologação:** referência aprovada, com três cuidados
+  finais tratados sem reabrir a especificação: imagem inline de tamanho
+  ambíguo recusada; assinatura identificada pela estrutura do documento, não
+  pela palavra `/ByteRange` nos bytes; domínio de cada campo do dicionário
+  conferido antes de qualquer comparação, com `INVALID_STAMP` em vez de
+  exceção. Amostras determinísticas do formato 1 gravadas para a homologação
+  cruzada, com reprodução byte a byte conferida no CI. Autorizada a
+  implementação em PL/SQL, por etapas.
 
 ---
 

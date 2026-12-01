@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    # docs/revisao-roadmap: a implementação do carimbo (HU-06) é conferida
+    # na própria branch, sem PR e sem tocar a master
+    branches: [master, docs/revisao-roadmap]
   pull_request:
     branches: [master]
+  workflow_dispatch:
 
 jobs:
   docx-generator:
@@ -202,6 +205,12 @@ jobs:
         run: |
           sudo apt-get install -y -q qpdf
           python dev/scripts/carimbo_reference/validate.py
+
+      # As amostras de `homologacao/` são o formato 1 congelado: a referência
+      # tem de reproduzir cada carimbado byte a byte. Mudou um byte, é formato
+      # novo -- e o PL/SQL é conferido contra estes mesmos arquivos.
+      - name: Amostras do carimbo, formato 1, reproduzidas byte a byte
+        run: python dev/scripts/carimbo_reference/gen_amostras.py --check
 
       # O outro lado: sem um deflate, SetCompression era um no-op. O que sai
       # daqui e comparado BYTE A BYTE com o que o banco produz — um deflate

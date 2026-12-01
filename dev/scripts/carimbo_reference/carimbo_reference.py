@@ -524,27 +524,77 @@ def operadores(c):
                 i = _fim_imagem_inline(c, i)
 
 
+_COMPONENTES = {b'G': 1, b'DeviceGray': 1, b'RGB': 3, b'DeviceRGB': 3,
+                b'CMYK': 4, b'DeviceCMYK': 4, b'I': 1, b'Indexed': 1}
+
+
+def _tamanho_imagem_inline(cab):
+    """Bytes dos dados de uma imagem inline sem filtro, pelas dimensões.
+
+    None se não dá para saber com certeza: filtro binário, espaço de cor por
+    nome de recurso, parâmetro ausente ou indireto.
+    """
+    pares = dict(re.findall(rb'/(\w+)\s*(\[[^\]]*\]|/\w+|[-+\d.]+|true|false)', cab))
+    if pares.get(b'F', pares.get(b'Filter')) is not None:
+        return None
+    try:
+        w = int(pares.get(b'W', pares.get(b'Width')))
+        h = int(pares.get(b'H', pares.get(b'Height')))
+    except (TypeError, ValueError):
+        return None
+    if pares.get(b'IM', pares.get(b'ImageMask')) == b'true':
+        comp, bpc = 1, 1
+    else:
+        cs = pares.get(b'CS', pares.get(b'ColorSpace')) or b''
+        if cs[:1] == b'[':                  # [/I base hival lookup]: um componente
+            nome = re.match(rb'\[\s*/(\w+)', cs)
+            cs = b'/' + nome.group(1) if nome else b''
+        comp = _COMPONENTES.get(cs[1:]) if cs[:1] == b'/' else None
+        try:
+            bpc = int(pares.get(b'BPC', pares.get(b'BitsPerComponent')))
+        except (TypeError, ValueError):
+            return None
+        if comp is None or bpc not in (1, 2, 4, 8, 16):
+            return None
+    return (w * comp * bpc + 7) // 8 * h
+
+
 def _fim_imagem_inline(c, i):
     """Pula o dicionário e os dados de uma imagem inline; devolve o índice
-    depois do `EI`. Os dados são binários: com `/L` ou `/Length` (PDF 2.0) o
-    tamanho é o declarado; sem eles, termina no primeiro `EI` cercado de
-    espaço — a regra que os leitores usam."""
-    m = re.compile(rb'(?:^|[' + re.escape(_WS) + rb'])ID[' + re.escape(_WS) + rb']')
-    a = m.search(c, i)
+    depois do `EI`.
+
+    Os dados são binários e podem conter `EI` cercado de espaço; presumir que
+    o primeiro termina a imagem é adivinhar. O tamanho tem de ser conhecido:
+    `/L` ou `/Length` (PDF 2.0), as dimensões de uma imagem sem filtro, ou o
+    marcador de fim de um filtro ASCII (`>` do ASCIIHex, `~>` do ASCII85).
+    Fora disso a imagem é ambígua, e a página é recusada.
+    """
+    ws = re.escape(_WS)
+    a = re.compile(rb'(?:^|[' + ws + rb'])ID[' + ws + rb']').search(c, i)
     if a is None:
         raise ValueError('imagem inline sem ID')
     cab = c[i:a.start()]
     ini = a.end()
+    fim = None
     tam = re.search(rb'/(?:L|Length)\s+(\d+)', cab)
+    filtro = re.search(rb'/(?:F|Filter)\s*(/\w+|\[[^\]]*\])', cab)
     if tam:
         fim = ini + int(tam.group(1))
-        if not re.match(rb'[' + re.escape(_WS) + rb']*EI(?:[' + re.escape(_WS) + rb']|$)',
-                        c[fim:]):
-            raise ValueError('imagem inline com /L que não termina em EI')
-        return c.index(b'EI', fim) + 2
-    e = re.compile(rb'[' + re.escape(_WS) + rb']EI(?=[' + re.escape(_WS) + rb']|$)').search(c, ini)
+    elif filtro is None:
+        n = _tamanho_imagem_inline(cab)
+        if n is not None:
+            fim = ini + n
+    elif filtro.group(1) in (b'/AHx', b'/ASCIIHexDecode'):
+        j = c.find(b'>', ini)
+        fim = None if j < 0 else j + 1
+    elif filtro.group(1) in (b'/A85', b'/ASCII85Decode'):
+        j = c.find(b'~>', ini)
+        fim = None if j < 0 else j + 2
+    if fim is None:
+        raise ValueError('imagem inline de tamanho ambíguo (filtro binário sem /L)')
+    e = re.compile(rb'[' + ws + rb']*EI(?=[' + ws + rb']|$)').match(c, fim)
     if e is None:
-        raise ValueError('imagem inline sem EI')
+        raise ValueError('imagem inline que não termina em EI no tamanho esperado')
     return e.end()
 
 
@@ -973,6 +1023,45 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
     return bytes(out)
 
 
+def tem_assinatura(doc):
+    """O documento declara assinatura digital? Pela estrutura, não pelos bytes.
+
+    Procurar `/ByteRange` no arquivo erra para os dois lados: acusa o PDF que
+    só menciona a palavra num texto ou num objeto solto, e não vê a assinatura
+    cujo dicionário está dentro de um object stream comprimido. Aqui:
+    - `/Perms` no catálogo (DocMDP ou UR3: o documento restringe alteração);
+    - `/AcroForm /SigFlags` com o bit 1 (SignaturesExist);
+    - um campo `/FT /Sig` com valor `/V`, percorrendo `/Fields` e `/Kids`.
+    """
+    cat = entradas(doc.obj(doc.idx.root))
+    if valor(cat, b'Perms') is not None:
+        return True
+    af = valor(cat, b'AcroForm')
+    if af is None:
+        return False
+    af = entradas(doc.resolve(af))
+    flags = valor(af, b'SigFlags')
+    if flags is not None and int(numero(doc, flags)) & 1:
+        return True
+    # o /FT é herdável: o tipo pode estar no pai e o /V no filho
+    pendentes = [(oid, None) for oid in
+                 _so_refs(doc.resolve(valor(af, b'Fields') or b'[]'), '/Fields')]
+    vistos = set()
+    while pendentes:
+        oid, ft = pendentes.pop()
+        if oid in vistos or len(vistos) > 10000:
+            continue
+        vistos.add(oid)
+        campo = entradas(doc.obj(oid))
+        ft = valor(campo, b'FT') or ft
+        if ft == b'/Sig' and valor(campo, b'V') is not None:
+            return True
+        k = valor(campo, b'Kids')
+        if k is not None:
+            pendentes += [(f, ft) for f in _so_refs(doc.resolve(k), '/Kids')]
+    return False
+
+
 def _faixas(oids):
     grupos = []
     for oid in oids:
@@ -1000,7 +1089,13 @@ def stamp_pdf(pdf, options=None, key=None):
     doc = Doc(pdf)
     if doc.idx.encrypt is not None:
         erro(-20904, 'PDF cifrado')
-    if b'/ByteRange' in pdf:
+    try:
+        assinado = tem_assinatura(doc)
+    except ErroCarimbo:
+        raise
+    except Exception as e:                                         # noqa: BLE001
+        erro(-20903, 'estrutura do PDF inválida: %s' % e)
+    if assinado:
         erro(-20904, 'PDF assinado digitalmente')
     if doc.hibrido():
         erro(-20906, 'xref híbrida (/XRefStm) não é suportada')
@@ -1083,6 +1178,61 @@ def _so_espaco(b):
     return not b.strip(b' \t\r\n\x0c\x00')
 
 
+_HEX64 = re.compile(r'[0-9a-f]{64}')
+
+
+def dicionario_do_carimbo(dic):
+    """Lê e valida o domínio de cada campo do /PLFPDF_Carimbo, formato 1.
+
+    Tudo que não for exatamente o que o StampPDF escreve levanta ValueError,
+    e o VerifyStamp devolve INVALID_STAMP -- nunca uma exceção no meio da
+    comparação (um /Hash com caractere não ASCII derrubava o compare_digest).
+    """
+    nomes = [k for k, _ in dic]
+    if len(nomes) != len(set(nomes)):
+        raise ValueError('campo repetido')
+    alg = valor(dic, b'Alg')
+    nivel = {b'/SHA256': 'A', b'/HMAC-SHA256': 'B'}.get(alg)
+    if nivel is None:
+        raise ValueError('/Alg desconhecido')
+    esperados = {b'V', b'Alg', b'Len', b'Hash', b'Date', b'Params'} | \
+        ({b'MAC'} if nivel == 'B' else set())
+    if set(nomes) != esperados:
+        raise ValueError('campos do dicionário diferentes dos do formato 1')
+    lento = valor(dic, b'Len')
+    if not re.fullmatch(rb'[1-9]\d{0,11}', lento):
+        raise ValueError('/Len fora do domínio')
+    tam = int(lento)
+    hsh = ler_literal(valor(dic, b'Hash'))
+    if not _HEX64.fullmatch(hsh):
+        raise ValueError('/Hash não é SHA-256 em hexadecimal minúsculo')
+    data = ler_literal(valor(dic, b'Date'))
+    if not data_valida(data):
+        raise ValueError('/Date inválida')
+    m_decl = None
+    if nivel == 'B':
+        m_decl = ler_literal(valor(dic, b'MAC'))
+        if not _HEX64.fullmatch(m_decl):
+            raise ValueError('/MAC não é HMAC-SHA256 em hexadecimal minúsculo')
+    p = params_de_pdf(valor(dic, b'Params'))
+    # os parâmetros têm de ser os que o StampPDF escreveria: domínio das
+    # opções, todas presentes, números já na forma arredondada
+    aninhado = {}
+    for k, v in p.items():
+        if '.' in k:
+            g, s = k.split('.', 1)
+            aninhado.setdefault(g, {})[s] = v
+        else:
+            aninhado[k] = v
+    try:
+        o = opcoes(aninhado)
+    except ErroCarimbo as e:
+        raise ValueError(str(e))
+    if params(o) != p:
+        raise ValueError('/Params incompleto ou fora da forma canônica')
+    return nivel, tam, hsh, data, p, m_decl
+
+
 def verify_stamp(pdf, key=None, require=None):
     """VerifyStamp. Documento que não confere devolve valid False, sem exceção."""
     if pdf is None or len(pdf) == 0:
@@ -1132,13 +1282,7 @@ def verify_stamp(pdf, key=None, require=None):
     if ver != FORMATO:
         return fim('UNSUPPORTED_FORMAT', format_version=ver)
     try:
-        alg = valor(dic, b'Alg')
-        nivel = {b'/SHA256': 'A', b'/HMAC-SHA256': 'B'}[alg]
-        tam = int(valor(dic, b'Len'))
-        hsh = ler_literal(valor(dic, b'Hash'))
-        data = ler_literal(valor(dic, b'Date'))
-        p = params_de_pdf(valor(dic, b'Params'))
-        m_decl = ler_literal(valor(dic, b'MAC')) if nivel == 'B' else None
+        nivel, tam, hsh, data, p, m_decl = dicionario_do_carimbo(dic)
     except Exception:                                              # noqa: BLE001
         return fim('INVALID_STAMP')
     base = {'format_version': ver, 'level': nivel,
