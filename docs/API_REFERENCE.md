@@ -4377,7 +4377,7 @@ FUNCTION PL_FPDF.StampPDF(
 | Parâmetro | Tipo | Padrão | Descrição |
 |-----------|------|--------|-----------|
 | `p_pdf` | BLOB | — | o PDF original |
-| `p_options` | JSON_OBJECT_T | `NULL` | aparência e posição, em JSON; NULL para os padrões. Chaves: placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'}, appearance {title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' |
+| `p_options` | JSON_OBJECT_T | `NULL` | aparência e posição, em JSON; NULL para os padrões. Chaves: placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'}, appearance {layout 'minimal', 'compact' ou 'complete', language 'pt-BR' ou 'en', title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' (com layout, também .sss). Com layout, o carimbo sai no formato 2: o layout decide quadro e QR, o hash vai inteiro e a data leva milissegundos |
 | `p_key` | RAW | `NULL` | a chave do nível B, com no mínimo 32 bytes; NULL para o nível A |
 
 #### Retorno
@@ -4402,7 +4402,7 @@ BLOB - o PDF carimbado: o original seguido da revisão do carimbo
 
 ```sql
 l_carimbado := PL_FPDF.StampPDF(l_pdf,
-                 JSON_OBJECT_T('{"qr": {"enabled": true}}'));
+                 JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
 ```
 
 **Veja também:** [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)

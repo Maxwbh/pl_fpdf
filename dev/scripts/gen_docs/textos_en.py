@@ -1546,8 +1546,8 @@ TEXTOS = {
         "params": {
             "p_pdf": ("o PDF original",
                       "The original PDF"),
-            "p_options": ("aparência e posição, em JSON; NULL para os padrões. Chaves: placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'}, appearance {title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ'",
-                          "Appearance and position, as JSON; NULL for the defaults. Keys: placement ('last_page' or 'new_page'), position {x, y, unit 'mm'}, appearance {title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url with {hash}}, date 'YYYY-MM-DDTHH:MI:SSZ'"),
+            "p_options": ("aparência e posição, em JSON; NULL para os padrões. Chaves: placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'}, appearance {layout 'minimal', 'compact' ou 'complete', language 'pt-BR' ou 'en', title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' (com layout, também .sss). Com layout, o carimbo sai no formato 2: o layout decide quadro e QR, o hash vai inteiro e a data leva milissegundos",
+                          "Appearance and position, as JSON; NULL for the defaults. Keys: placement ('last_page' or 'new_page'), position {x, y, unit 'mm'}, appearance {layout 'minimal', 'compact' or 'complete', language 'pt-BR' or 'en', title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url with {hash}}, date 'YYYY-MM-DDTHH:MI:SSZ' (with a layout, also .sss). With a layout, the stamp is written in format 2: the layout decides the frame and the QR, the hash goes in full and the date carries milliseconds"),
             "p_key": ("a chave do nível B, com no mínimo 32 bytes; NULL para o nível A",
                       "The level B key, at least 32 bytes; NULL for level A"),
         },

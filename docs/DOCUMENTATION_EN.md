@@ -831,6 +831,46 @@ END;
 /
 ```
 
+### Visual layouts
+
+With `appearance.layout`, the stamp takes one of three presentations — the
+security is the same in all three, because the cryptographic level (A or B)
+is something else:
+
+| Layout | Appearance |
+|--------|------------|
+| `minimal` | one line, no frame: `SHA-256: <hash> • 2026-12-01 13:08:45.327 UTC` |
+| `compact` | a frame with the title, the SHA-256 and the issue date |
+| `complete` | a frame with title, algorithm, SHA-256 and issue date, and the QR code on the right |
+
+In all three, the SHA-256 of the original goes **in full**, in upper case and
+in Courier-Bold, as text that can be selected and copied (the `/Hash`, the
+JSON and the QR stay in lower case: compare ignoring case), and the date
+carries **milliseconds**. `appearance.language` picks the labels, `pt-BR`
+(default) or `en`. Frame and QR follow the layout: asking for a `border` or a
+`qr.enabled` that contradicts it is `-20901`.
+
+```sql
+DECLARE
+  l_pdf BLOB;
+  l_doc BLOB;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Contract 2026/0042');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  l_doc := PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T(
+    '{"appearance": {"layout": "compact", "language": "en"}}'));
+  DBMS_OUTPUT.PUT_LINE(PL_FPDF.VerifyStamp(l_doc).get_string('reason'));   -- OK
+END;
+/
+```
+
+Without `appearance.layout`, the stamp is written as it always was (format 1).
+
 The options (`p_options`, as JSON) are validated one by one — an unknown key,
 a wrong type or a value out of range is `-20901`:
 
@@ -838,7 +878,7 @@ a wrong type or a value out of range is `-20901`:
 |--------|---------|
 | `placement` | `last_page`, the foot of the last page; `new_page` appends a page just for the stamp |
 | `position` | `{x, y}` in mm, from the top left corner of the page as the reader shows it; without it, 10 mm from the bottom and left edges |
-| `appearance` | `title`, `font_size` (4 to 24), `show_date`, `show_size`, `show_full_hash`, `border` |
+| `appearance` | `layout`, `language`, `title`, `font_size` (4 to 24), `show_date`, `show_size`, `show_full_hash`, `border` |
 | `qr` | `{"enabled": true}` carries the original's SHA-256; `url` with `{hash}` carries the issuer's checking address |
 | `date` | the moment of the call, in UTC; fixing the date reproduces the same file, byte by byte |
 

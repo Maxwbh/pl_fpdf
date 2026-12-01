@@ -125,6 +125,121 @@
         "issued_at": "2026-12-01T13:08:00Z",
         "authentication_tag": "aad3f321e144306aab44c728a46e4525ff54b88dc3d0ba6df3a2577c76c5e402"
       }
+    },
+    {
+      "name": "v2_minimal_a",
+      "options": {
+        "appearance": {
+          "layout": "minimal"
+        },
+        "date": "2026-12-01T13:08:45.327Z"
+      },
+      "key": false,
+      "info": {
+        "format_version": 2,
+        "level": "A",
+        "algorithm": "SHA-256",
+        "original_sha256": "0562515f84ab46063fe1b1735c9e43fc155056e7a113b9c4f9b57f12b2ef72be",
+        "original_size": 798,
+        "final_sha256": "9cfaf5fcfee62c1690f5d22def98826c2fd0186d3a86d85f21c56eff11521342",
+        "final_size": 2248,
+        "issued_at": "2026-12-01T13:08:45.327Z"
+      }
+    },
+    {
+      "name": "v2_compact_b_fracionario",
+      "options": {
+        "appearance": {
+          "layout": "compact",
+          "font_size": 8.125,
+          "show_size": true
+        },
+        "position": {
+          "x": 10.005,
+          "y": 200.125
+        },
+        "date": "2026-12-01T13:08:45.327Z"
+      },
+      "key": true,
+      "info": {
+        "format_version": 2,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "0562515f84ab46063fe1b1735c9e43fc155056e7a113b9c4f9b57f12b2ef72be",
+        "original_size": 798,
+        "final_sha256": "b49bafab9ae502c6c987ac5a1f3810a7abf195db64679d8a8f02d665f4ee02b2",
+        "final_size": 2716,
+        "issued_at": "2026-12-01T13:08:45.327Z",
+        "authentication_tag": "8d0ef5fc41d37b8d36f8099f1e70a5f7ffa94672c4c4f8fc4220ab584e3e673c"
+      }
+    },
+    {
+      "name": "v2_compact_a_new_page",
+      "options": {
+        "appearance": {
+          "layout": "compact"
+        },
+        "placement": "new_page",
+        "date": "2026-12-01T13:08:45Z"
+      },
+      "key": false,
+      "info": {
+        "format_version": 2,
+        "level": "A",
+        "algorithm": "SHA-256",
+        "original_sha256": "fe4219427ea6feebf75457fb9e396383f6f1f167415985e7fc8716c44d2d18fd",
+        "original_size": 893,
+        "final_sha256": "8569f3750bb305459ac77ae506628c59216e2f5bf4686c95461365a36430addd",
+        "final_size": 2720,
+        "issued_at": "2026-12-01T13:08:45.000Z"
+      }
+    },
+    {
+      "name": "v2_complete_b_rotate90",
+      "options": {
+        "appearance": {
+          "layout": "complete"
+        },
+        "qr": {
+          "url": "https://emissor.exemplo/valida?h={hash}"
+        },
+        "date": "2026-12-01T13:08:45.327Z"
+      },
+      "key": true,
+      "info": {
+        "format_version": 2,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "c3c61313ff52430d00dafd24a58cc5a2ab6e8d082500c1c48220abc0e6256932",
+        "original_size": 562,
+        "final_sha256": "4f63924b87535027a4ef469ec619cebea532be697379d7c04dbaff5f361450a3",
+        "final_size": 13382,
+        "issued_at": "2026-12-01T13:08:45.327Z",
+        "authentication_tag": "e47269a3371d51cac3788f6b35840841f666545565c7026f26fcce67a357d320"
+      }
+    },
+    {
+      "name": "v2_complete_en_pl_fpdf",
+      "options": {
+        "appearance": {
+          "layout": "complete",
+          "language": "en",
+          "title": "Issued — ação nº 7"
+        },
+        "date": "2026-12-01T13:08:45.999Z"
+      },
+      "key": true,
+      "info": {
+        "format_version": 2,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "b1090aff0f52b681b2889b27dd508af210333144d28dd3998891cc6d8c007996",
+        "original_size": 12027,
+        "final_sha256": "b1a119f97d93106cb808b0f9e757e96cf39d044ab778c71be72f1954bdfc06bf",
+        "final_size": 23297,
+        "issued_at": "2026-12-01T13:08:45.999Z",
+        "authentication_tag": "ee3a50e84257c4173d42cb2139e29058129f0ad56639c98ce8cd8cf69144abf6"
+      }
     }
   ]
 }

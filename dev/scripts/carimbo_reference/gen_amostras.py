@@ -52,6 +52,24 @@ CASOS = [
     # SetCompression): o conteúdo vem em [/ASCIIHexDecode /FlateDecode]. O
     # original é o arquivo gravado -- não há construtor em Python para ele.
     ('pl_fpdf_comprimido_b', None, {'qr': {'enabled': True}}, True),
+    # formato 2 (appearance.layout): os três níveis visuais, nos dois níveis
+    # criptográficos, com a data em milissegundos. 'arquivo:x' usa o original
+    # gravado de outra amostra.
+    ('v2_minimal_a', 'pdf_classico',
+     {'appearance': {'layout': 'minimal'}, 'date': '2026-12-01T13:08:45.327Z'}, False),
+    ('v2_compact_b_fracionario', 'pdf_classico',
+     {'appearance': {'layout': 'compact', 'font_size': 8.125, 'show_size': True},
+      'position': {'x': 10.005, 'y': 200.125}, 'date': '2026-12-01T13:08:45.327Z'}, True),
+    ('v2_compact_a_new_page', 'arquivo:xref_stream_b_new_page',
+     {'appearance': {'layout': 'compact'}, 'placement': 'new_page',
+      'date': '2026-12-01T13:08:45Z'}, False),
+    ('v2_complete_b_rotate90', 'pdf_herdado',
+     {'appearance': {'layout': 'complete'},
+      'qr': {'url': 'https://emissor.exemplo/valida?h={hash}'},
+      'date': '2026-12-01T13:08:45.327Z'}, True),
+    ('v2_complete_en_pl_fpdf', 'arquivo:pl_fpdf_comprimido_b',
+     {'appearance': {'layout': 'complete', 'language': 'en', 'title': 'Issued — ação nº 7'},
+      'date': '2026-12-01T13:08:45.999Z'}, True),
 ]
 
 
@@ -67,13 +85,16 @@ def originais():
     out = {}
     for nome, f, _, _ in CASOS:
         caminho = os.path.join(DIR, nome + '.pdf')
+        if f and f.startswith('arquivo:'):
+            caminho = os.path.join(DIR, f[8:] + '.pdf')
         out[nome] = (open(caminho, 'rb').read() if os.path.exists(caminho) or not f
                      else getattr(V, f)())
     return out
 
 
 def carimba(original, op, com_chave):
-    final, info = C.stamp_pdf(original, dict(op, date=DATA), CHAVE if com_chave else None)
+    final, info = C.stamp_pdf(original, dict({'date': DATA}, **op),
+                              CHAVE if com_chave else None)
     return final, info
 
 
@@ -117,7 +138,7 @@ def conferir():
         print('\nA referência não reproduz as amostras gravadas. Se a saída mudou,')
         print('é formato novo, não correção: o formato 1 está congelado.')
         return 1
-    print('\nOK — %d amostras do formato 1 reproduzidas byte a byte' % len(nomes))
+    print('\nOK — %d amostras dos formatos 1 e 2 reproduzidas byte a byte' % len(nomes))
     return 0
 
 

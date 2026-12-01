@@ -1185,9 +1185,9 @@ própria para o `PL_FPDF_UTIL`.
 | CA-03 | Alteração | `HASH_MISMATCH`, `STAMP_MODIFIED` e `LATER_REVISION` nos cenários abaixo |
 | CA-04 | Política de autenticação | `KEY_REQUIRED`, `AUTHENTICATION_FAILED` e `INSUFFICIENT_LEVEL` nos casos certos — `INSUFFICIENT_LEVEL` com `p_require => 'B'` sobre nível A também **sem** chave; chave com menos de 32 bytes é erro `-20902` |
 | CA-05 | Estrutura | xref clássica e em stream carimbadas e válidas no MuPDF e no `qpdf --check`; valores herdados resolvidos; revisões anteriores aceitas |
-| CA-06 | Apresentação | Rodapé padrão, posição informada, `/Rotate` 0, 90, 180 e 270, conteúdo que termina com `cm` ou recorte em vigor, página adicional com `/Count` certo na árvore, e QR com o `{hash}` trocado |
+| CA-06 | Apresentação | Rodapé padrão, posição informada, `/Rotate` 0, 90, 180 e 270, conteúdo que termina com `cm` ou recorte em vigor, página adicional com `/Count` certo na árvore, e QR com o `{hash}` trocado. No formato 2, os três níveis visuais: `minimal` em uma linha, sem quadro e sem QR; `compact` em quadro, sem QR; `complete` em quatro linhas, com quadro e QR legível à direita, centrados entre si; o hash inteiro, em maiúsculas e Courier-Bold, copiável e igual ao `/Hash` sem distinguir caixa; data com milissegundos; `pt-BR` e `en` |
 | CA-07 | Recusas | Cada entrada recusada da seção 2, `p_options` inválido e acima do limite: o código da faixa `-20900`…`-20909` que a tabela indica, sem saída |
-| CA-08 | Compatibilidade e desempenho | Mesmo PDF, mesma `date` e mesma chave dão o mesmo arquivo em sessões com NLS e fuso diferentes; `UNSUPPORTED_FORMAT` para formato desconhecido; tempos e memória medidos nos quatro tamanhos, e o limite documentado |
+| CA-08 | Compatibilidade e desempenho | Mesmo PDF, mesma `date` e mesma chave dão o mesmo arquivo em sessões com NLS e fuso diferentes; `UNSUPPORTED_FORMAT` para formato desconhecido; tempos e memória medidos nos quatro tamanhos, e o limite documentado. O formato 1 e as amostras dele preservados; o formato 2 com amostras próprias, emitidas byte a byte pelo Python e pelo Oracle e verificadas pelos dois; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED` no nível B |
 
 E a documentação: `StampPDF`, `GetStampInfo` e `VerifyStamp` em Javadoc,
 com os limites, a tabela de motivos e um exemplo do nível C como código de
@@ -1327,8 +1327,16 @@ da página, com o hash em maiúsculas e em Courier, iguais ao `/Hash` e ao
 `/Date` sem distinguir caixa; `.000`; mais de três casas
 recusadas; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED` no
 nível B; inglês). Os três layouts cabem no A4 retrato nos dois níveis, com o
-hash completo. Os exemplos refeitos aguardam a **terceira aprovação visual**;
-a porta para o PL/SQL vem depois dela.
+hash completo. **Aprovação visual definitiva** dada pelo mantenedor, com o hash em
+Courier-Bold.
+
+**Porta para o PL/SQL:** feita e homologada no Oracle 26ai. As cinco amostras
+do formato 2 (os três layouts, nos níveis A e B, com números fracionários,
+página adicional, `/Rotate` herdado, inglês e um documento do próprio
+PL_FPDF) são produzidas byte a byte pelo Oracle; o `homologa_oracle.py`
+converge nos dois sentidos em 111 cenários dos formatos 1 e 2 — mesmos bytes
+ou a mesma recusa na emissão, o mesmo JSON na verificação, o QR do
+`complete` lido pelo zxing-cpp. O 19c continua não homologado.
 
 ### Dependências e decisões pendentes
 

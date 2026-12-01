@@ -5870,9 +5870,12 @@ PROCEDURE SetPermissions(
  * @param p_pdf o PDF original
  * @param p_options aparência e posição, em JSON; NULL para os padrões. Chaves:
  *        placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'},
- *        appearance {title, font 'Helvetica', font_size 4..24, show_date,
- *        show_size, show_full_hash, border}, qr {enabled, size 10..100,
- *        url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ'
+ *        appearance {layout 'minimal', 'compact' ou 'complete', language
+ *        'pt-BR' ou 'en', title, font 'Helvetica', font_size 4..24,
+ *        show_date, show_size, show_full_hash, border}, qr {enabled, size
+ *        10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' (com layout,
+ *        também .sss). Com layout, o carimbo sai no formato 2: o layout decide
+ *        quadro e QR, o hash vai inteiro e a data leva milissegundos
  * @param p_key a chave do nível B, com no mínimo 32 bytes; NULL para o nível A
  * @return BLOB - o PDF carimbado: o original seguido da revisão do carimbo
  * @raises -20900 p_pdf nulo ou vazio
@@ -5887,7 +5890,7 @@ PROCEDURE SetPermissions(
  * @since 3.5.0
  * @example
  *   l_carimbado := PL_FPDF.StampPDF(l_pdf,
- *                    JSON_OBJECT_T('{"qr": {"enabled": true}}'));
+ *                    JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
  */
 FUNCTION StampPDF(p_pdf     IN BLOB,
                   p_options IN JSON_OBJECT_T DEFAULT NULL,
@@ -6460,7 +6463,19 @@ TYPE t_cb_opc IS RECORD (
   qr          BOOLEAN     := FALSE,
   qr_tam      NUMBER      := 20,
   qr_url      VARCHAR2(4000),
-  data        VARCHAR2(20)
+  data        VARCHAR2(30),
+  -- formato 2 (níveis visuais): layout, idioma, e o que veio explícito --
+  -- o layout decide quadro e QR, e o explícito que o contradiz é recusado
+  layout      VARCHAR2(4000),
+  idioma      VARCHAR2(4000),
+  tem_titulo  BOOLEAN := FALSE,
+  tem_borda   BOOLEAN := FALSE,
+  tem_qr      BOOLEAN := FALSE,
+  tem_qrtam   BOOLEAN := FALSE,
+  tem_qrurl   BOOLEAN := FALSE,
+  tem_tam     BOOLEAN := FALSE,
+  tem_hash    BOOLEAN := FALSE,
+  tem_idioma  BOOLEAN := FALSE
 );
 -- O documento de origem, como o carimbo precisa dele
 TYPE t_cb_doc IS RECORD (
@@ -19691,10 +19706,12 @@ END carimbo_assinado;
 -- -----------------------------------------------------------------------------
 -- Opções (p_options), /Params e representação canônica
 -- -----------------------------------------------------------------------------
-FUNCTION carimbo_data_valida(p IN VARCHAR2) RETURN BOOLEAN IS
+FUNCTION carimbo_data_valida(p IN VARCHAR2, p_ms IN BOOLEAN DEFAULT FALSE) RETURN BOOLEAN IS
   l_d DATE;
 BEGIN
-  IF p IS NULL OR NOT REGEXP_LIKE(p, '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$') THEN
+  -- formato 1: AAAA-MM-DDTHH:MI:SSZ; formato 2: com milissegundos, .sssZ
+  IF p IS NULL OR NOT REGEXP_LIKE(p, '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}'
+                                     || CASE WHEN p_ms THEN '\.[0-9]{3}Z$' ELSE 'Z$' END) THEN
     RETURN FALSE;
   END IF;
   l_d := TO_DATE(SUBSTR(p, 1, 19), 'FXYYYY-MM-DD"T"HH24:MI:SS');
@@ -19760,17 +19777,19 @@ FUNCTION carimbo_opcoes(p IN JSON_OBJECT_T) RETURN t_cb_opc IS
   BEGIN
     CASE p_nome
       WHEN 'placement'                 THEN o.placement   := carimbo_op_txt(p_obj, p_k, p_nome);
+      WHEN 'appearance.layout'         THEN o.layout      := carimbo_op_txt(p_obj, p_k, p_nome);
+      WHEN 'appearance.language'       THEN o.idioma      := carimbo_op_txt(p_obj, p_k, p_nome); o.tem_idioma := TRUE;
       WHEN 'date'                      THEN o.data        := carimbo_op_txt(p_obj, p_k, p_nome);
-      WHEN 'appearance.title'          THEN o.titulo      := carimbo_op_txt(p_obj, p_k, p_nome);
+      WHEN 'appearance.title'          THEN o.titulo      := carimbo_op_txt(p_obj, p_k, p_nome); o.tem_titulo := TRUE;
       WHEN 'appearance.font'           THEN o.fonte       := carimbo_op_txt(p_obj, p_k, p_nome);
       WHEN 'appearance.font_size'      THEN o.corpo       := carimbo_op_num(p_obj, p_k, p_nome);
       WHEN 'appearance.show_date'      THEN o.mostra_data := carimbo_op_bool(p_obj, p_k, p_nome);
-      WHEN 'appearance.show_size'      THEN o.mostra_tam  := carimbo_op_bool(p_obj, p_k, p_nome);
-      WHEN 'appearance.show_full_hash' THEN o.hash_todo   := carimbo_op_bool(p_obj, p_k, p_nome);
-      WHEN 'appearance.border'         THEN o.borda       := carimbo_op_bool(p_obj, p_k, p_nome);
-      WHEN 'qr.enabled'                THEN o.qr          := carimbo_op_bool(p_obj, p_k, p_nome);
-      WHEN 'qr.size'                   THEN o.qr_tam      := carimbo_op_num(p_obj, p_k, p_nome);
-      WHEN 'qr.url'                    THEN o.qr_url      := carimbo_op_txt(p_obj, p_k, p_nome);
+      WHEN 'appearance.show_size'      THEN o.mostra_tam  := carimbo_op_bool(p_obj, p_k, p_nome); o.tem_tam := TRUE;
+      WHEN 'appearance.show_full_hash' THEN o.hash_todo   := carimbo_op_bool(p_obj, p_k, p_nome); o.tem_hash := TRUE;
+      WHEN 'appearance.border'         THEN o.borda       := carimbo_op_bool(p_obj, p_k, p_nome); o.tem_borda := TRUE;
+      WHEN 'qr.enabled'                THEN o.qr          := carimbo_op_bool(p_obj, p_k, p_nome); o.tem_qr := TRUE;
+      WHEN 'qr.size'                   THEN o.qr_tam      := carimbo_op_num(p_obj, p_k, p_nome); o.tem_qrtam := TRUE;
+      WHEN 'qr.url'                    THEN o.qr_url      := carimbo_op_txt(p_obj, p_k, p_nome); o.tem_qrurl := TRUE;
       WHEN 'position.x'                THEN o.pos_x := carimbo_op_num(p_obj, p_k, p_nome); l_tem_x := TRUE;
       WHEN 'position.y'                THEN o.pos_y := carimbo_op_num(p_obj, p_k, p_nome); l_tem_y := TRUE;
       WHEN 'position.unit'             THEN l_unid  := carimbo_op_txt(p_obj, p_k, p_nome);  l_tem_u := TRUE;
@@ -19804,6 +19823,44 @@ BEGIN
   IF o.placement NOT IN ('last_page', 'new_page') THEN
     carimbo_op_recusa('placement deve ser last_page ou new_page');
   END IF;
+  IF o.layout IS NOT NULL THEN
+    -- formato 2: o nível visual decide quadro e QR; o explícito que o
+    -- contradiz é recusado, nunca corrigido em silêncio
+    IF o.layout NOT IN ('minimal', 'compact', 'complete') THEN
+      carimbo_op_recusa('appearance.layout deve ser minimal, compact ou complete');
+    END IF;
+    IF o.tem_borda AND o.borda != (o.layout != 'minimal') THEN
+      carimbo_op_recusa('appearance.border contradiz o layout ' || o.layout);
+    END IF;
+    IF o.tem_qr AND o.qr != (o.layout = 'complete') THEN
+      carimbo_op_recusa('qr.enabled contradiz o layout ' || o.layout);
+    END IF;
+    IF o.layout != 'complete' AND (o.tem_qrurl OR o.tem_qrtam) THEN
+      carimbo_op_recusa('o layout ' || o.layout || ' não tem QR Code');
+    END IF;
+    IF o.layout = 'minimal' AND o.tem_titulo THEN
+      carimbo_op_recusa('o layout minimal não tem título');
+    END IF;
+    o.borda := o.layout != 'minimal';
+    o.qr := o.layout = 'complete';
+    IF NOT o.tem_idioma THEN
+      o.idioma := 'pt-BR';
+    END IF;
+    IF o.idioma IS NULL OR o.idioma NOT IN ('pt-BR', 'en') THEN
+      carimbo_op_recusa('appearance.language deve ser pt-BR ou en');
+    END IF;
+    IF NOT o.tem_titulo THEN
+      o.titulo := CASE o.idioma WHEN 'en' THEN 'Integrity stamp' ELSE 'Carimbo de integridade' END;
+    END IF;
+    IF NOT o.tem_hash THEN
+      o.hash_todo := TRUE;                       -- o SHA-256 inteiro: é o que se confere
+    END IF;
+    IF NOT o.tem_tam THEN
+      o.mostra_tam := FALSE;                     -- o padrão é a data
+    END IF;
+  ELSIF o.tem_idioma THEN
+    carimbo_op_recusa('appearance.language só existe com appearance.layout');
+  END IF;
   IF carimbo_winansi(o.titulo) IS NULL AND o.titulo IS NOT NULL THEN
     NULL;                                        -- carimbo_winansi recusa com -20901
   END IF;
@@ -19828,11 +19885,27 @@ BEGIN
       carimbo_op_recusa('position fora da página');
     END IF;
   END IF;
-  IF o.data IS NOT NULL AND NOT carimbo_data_valida(o.data) THEN
-    carimbo_op_recusa('date deve ser uma data válida AAAA-MM-DDTHH:MI:SSZ');
+  IF o.data IS NOT NULL THEN
+    IF o.layout IS NOT NULL THEN
+      -- formato 2: milissegundos; sem eles, .000; mais casas, recusa
+      IF REGEXP_LIKE(o.data, '^.{19}Z$') THEN
+        o.data := SUBSTR(o.data, 1, 19) || '.000Z';
+      END IF;
+      IF NOT carimbo_data_valida(o.data, TRUE) THEN
+        carimbo_op_recusa('date deve ser AAAA-MM-DDTHH:MI:SSZ ou AAAA-MM-DDTHH:MI:SS.sssZ');
+      END IF;
+    ELSIF NOT carimbo_data_valida(o.data) THEN
+      carimbo_op_recusa('date deve ser uma data válida AAAA-MM-DDTHH:MI:SSZ');
+    END IF;
   END IF;
   RETURN o;
 END carimbo_opcoes;
+
+-- carimbo_formato: 1 sem appearance.layout (congelado), 2 com ele
+FUNCTION carimbo_formato(o IN t_cb_opc) RETURN PLS_INTEGER IS
+BEGIN
+  RETURN CASE WHEN o.layout IS NULL THEN 1 ELSE 2 END;
+END carimbo_formato;
 
 -- Os parâmetros efetivos, na ordem alfabética do /Params e da canônica.
 -- p_canonico TRUE: texto cru (canônica); FALSE: valor PDF (/Params).
@@ -19854,17 +19927,25 @@ BEGIN
   carimbo_pr_poe('appearance.border',         carimbo_pr_b(o.borda),       carimbo_txt(carimbo_pr_b(o.borda)));
   carimbo_pr_poe('appearance.font',           o.fonte,          carimbo_literal(o.fonte));
   carimbo_pr_poe('appearance.font_size',      carimbo_num(o.corpo), carimbo_txt(carimbo_num(o.corpo)));
+  IF o.layout IS NOT NULL THEN                   -- formato 2
+    carimbo_pr_poe('appearance.language',     o.idioma,         carimbo_literal(o.idioma));
+    carimbo_pr_poe('appearance.layout',       o.layout,         carimbo_literal(o.layout));
+  END IF;
   carimbo_pr_poe('appearance.show_date',      carimbo_pr_b(o.mostra_data), carimbo_txt(carimbo_pr_b(o.mostra_data)));
   carimbo_pr_poe('appearance.show_full_hash', carimbo_pr_b(o.hash_todo),   carimbo_txt(carimbo_pr_b(o.hash_todo)));
   carimbo_pr_poe('appearance.show_size',      carimbo_pr_b(o.mostra_tam),  carimbo_txt(carimbo_pr_b(o.mostra_tam)));
-  carimbo_pr_poe('appearance.title',          o.titulo,         carimbo_literal(o.titulo));
+  IF NVL(o.layout, '-') != 'minimal' THEN        -- o minimal não tem título
+    carimbo_pr_poe('appearance.title',        o.titulo,         carimbo_literal(o.titulo));
+  END IF;
   carimbo_pr_poe('placement',                 o.placement,      carimbo_literal(o.placement));
   IF o.tem_pos THEN
     carimbo_pr_poe('position.x', carimbo_num(o.pos_x), carimbo_txt(carimbo_num(o.pos_x)));
     carimbo_pr_poe('position.y', carimbo_num(o.pos_y), carimbo_txt(carimbo_num(o.pos_y)));
   END IF;
   carimbo_pr_poe('qr.enabled',                carimbo_pr_b(o.qr),          carimbo_txt(carimbo_pr_b(o.qr)));
-  carimbo_pr_poe('qr.size',                   carimbo_num(o.qr_tam), carimbo_txt(carimbo_num(o.qr_tam)));
+  IF NVL(o.layout, 'complete') = 'complete' THEN -- sem QR, sem tamanho de QR
+    carimbo_pr_poe('qr.size',                 carimbo_num(o.qr_tam), carimbo_txt(carimbo_num(o.qr_tam)));
+  END IF;
   IF o.qr_url IS NOT NULL THEN
     carimbo_pr_poe('qr.url', o.qr_url, carimbo_literal(o.qr_url));
   END IF;
@@ -19896,7 +19977,7 @@ FUNCTION carimbo_canonica(p_tam IN NUMBER, p_hash IN VARCHAR2, p_data IN VARCHAR
                || TO_CHAR(NVL(UTL_RAW.LENGTH(l_b), 0)) || ':'), l_b);
   END carimbo_cn_campo;
 BEGIN
-  carimbo_cn_campo('V', '1');
+  carimbo_cn_campo('V', TO_CHAR(carimbo_formato(o)));
   carimbo_cn_campo('Alg', 'HMAC-SHA256');
   carimbo_cn_campo('Len', TO_CHAR(p_tam));
   carimbo_cn_campo('Hash', p_hash);
@@ -19911,20 +19992,27 @@ END carimbo_canonica;
 -- -----------------------------------------------------------------------------
 -- O desenho do carimbo, no formato 1
 -- -----------------------------------------------------------------------------
-FUNCTION carimbo_largura(p IN VARCHAR2, p_corpo IN NUMBER) RETURN NUMBER IS
-  l_dig VARCHAR2(1100);
+FUNCTION carimbo_largura(p IN VARCHAR2, p_corpo IN NUMBER, p_fam IN VARCHAR2 DEFAULT 'n')
+  RETURN NUMBER IS
+  l_dig  VARCHAR2(1100);
   l_soma NUMBER := 0;
-  l_b PLS_INTEGER;
+  l_b    PLS_INTEGER;
+  l_base PLS_INTEGER := CASE p_fam WHEN 'b' THEN 256 WHEN 'c' THEN 512 ELSE 0 END;
 BEGIN
+  -- três tabelas numa só, pelo byte WinAnsi: Helvetica (0), Helvetica-Bold
+  -- (256) e Courier (512) -- a Courier-Bold tem a mesma largura nominal, 600
   IF g_cb_larg.COUNT = 0 THEN
-    l_dig := p_digitos_da_familia('Helvetica');
-    FOR i IN 0 .. 255 LOOP
-      g_cb_larg(i) := TO_NUMBER(SUBSTR(l_dig, i * 4 + 1, 4));
+    FOR f IN 0 .. 2 LOOP
+      l_dig := p_digitos_da_familia(CASE f WHEN 0 THEN 'Helvetica' WHEN 1 THEN 'Helveticab'
+                                           ELSE 'Courier' END);
+      FOR i IN 0 .. 255 LOOP
+        g_cb_larg(f * 256 + i) := TO_NUMBER(SUBSTR(l_dig, i * 4 + 1, 4));
+      END LOOP;
     END LOOP;
   END IF;
   FOR i IN 1 .. NVL(LENGTH(p), 0) LOOP
     l_b := p_winansi_byte(SUBSTR(p, i, 1));
-    l_soma := l_soma + g_cb_larg(l_b);
+    l_soma := l_soma + g_cb_larg(l_base + l_b);
   END LOOP;
   RETURN l_soma * p_corpo / 1000;
 END carimbo_largura;
@@ -19950,10 +20038,15 @@ FUNCTION carimbo_desenho(o IN t_cb_opc, p_nivel IN VARCHAR2, p_hash IN VARCHAR2,
                          p_lv IN NUMBER, p_av IN NUMBER,
                          p_m1 IN NUMBER, p_m2 IN NUMBER, p_m3 IN NUMBER,
                          p_m4 IN NUMBER, p_m5 IN NUMBER, p_m6 IN NUMBER,
-                         p_fonte IN VARCHAR2) RETURN BLOB IS
+                         p_fonte IN VARCHAR2, p_fonte_b IN VARCHAR2 DEFAULT NULL,
+                         p_fonte_c IN VARCHAR2 DEFAULT NULL) RETURN BLOB IS
   co_mm   CONSTANT NUMBER := 72 / 25.4;
   l_out   BLOB;
-  l_ls    tv32k;
+  -- cada linha tem até três segmentos (texto, fonte): 'n' Helvetica, 'b'
+  -- Helvetica-Bold (título do formato 2), 'c' Courier-Bold (hash do formato 2)
+  TYPE t_seg IS TABLE OF VARCHAR2(4000) INDEX BY PLS_INTEGER;
+  l_t1 t_seg; l_f1 t_seg; l_t2 t_seg; l_f2 t_seg; l_t3 t_seg; l_f3 t_seg;
+  l_nl    PLS_INTEGER := 0;
   l_corpo NUMBER := o.corpo;
   l_entre NUMBER;
   l_pad   NUMBER := 2 * co_mm;
@@ -19969,6 +20062,9 @@ FUNCTION carimbo_desenho(o IN t_cb_opc, p_nivel IN VARCHAR2, p_hash IN VARCHAR2,
   l_h     VARCHAR2(200);
   l_meta  VARCHAR2(200);
   l_ponto VARCHAR2(10) := TO_CHAR(UNISTR('\00B7'));
+  l_sep   VARCHAR2(20) := ' ' || TO_CHAR(UNISTR('\2022')) || ' ';
+  l_alg   VARCHAR2(20);
+  l_op    VARCHAR2(32767);
   l_mat   PL_FPDF_UTIL.tqr;
   l_n     PLS_INTEGER;
   l_ver   PLS_INTEGER;
@@ -19984,28 +20080,77 @@ FUNCTION carimbo_desenho(o IN t_cb_opc, p_nivel IN VARCHAR2, p_hash IN VARCHAR2,
     RETURN carimbo_num(a) || ' ' || carimbo_num(b) || ' ' || carimbo_num(c) || ' '
         || carimbo_num(d);
   END carimbo_ds_nums;
+  -- acrescenta uma linha de até três segmentos
+  PROCEDURE carimbo_ds_linha(a VARCHAR2, fa VARCHAR2, b VARCHAR2 DEFAULT NULL,
+                             fb VARCHAR2 DEFAULT NULL, c VARCHAR2 DEFAULT NULL,
+                             fc VARCHAR2 DEFAULT NULL) IS
+  BEGIN
+    l_nl := l_nl + 1;
+    l_t1(l_nl) := a; l_f1(l_nl) := fa; l_t2(l_nl) := b; l_f2(l_nl) := fb;
+    l_t3(l_nl) := c; l_f3(l_nl) := fc;
+  END carimbo_ds_linha;
+  -- o nome do recurso da fonte de um segmento
+  FUNCTION carimbo_ds_fonte(f VARCHAR2) RETURN VARCHAR2 IS
+  BEGIN
+    RETURN CASE f WHEN 'b' THEN p_fonte_b WHEN 'c' THEN p_fonte_c ELSE p_fonte END;
+  END carimbo_ds_fonte;
 BEGIN
   l_entre := l_corpo * 1.25;
-  -- linhas
   l_h := CASE WHEN o.hash_todo THEN p_hash
               ELSE SUBSTR(p_hash, 1, 8) || TO_CHAR(UNISTR('\2026')) || SUBSTR(p_hash, -8) END;
-  l_ls(1) := o.titulo;
-  l_ls(2) := CASE WHEN p_nivel = 'A' THEN 'SHA-256 '
-                  ELSE 'HMAC-SHA256 ' || l_ponto || ' SHA-256 ' END || l_h;
-  IF o.mostra_tam THEN
-    l_meta := TO_CHAR(p_tam) || ' bytes';
+  IF o.layout IS NULL THEN
+    -- formato 1, congelado
+    carimbo_ds_linha(o.titulo, 'n');
+    carimbo_ds_linha(CASE WHEN p_nivel = 'A' THEN 'SHA-256 '
+                          ELSE 'HMAC-SHA256 ' || l_ponto || ' SHA-256 ' END || l_h, 'n');
+    IF o.mostra_tam THEN
+      l_meta := TO_CHAR(p_tam) || ' bytes';
+    END IF;
+    IF o.mostra_data THEN
+      l_meta := l_meta || CASE WHEN l_meta IS NOT NULL THEN ' ' || l_ponto || ' ' END
+                || SUBSTR(p_data, 1, 10) || ' ' || SUBSTR(p_data, 12, 5) || ' UTC';
+    END IF;
+    IF l_meta IS NOT NULL THEN
+      carimbo_ds_linha(l_meta, 'n');
+    END IF;
+  ELSE
+    -- formato 2: hash em maiúsculas e Courier-Bold, data com milissegundos,
+    -- rótulos no idioma
+    l_h := UPPER(l_h);
+    l_alg := CASE WHEN p_nivel = 'A' THEN 'SHA-256' ELSE 'HMAC-SHA256' END;
+    IF o.mostra_data THEN
+      l_meta := SUBSTR(p_data, 1, 10) || ' ' || SUBSTR(p_data, 12, 12) || ' UTC';
+    END IF;
+    IF o.mostra_tam THEN
+      l_meta := l_meta || CASE WHEN l_meta IS NOT NULL THEN l_sep END || TO_CHAR(p_tam) || ' bytes';
+    END IF;
+    IF o.layout = 'minimal' THEN
+      carimbo_ds_linha(CASE WHEN p_nivel = 'B' THEN l_alg || l_sep END || 'SHA-256: ', 'n',
+                       l_h, 'c',
+                       CASE WHEN l_meta IS NOT NULL THEN l_sep || l_meta END,
+                       CASE WHEN l_meta IS NOT NULL THEN 'n' END);
+    ELSE
+      IF o.layout = 'compact' THEN
+        carimbo_ds_linha(o.titulo || CASE WHEN p_nivel = 'B' THEN l_sep || l_alg END, 'b');
+      ELSE
+        carimbo_ds_linha(o.titulo, 'b');
+        carimbo_ds_linha(CASE o.idioma WHEN 'en' THEN 'Algorithm: ' ELSE 'Algoritmo: ' END
+                         || l_alg, 'n');
+      END IF;
+      carimbo_ds_linha('SHA-256: ', 'n', l_h, 'c');
+      IF l_meta IS NOT NULL THEN
+        carimbo_ds_linha(CASE WHEN o.mostra_data THEN
+                           CASE o.idioma WHEN 'en' THEN 'Issued at: ' ELSE 'Emitido em: ' END
+                         END || l_meta, 'n');
+      END IF;
+    END IF;
   END IF;
-  IF o.mostra_data THEN
-    l_meta := l_meta || CASE WHEN l_meta IS NOT NULL THEN ' ' || l_ponto || ' ' END
-              || SUBSTR(p_data, 1, 10) || ' ' || SUBSTR(p_data, 12, 5) || ' UTC';
-  END IF;
-  IF l_meta IS NOT NULL THEN
-    l_ls(3) := l_meta;
-  END IF;
-  FOR i IN 1 .. l_ls.COUNT LOOP
-    l_ltxt := GREATEST(l_ltxt, carimbo_largura(l_ls(i), l_corpo));
+  FOR i IN 1 .. l_nl LOOP
+    l_ltxt := GREATEST(l_ltxt, carimbo_largura(l_t1(i), l_corpo, l_f1(i))
+                               + NVL(carimbo_largura(l_t2(i), l_corpo, NVL(l_f2(i), 'n')), 0)
+                               + NVL(carimbo_largura(l_t3(i), l_corpo, NVL(l_f3(i), 'n')), 0));
   END LOOP;
-  l_atxt := l_entre * (l_ls.COUNT - 1) + l_corpo;
+  l_atxt := l_entre * (l_nl - 1) + l_corpo;
   IF o.qr THEN
     l_qr := o.qr_tam * co_mm;
   END IF;
@@ -20037,10 +20182,33 @@ BEGIN
     carimbo_app(l_out, CHR(10) || '0.5 w ' || carimbo_ds_nums(l_s, l_base, l_larg, l_alt) || ' re S');
   END IF;
   l_y := l_topo - l_pad - l_corpo;
-  FOR i IN 1 .. l_ls.COUNT LOOP
-    carimbo_app(l_out, CHR(10) || 'BT /' || p_fonte || ' ' || carimbo_num(l_corpo) || ' Tf '
-      || carimbo_num(l_s + l_pad) || ' ' || carimbo_num(l_y) || ' Td ('
-      || carimbo_winansi(l_ls(i)) || ') Tj ET');
+  IF o.layout IS NOT NULL THEN
+    -- formato 2: texto e QR centrados entre si na altura do quadro
+    l_y := l_y - (l_alt - 2 * l_pad - l_atxt) / 2;
+  END IF;
+  FOR i IN 1 .. l_nl LOOP
+    IF o.layout IS NULL THEN
+      -- formato 1, congelado
+      carimbo_app(l_out, CHR(10) || 'BT /' || p_fonte || ' ' || carimbo_num(l_corpo) || ' Tf '
+        || carimbo_num(l_s + l_pad) || ' ' || carimbo_num(l_y) || ' Td ('
+        || carimbo_winansi(l_t1(i)) || ') Tj ET');
+    ELSE
+      -- formato 2: os segmentos num objeto de texto só, trocando a fonte com
+      -- Tf; cada segmento continua de onde o anterior parou, e o hash fica
+      -- contíguo, selecionável
+      l_op := 'BT /' || carimbo_ds_fonte(l_f1(i)) || ' ' || carimbo_num(l_corpo) || ' Tf '
+              || carimbo_num(l_s + l_pad) || ' ' || carimbo_num(l_y) || ' Td ('
+              || carimbo_winansi(l_t1(i)) || ') Tj';
+      IF l_t2(i) IS NOT NULL THEN
+        l_op := l_op || ' /' || carimbo_ds_fonte(l_f2(i)) || ' ' || carimbo_num(l_corpo)
+                || ' Tf (' || carimbo_winansi(l_t2(i)) || ') Tj';
+      END IF;
+      IF l_t3(i) IS NOT NULL THEN
+        l_op := l_op || ' /' || carimbo_ds_fonte(l_f3(i)) || ' ' || carimbo_num(l_corpo)
+                || ' Tf (' || carimbo_winansi(l_t3(i)) || ') Tj';
+      END IF;
+      carimbo_app(l_out, CHR(10) || l_op || ' ET');
+    END IF;
     l_y := l_y - l_entre;
   END LOOP;
   IF l_qr != 0 THEN
@@ -20049,6 +20217,9 @@ BEGIN
     l_mod := l_qr / (l_n + 8);
     l_x0 := l_s + l_larg - l_pad - l_qr + 4 * l_mod;
     l_y0 := l_base + l_pad + 4 * l_mod;
+    IF o.layout IS NOT NULL THEN
+      l_y0 := l_y0 + (l_alt - 2 * l_pad - l_qr) / 2;
+    END IF;
     FOR r IN 0 .. l_n - 1 LOOP
       l_c := 0;
       WHILE l_c < l_n LOOP
@@ -20118,6 +20289,9 @@ FUNCTION carimbo_revisao(p_pdf IN BLOB, d IN t_cb_doc, o IN t_cb_opc, p_nivel IN
   l_size   NUMBER;
   l_prox   NUMBER;
   n_q      NUMBER; n_qq NUMBER; n_stamp NUMBER; n_font NUMBER; n_dic NUMBER; n_pag NUMBER;
+  n_fontb  NUMBER; n_fontc NUMBER;     -- formato 2: Helvetica-Bold e Courier-Bold
+  l_nome_b VARCHAR2(100);
+  l_nome_c VARCHAR2(100);
   l_dic    t_cb_ents;
   l_objs   t_cb_raws;                 -- id -> corpo (menos o fluxo do carimbo)
   l_desen  BLOB;
@@ -20158,6 +20332,28 @@ FUNCTION carimbo_revisao(p_pdf IN BLOB, d IN t_cb_doc, o IN t_cb_opc, p_nivel IN
     RETURN carimbo_valor(l_h, p_nome);
   END carimbo_rv_hv;
 
+  -- o primeiro nome livre a partir de p_base (p_base, p_base1, p_base2...),
+  -- entre os nomes de fonte da página, com os #xx desfeitos
+  FUNCTION carimbo_rv_livre(p_base VARCHAR2) RETURN VARCHAR2 IS
+    l_cand  VARCHAR2(100) := p_base;
+    l_k     PLS_INTEGER := 0;
+    l_achou BOOLEAN;
+  BEGIN
+    LOOP
+      l_achou := FALSE;
+      FOR j IN 1 .. l_fe.n LOOP
+        IF carimbo_nome_pdf(l_fe.k(j)) = carimbo_txt(l_cand) THEN
+          l_achou := TRUE;
+          EXIT;
+        END IF;
+      END LOOP;
+      EXIT WHEN NOT l_achou;
+      l_k := l_k + 1;
+      l_cand := p_base || l_k;
+    END LOOP;
+    RETURN l_cand;
+  END carimbo_rv_livre;
+
   -- referência "n g R" com a geração da xref, ou 0 para objeto novo
   FUNCTION carimbo_rv_ref(p_oid NUMBER) RETURN VARCHAR2 IS
   BEGIN
@@ -20176,8 +20372,16 @@ BEGIN
   l_size := TO_NUMBER(UTL_RAW.CAST_TO_VARCHAR2(l_v));
   n_q := l_size; n_qq := l_size + 1; n_stamp := l_size + 2; n_font := l_size + 3;
   n_dic := l_size + 4; l_prox := l_size + 5;
+  -- formato 2: as fontes do título e do hash, depois dos objetos do formato
+  -- 1 -- o formato 1 não aloca nada a mais
+  IF o.layout IN ('compact', 'complete') THEN
+    n_fontb := l_prox; l_prox := l_prox + 1;
+  END IF;
+  IF o.layout IS NOT NULL THEN
+    n_fontc := l_prox; l_prox := l_prox + 1;
+  END IF;
 
-  carimbo_troca(l_dic, carimbo_txt('V'), carimbo_txt('1'));
+  carimbo_troca(l_dic, carimbo_txt('V'), carimbo_txt(TO_CHAR(carimbo_formato(o))));
   carimbo_troca(l_dic, carimbo_txt('Alg'),
                 carimbo_txt(CASE WHEN p_nivel = 'A' THEN '/SHA256' ELSE '/HMAC-SHA256' END));
   carimbo_troca(l_dic, carimbo_txt('Len'), carimbo_txt(TO_CHAR(l_tam)));
@@ -20199,7 +20403,10 @@ BEGIN
     carimbo_troca(l_fe, carimbo_txt('MediaBox'), carimbo_txt('[' || carimbo_num(l_x0) || ' '
       || carimbo_num(l_y0) || ' ' || carimbo_num(l_x1) || ' ' || carimbo_num(l_y1) || ']'));
     carimbo_troca(l_fe, carimbo_txt('Resources'),
-                  carimbo_txt('<</Font<</PLFPDFStampF ' || n_font || ' 0 R>>>>'));
+                  carimbo_txt('<</Font<</PLFPDFStampF ' || n_font || ' 0 R'
+                    || CASE WHEN n_fontb IS NOT NULL THEN '/PLFPDFStampFB ' || n_fontb || ' 0 R' END
+                    || CASE WHEN n_fontc IS NOT NULL THEN '/PLFPDFStampFC ' || n_fontc || ' 0 R' END
+                    || '>>>>'));
     carimbo_troca(l_fe, carimbo_txt('Contents'), carimbo_txt(n_stamp || ' 0 R'));
     l_objs(n_pag) := carimbo_dicionario(l_fe);
     -- /Kids e /Count podem ser indiretos: a nova versão da raiz os escreve
@@ -20216,6 +20423,8 @@ BEGIN
       carimbo_numero(d, NVL(carimbo_valor(l_fe, 'Count'), carimbo_txt('0'))) + 1)));
     l_objs(l_raiz) := carimbo_dicionario(l_fe);
     l_nome := 'PLFPDFStampF';
+    l_nome_b := 'PLFPDFStampFB';
+    l_nome_c := 'PLFPDFStampFC';
   ELSE
     l_oids := carimbo_fluxos_conteudo(d, l_ents);
     l_cont := carimbo_conteudo(d, l_oids);
@@ -20262,6 +20471,19 @@ BEGIN
     l_fe.n := l_fe.n + 1;
     l_fe.k(l_fe.n) := carimbo_txt(l_nome);
     l_fe.v(l_fe.n) := carimbo_txt(n_font || ' 0 R');
+    -- formato 2: os nomes das outras duas, livres também dos já escolhidos
+    IF n_fontb IS NOT NULL THEN
+      l_nome_b := carimbo_rv_livre('PLFPDFStampFB');
+      l_fe.n := l_fe.n + 1;
+      l_fe.k(l_fe.n) := carimbo_txt(l_nome_b);
+      l_fe.v(l_fe.n) := carimbo_txt(n_fontb || ' 0 R');
+    END IF;
+    IF n_fontc IS NOT NULL THEN
+      l_nome_c := carimbo_rv_livre('PLFPDFStampFC');
+      l_fe.n := l_fe.n + 1;
+      l_fe.k(l_fe.n) := carimbo_txt(l_nome_c);
+      l_fe.v(l_fe.n) := carimbo_txt(n_fontc || ' 0 R');
+    END IF;
     carimbo_troca(l_res, carimbo_txt('Font'), carimbo_dicionario(l_fe));
     carimbo_troca(l_ents, carimbo_txt('Resources'), carimbo_dicionario(l_res));
     -- /Contents sempre como array direto dos fluxos
@@ -20277,8 +20499,14 @@ BEGIN
   l_objs(n_qq) := carimbo_stream_txt('Q');
 
   l_desen := carimbo_desenho(o, p_nivel, p_hash, l_tam, p_data, l_lv, l_av,
-                             m1, m2, m3, m4, m5, m6, l_nome);
+                             m1, m2, m3, m4, m5, m6, l_nome, l_nome_b, l_nome_c);
   l_objs(n_font) := carimbo_txt(co_fonte);
+  IF n_fontb IS NOT NULL THEN
+    l_objs(n_fontb) := carimbo_txt(REPLACE(co_fonte, '/Helvetica/', '/Helvetica-Bold/'));
+  END IF;
+  IF n_fontc IS NOT NULL THEN
+    l_objs(n_fontc) := carimbo_txt(REPLACE(co_fonte, '/Helvetica/', '/Courier-Bold/'));
+  END IF;
   l_objs(n_dic)  := carimbo_dicionario(l_dic);
   carimbo_troca(l_cat, carimbo_txt('PLFPDF_Carimbo'), carimbo_txt(n_dic || ' 0 R'));
   l_objs(d.src.root) := carimbo_dicionario(l_cat);
@@ -20382,9 +20610,12 @@ END carimbo_revisao;
 -- -----------------------------------------------------------------------------
 -- API pública do carimbo
 -- -----------------------------------------------------------------------------
-FUNCTION carimbo_agora RETURN VARCHAR2 IS
+FUNCTION carimbo_agora(p_ms IN BOOLEAN DEFAULT FALSE) RETURN VARCHAR2 IS
 BEGIN
-  RETURN TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP), 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  -- SYSTIMESTAMP em UTC, uma vez por emissão; o formato 2 leva milissegundos
+  RETURN TO_CHAR(SYS_EXTRACT_UTC(SYSTIMESTAMP),
+                 CASE WHEN p_ms THEN 'YYYY-MM-DD"T"HH24:MI:SS.FF3"Z"'
+                      ELSE 'YYYY-MM-DD"T"HH24:MI:SS"Z"' END);
 END carimbo_agora;
 
 -- hexadecimal minúsculo, como o formato 1 escreve hash e MAC
@@ -20401,7 +20632,7 @@ FUNCTION StampPDF(p_pdf     IN BLOB,
   d       t_cb_doc;
   l_cat   t_cb_ents;
   l_nivel VARCHAR2(1);
-  l_data  VARCHAR2(20);
+  l_data  VARCHAR2(30);
   l_hash  VARCHAR2(64);
   l_mac   VARCHAR2(64);
   l_rev   BLOB;
@@ -20452,7 +20683,7 @@ BEGIN
   END IF;
 
   l_nivel := CASE WHEN p_key IS NULL THEN 'A' ELSE 'B' END;
-  l_data := NVL(o.data, carimbo_agora);
+  l_data := NVL(o.data, carimbo_agora(o.layout IS NOT NULL));
   l_hash := carimbo_hex(PL_FPDF_UTIL.sha256_digest(NULL, p_pdf));
   IF l_nivel = 'B' THEN
     l_mac := carimbo_hex(PL_FPDF_UTIL.hmac_sha256(
@@ -20472,7 +20703,7 @@ BEGIN
   DBMS_LOB.APPEND(l_final, p_pdf);
   DBMS_LOB.APPEND(l_final, l_rev);
   l_info := JSON_OBJECT_T();
-  l_info.put('format_version', 1);
+  l_info.put('format_version', carimbo_formato(o));
   l_info.put('level', l_nivel);
   l_info.put('algorithm', CASE WHEN l_nivel = 'B' THEN 'HMAC-SHA256' ELSE 'SHA-256' END);
   l_info.put('original_sha256', l_hash);
@@ -20573,7 +20804,7 @@ END carimbo_iguais;
 -- /PLFPDF_Carimbo do formato 1 -- o dicionario_do_carimbo da referência.
 -- Tudo que não for exatamente o que o StampPDF escreve levanta, e o
 -- VerifyStamp devolve INVALID_STAMP, nunca uma exceção no meio da comparação.
-PROCEDURE carimbo_dic_carimbo(p_dic IN t_cb_ents,
+PROCEDURE carimbo_dic_carimbo(p_dic IN t_cb_ents, p_ver IN NUMBER,
                               o_nivel OUT VARCHAR2, o_tam OUT NUMBER, o_hash OUT VARCHAR2,
                               o_data OUT VARCHAR2, o_mac OUT VARCHAR2, o_opc OUT t_cb_opc) IS
   l_par   t_cb_ents;
@@ -20621,7 +20852,7 @@ BEGIN
     carimbo_dc_falha('/Hash não é SHA-256 em hexadecimal minúsculo');
   END IF;
   o_data := carimbo_ler_literal(carimbo_valor(p_dic, 'Date'));
-  IF NOT carimbo_data_valida(o_data) THEN
+  IF NOT carimbo_data_valida(o_data, p_ver = 2) THEN
     carimbo_dc_falha('/Date inválida');
   END IF;
   IF o_nivel = 'B' THEN
@@ -20689,6 +20920,10 @@ BEGIN
       carimbo_dc_falha('/Params fora da forma canônica');
     END IF;
   END LOOP;
+  -- layout só no formato 2, e o formato 2 sempre com layout
+  IF carimbo_formato(o_opc) != p_ver THEN
+    carimbo_dc_falha('/V não corresponde ao /Params');
+  END IF;
 END carimbo_dic_carimbo;
 
 -- carimbo_so_espaco: do byte p_ini (base 1) ao fim, só espaço em branco?
@@ -20738,7 +20973,7 @@ FUNCTION VerifyStamp(p_pdf     IN BLOB,
   l_nivel  VARCHAR2(1);
   l_tam    NUMBER;
   l_hash   VARCHAR2(64);
-  l_data   VARCHAR2(20);
+  l_data   VARCHAR2(30);
   l_mac    VARCHAR2(64);
   o        t_cb_opc;
   l_horig  VARCHAR2(64);
@@ -20758,7 +20993,7 @@ FUNCTION VerifyStamp(p_pdf     IN BLOB,
     r.put('valid', p_motivo = 'OK');
     r.put('reason', p_motivo);
     IF p_base AND l_nivel IS NOT NULL THEN
-      r.put('format_version', 1);
+      r.put('format_version', l_ver);
       r.put('level', l_nivel);
       r.put('algorithm', CASE WHEN l_nivel = 'B' THEN 'HMAC-SHA256' ELSE 'SHA-256' END);
       r.put('original_sha256', l_hash);
@@ -20840,13 +21075,13 @@ BEGIN
     WHEN OTHERS THEN
       RETURN carimbo_vf_fim('INVALID_STAMP');
   END;
-  IF l_ver != 1 THEN
+  IF l_ver NOT IN (1, 2) THEN
     l_res := carimbo_vf_fim('UNSUPPORTED_FORMAT', FALSE);
     l_res.put('format_version', l_ver);
     RETURN l_res;
   END IF;
   BEGIN
-    carimbo_dic_carimbo(l_dic, l_nivel, l_tam, l_hash, l_data, l_mac, o);
+    carimbo_dic_carimbo(l_dic, l_ver, l_nivel, l_tam, l_hash, l_data, l_mac, o);
   EXCEPTION
     WHEN OTHERS THEN
       l_nivel := NULL;

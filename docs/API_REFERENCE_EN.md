@@ -4377,7 +4377,7 @@ FUNCTION PL_FPDF.StampPDF(
 | Parameter | Type | Default | Description |
 |-----------|------|--------|-----------|
 | `p_pdf` | BLOB | — | The original PDF |
-| `p_options` | JSON_OBJECT_T | `NULL` | Appearance and position, as JSON; NULL for the defaults. Keys: placement ('last_page' or 'new_page'), position {x, y, unit 'mm'}, appearance {title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url with {hash}}, date 'YYYY-MM-DDTHH:MI:SSZ' |
+| `p_options` | JSON_OBJECT_T | `NULL` | Appearance and position, as JSON; NULL for the defaults. Keys: placement ('last_page' or 'new_page'), position {x, y, unit 'mm'}, appearance {layout 'minimal', 'compact' or 'complete', language 'pt-BR' or 'en', title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url with {hash}}, date 'YYYY-MM-DDTHH:MI:SSZ' (with a layout, also .sss). With a layout, the stamp is written in format 2: the layout decides the frame and the QR, the hash goes in full and the date carries milliseconds |
 | `p_key` | RAW | `NULL` | The level B key, at least 32 bytes; NULL for level A |
 
 #### Returns
@@ -4402,7 +4402,7 @@ BLOB — the stamped PDF: the original followed by the stamp revision.
 
 ```sql
 l_carimbado := PL_FPDF.StampPDF(l_pdf,
-                 JSON_OBJECT_T('{"qr": {"enabled": true}}'));
+                 JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
 ```
 
 **See also:** [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)

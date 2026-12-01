@@ -144,6 +144,34 @@ def cenarios_emissao():
                      ({'appearance': {'font': 'Courier'}}, 'outra fonte')]:
         caso(nome, base, op)
     caso('chave de 31 bytes', base, chave=K[:31])
+    # formato 2: os três níveis visuais nos dois níveis criptográficos
+    D2 = '2026-12-01T13:08:45.327Z'
+    for lay in ('minimal', 'compact', 'complete'):
+        caso('V2 %s, nível A' % lay, base, {'appearance': {'layout': lay}, 'date': D2})
+        caso('V2 %s, nível B' % lay, base, {'appearance': {'layout': lay}, 'date': D2}, K)
+    caso('V2 complete em inglês, /Rotate 90', V.pdf_classico(rotacao=90),
+         {'appearance': {'layout': 'complete', 'language': 'en'}, 'date': D2}, K)
+    caso('V2 compact, new_page, xref em stream', V.pdf_xref_stream(),
+         {'appearance': {'layout': 'compact'}, 'placement': 'new_page', 'date': D2})
+    caso('V2 nome das três fontes em uso', V.pagina_unica(
+        texto, recursos=b'/Resources<</Font<</F1 3 0 R/PLFPDFStampF 3 0 R/PLFPDFStampFB 3 0 R'
+                        b'/PLFPDFStampFC 3 0 R/PLFPDFStampFC1 3 0 R>>>>'),
+         {'appearance': {'layout': 'complete'}, 'date': D2})
+    caso('V2 hash abreviado, com tamanho', base,
+         {'appearance': {'layout': 'compact', 'show_full_hash': False, 'show_size': True}, 'date': D2})
+    caso('V2 date sem milissegundos (.000)', base,
+         {'appearance': {'layout': 'minimal'}, 'date': '2026-12-01T13:08:45Z'})
+    caso('V2 date com quatro casas', base,
+         {'appearance': {'layout': 'minimal'}, 'date': '2026-12-01T13:08:45.3271Z'})
+    caso('V2 idioma sem layout', base, {'appearance': {'language': 'en'}})
+    caso('V2 idioma desconhecido', base, {'appearance': {'layout': 'compact', 'language': 'es'}})
+    caso('V2 minimal com quadro', base, {'appearance': {'layout': 'minimal', 'border': True}})
+    caso('V2 compact com QR', base, {'appearance': {'layout': 'compact'}, 'qr': {'enabled': True}})
+    caso('V2 complete sem QR', base, {'appearance': {'layout': 'complete'}, 'qr': {'enabled': False}})
+    caso('V2 minimal com título', base, {'appearance': {'layout': 'minimal', 'title': 'X'}})
+    caso('V2 layout desconhecido', base, {'appearance': {'layout': 'grande'}})
+    caso('V2 complete que não cabe', base,
+         {'appearance': {'layout': 'complete'}, 'position': {'x': 150, 'y': 280}})
     return out
 
 
@@ -188,6 +216,15 @@ def cenarios_verificacao():
            ('sem carimbo', orig, None, None),
            ('formato 3', b.replace(b'/V 1/', b'/V 3/', 1), K, None),
            ('limite do nível A', regerado, None, None)]
+    D2 = '2026-12-01T13:08:45.327Z'
+    v2, _ = C.stamp_pdf(orig, {'appearance': {'layout': 'complete'}, 'date': D2}, K)
+    v2a, _ = C.stamp_pdf(orig, {'appearance': {'layout': 'minimal'}, 'date': D2})
+    out += [('V2 complete, nível B', v2, K, None), ('V2 minimal, nível A', v2a, None, None),
+            ('V2 milissegundo a mais no /Date', v2.replace(b'45.327Z)', b'45.328Z)', 1), K, None),
+            ('V2 com /V 1', v2.replace(b'/V 2/', b'/V 1/', 1), K, None),
+            ('V2 layout trocado no /Params', v2.replace(b'(complete)', b'(complet )', 1), K, None),
+            ('V2 hash do texto editado', v2[:tam] + v2[tam:].replace(b'Algoritmo', b'Algoritmx', 1), K, None),
+            ('V1 com /V 2', b.replace(b'/V 1/', b'/V 2/', 1), K, None)]
     for velho, novo, nome in [(b'/Hash (' + h, b'/Hash (\xe9' + h[1:], '/Hash não ASCII'),
                               (b'/Hash (' + h, b'/Hash (' + h.upper(), '/Hash maiúsculo'),
                               (b'/Date (2026-12-01', b'/Date (2026-13-01', '/Date mês 13'),
@@ -244,8 +281,8 @@ def main():
             qpdf = V.qpdf_ok(bo)
             abre = pymupdf.open(stream=bo).page_count >= 1
             qr = ''
-            if op.get('qr', {}).get('enabled'):
-                esperado = (op['qr'].get('url') or '{hash}').replace(
+            if op.get('qr', {}).get('enabled') or op.get('appearance', {}).get('layout') == 'complete':
+                esperado = (op.get('qr', {}).get('url') or '{hash}').replace(
                     '{hash}', hashlib.sha256(pdf).hexdigest())
                 lido, _, _ = V.qr_lido(bo)
                 qr = ', QR ' + ('lido' if lido == esperado else 'DIVERGENTE')

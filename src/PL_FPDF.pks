@@ -2364,9 +2364,12 @@ PROCEDURE SetPermissions(
  * @param p_pdf o PDF original
  * @param p_options aparência e posição, em JSON; NULL para os padrões. Chaves:
  *        placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'},
- *        appearance {title, font 'Helvetica', font_size 4..24, show_date,
- *        show_size, show_full_hash, border}, qr {enabled, size 10..100,
- *        url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ'
+ *        appearance {layout 'minimal', 'compact' ou 'complete', language
+ *        'pt-BR' ou 'en', title, font 'Helvetica', font_size 4..24,
+ *        show_date, show_size, show_full_hash, border}, qr {enabled, size
+ *        10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' (com layout,
+ *        também .sss). Com layout, o carimbo sai no formato 2: o layout decide
+ *        quadro e QR, o hash vai inteiro e a data leva milissegundos
  * @param p_key a chave do nível B, com no mínimo 32 bytes; NULL para o nível A
  * @return BLOB - o PDF carimbado: o original seguido da revisão do carimbo
  * @raises -20900 p_pdf nulo ou vazio
@@ -2381,7 +2384,7 @@ PROCEDURE SetPermissions(
  * @since 3.5.0
  * @example
  *   l_carimbado := PL_FPDF.StampPDF(l_pdf,
- *                    JSON_OBJECT_T('{"qr": {"enabled": true}}'));
+ *                    JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
  */
 FUNCTION StampPDF(p_pdf     IN BLOB,
                   p_options IN JSON_OBJECT_T DEFAULT NULL,

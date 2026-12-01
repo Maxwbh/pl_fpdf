@@ -2591,7 +2591,7 @@ PL_FPDF.SetPermissions(p_print => <span class="k">TRUE</span>, p_copy => <span c
     p_key     <span class="k">RAW</span> <span class="k">DEFAULT</span> <span class="k">NULL</span>) <span class="k">RETURN</span> <span class="k">BLOB</span>;</pre></div>
 <h4>Parâmetros</h4><div class="tbl"><table><thead><tr><th>Parâmetro</th><th>Tipo</th><th>Padrão</th><th>Descrição</th></tr></thead><tbody>
 <tr><td class="pname">p_pdf</td><td class="ptype">BLOB</td><td>—</td><td>o PDF original</td></tr>
-<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>aparência e posição, em JSON; NULL para os padrões. Chaves: placement (&#x27;last_page&#x27; ou &#x27;new_page&#x27;), position {x, y, unit &#x27;mm&#x27;}, appearance {title, font &#x27;Helvetica&#x27;, font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date &#x27;AAAA-MM-DDTHH:MI:SSZ&#x27;</td></tr>
+<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>aparência e posição, em JSON; NULL para os padrões. Chaves: placement (&#x27;last_page&#x27; ou &#x27;new_page&#x27;), position {x, y, unit &#x27;mm&#x27;}, appearance {layout &#x27;minimal&#x27;, &#x27;compact&#x27; ou &#x27;complete&#x27;, language &#x27;pt-BR&#x27; ou &#x27;en&#x27;, title, font &#x27;Helvetica&#x27;, font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date &#x27;AAAA-MM-DDTHH:MI:SSZ&#x27; (com layout, também .sss). Com layout, o carimbo sai no formato 2: o layout decide quadro e QR, o hash vai inteiro e a data leva milissegundos</td></tr>
 <tr><td class="pname">p_key</td><td class="ptype">RAW</td><td><code>NULL</code></td><td>a chave do nível B, com no mínimo 32 bytes; NULL para o nível A</td></tr>
 </tbody></table></div>
 <h4>Retorno</h4><p class="d">BLOB - o PDF carimbado: o original seguido da revisão do carimbo</p>
@@ -2607,7 +2607,7 @@ PL_FPDF.SetPermissions(p_print => <span class="k">TRUE</span>, p_copy => <span c
 <tr><td class="pname">ORA-20909</td><td>SHA-256 ou HMAC divergente dos vetores de teste</td></tr>
 </tbody></table></div>
 <h4>Exemplo</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf,
-                 JSON_OBJECT_T(<span class="s">&#x27;{&quot;qr&quot;: {&quot;enabled&quot;: true}}&#x27;</span>));</pre></div>
+                 JSON_OBJECT_T(<span class="s">&#x27;{&quot;appearance&quot;: {&quot;layout&quot;: &quot;complete&quot;}}&#x27;</span>));</pre></div>
 <p class="see"><b>Veja também:</b> <a href="#verifystamp">VerifyStamp</a>, <a href="#getstampinfo">GetStampInfo</a></p>
 </article>
 <article class="api" id="verifystamp">

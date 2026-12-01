@@ -984,6 +984,8 @@ def largura(texto, corpo, negrito=False, fonte=None):
         import font_reference
         _TABS.update({'n': font_reference.larguras('Helvetica'),
                       'b': font_reference.larguras('Helveticab'),
+                      # Courier-Bold: a mesma largura nominal da Courier,
+                      # 600 em todo caractere
                       'c': font_reference.larguras('Courier')})
         _LARG = _TABS['n']
     tab = _TABS[fonte or ('b' if negrito else 'n')]
@@ -998,8 +1000,8 @@ def largura_linha(linha, corpo, negrito=False):
 
 def _linhas_layout(o, nivel, h, tam, data):
     """Formato 2: cada linha é uma lista de segmentos (texto, fonte), com a
-    fonte 'n' (Helvetica), 'b' (Helvetica-Bold, o título) ou 'c' (Courier, o
-    hash). O hash sai em MAIÚSCULAS e em Courier, inteiro, sem espaço nem
+    fonte 'n' (Helvetica), 'b' (Helvetica-Bold, o título) ou 'c' (Courier-Bold,
+    o hash). O hash sai em MAIÚSCULAS e em Courier-Bold, inteiro, sem espaço nem
     quebra: é texto selecionável, num objeto de texto só com o resto da linha.
     A data vai com milissegundos, em UTC; o separador é o ponto de lista."""
     lay = o['appearance.layout']
@@ -1161,7 +1163,7 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
     # formato 2, compact e complete: a Helvetica-Bold do título, depois dos
     # objetos do formato 1 -- o formato 1 não aloca nada a mais
     n_fontb = novo() if titulo_negrito(o) else None
-    # formato 2: a Courier do hash, em todos os layouts
+    # formato 2: a Courier-Bold do hash, em todos os layouts
     n_fontc = novo() if formato(o) == 2 else None
     alg = b'/SHA256' if nivel == 'A' else b'/HMAC-SHA256'
     p = params(o)
@@ -1258,7 +1260,7 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
     if n_fontb:
         objs[n_fontb] = fonte.replace(b'/Helvetica/', b'/Helvetica-Bold/')
     if n_fontc:
-        objs[n_fontc] = fonte.replace(b'/Helvetica/', b'/Courier/')
+        objs[n_fontc] = fonte.replace(b'/Helvetica/', b'/Courier-Bold/')
     objs[n_dic] = dicionario(dic)
     troca(cat, b'PLFPDF_Carimbo', b'%d 0 R' % n_dic)
     objs[doc.idx.root] = dicionario(cat)

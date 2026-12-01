@@ -270,6 +270,11 @@ MEIO = r"""  END carrega;
            'AUTHENTICATION_FAILED');
     motivo('texto do carimbo editado', troca(a, 'Carimbo de', 'Carimbo DE'), NULL, NULL,
            'STAMP_MODIFIED');
+    -- formato 2: a data autenticada tem milissegundos, e um a mais é pego
+    motivo('formato 2: um milissegundo a mais no /Date',
+           troca(g_am(8).carimbado, '45.327Z)', '45.328Z)'), co_chave, NULL, 'AUTHENTICATION_FAILED');
+    motivo('formato 2 com /V 1', troca(g_am(8).carimbado, '/V 2/', '/V 1/'), co_chave, NULL,
+           'INVALID_STAMP');
     -- revisão posterior bem formada que não aponta o dicionário
     DBMS_LOB.CREATETEMPORARY(l_c, TRUE);
     DBMS_LOB.COPY(l_c, a, DBMS_LOB.GETLENGTH(a), 1, 1);
@@ -288,6 +293,11 @@ MEIO = r"""  END carrega;
     recusa('opção desconhecida', g_am(1).orig, '{"foo": {}}', NULL, -20901);
     recusa('data impossível', g_am(1).orig, '{"date": "2026-02-30T00:00:00Z"}', NULL, -20901);
     recusa('carimbo fora da página', g_am(1).orig, '{"position": {"x": 500, "y": 10}}', NULL, -20901);
+    recusa('layout complete sem QR', g_am(1).orig,
+           '{"appearance": {"layout": "complete"}, "qr": {"enabled": false}}', NULL, -20901);
+    recusa('idioma sem layout', g_am(1).orig, '{"appearance": {"language": "en"}}', NULL, -20901);
+    recusa('data com quatro casas', g_am(1).orig,
+           '{"appearance": {"layout": "minimal"}, "date": "2026-12-01T13:08:45.3271Z"}', NULL, -20901);
     recusa('chave de 31 bytes', g_am(1).orig, NULL, UTL_RAW.SUBSTR(co_chave, 1, 31), -20902);
     recusa('PDF malformado', doc(RAWTOHEX(UTL_RAW.CAST_TO_RAW('%%PDF-1.7 lixo'))), NULL, NULL, -20903);
     recusa('PDF assinado', minimo('<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[]/SigFlags 3>>>>'),
@@ -369,7 +379,7 @@ def gerar():
     man = json.load(io.open(os.path.join(DIR, 'manifesto.json'), encoding='utf-8'))
     corpo = []
     for c in man['casos']:
-        op = dict(c['options'], date=man['date'])
+        op = dict({'date': man['date']}, **c['options'])
         orig = open(os.path.join(DIR, c['name'] + '.pdf'), 'rb').read()
         carimbado = open(os.path.join(DIR, c['name'] + '.carimbado.pdf'), 'rb').read()
         corpo.append("    amostra(%s,\n      %s,\n      %s, %s, %s, %d,\n%s,\n%s);"

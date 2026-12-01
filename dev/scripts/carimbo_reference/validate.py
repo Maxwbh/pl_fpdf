@@ -806,8 +806,8 @@ def ct12():
             check(lido.lower() == h and C.verify_stamp(f, chave)['original_sha256'] == lido.lower(),
                   '%s: o hash copiado da página confere com o /Hash, sem distinguir caixa' % lay)
             rev = f[len(orig):]
-            check(b'/BaseFont/Courier/' in rev and b'/Hash (' + h.encode() + b')' in rev,
-                  '%s: hash em Courier na página, em minúsculas no /Hash' % lay)
+            check(b'/BaseFont/Courier-Bold/' in rev and b'/BaseFont/Courier/' not in rev and b'/Hash (' + h.encode() + b')' in rev,
+                  '%s: hash em Courier-Bold na página (só ela), em minúsculas no /Hash' % lay)
             check(b'/Hash (' + h.encode() + b')' in f and b'/Date (' + D2.encode() + b')' in f,
                   '%s: /Hash e /Date iguais ao que se lê na página' % lay)
     f, info = C.stamp_pdf(orig, {'appearance': {'layout': 'compact'}, 'date': '2026-12-01T13:08:45Z'})

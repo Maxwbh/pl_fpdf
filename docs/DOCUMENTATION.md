@@ -830,6 +830,46 @@ END;
 /
 ```
 
+### Níveis visuais
+
+Com `appearance.layout`, o carimbo escolhe uma de três apresentações — a
+segurança é a mesma nas três, porque o nível criptográfico (A ou B) é outra
+coisa:
+
+| Layout | Aparência |
+|--------|-----------|
+| `minimal` | uma linha, sem quadro: `SHA-256: <hash> • 2026-12-01 13:08:45.327 UTC` |
+| `compact` | quadro com o título, o SHA-256 e a emissão |
+| `complete` | quadro com título, algoritmo, SHA-256 e emissão, e o QR Code à direita |
+
+Nos três, o SHA-256 do original sai **inteiro**, em maiúsculas e em
+Courier-Bold, como texto que se seleciona e copia (o `/Hash`, o JSON e o QR
+ficam em minúsculas: compare sem distinguir caixa), e a data leva
+**milissegundos**. `appearance.language` escolhe os rótulos, `pt-BR` (padrão)
+ou `en`. Quadro e QR seguem o layout: pedir um `border` ou um `qr.enabled` que
+o contradiga é `-20901`.
+
+```sql
+DECLARE
+  l_pdf BLOB;
+  l_doc BLOB;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Contrato 2026/0042');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  l_doc := PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T(
+    '{"appearance": {"layout": "compact"}}'));
+  DBMS_OUTPUT.PUT_LINE(PL_FPDF.VerifyStamp(l_doc).get_string('reason'));   -- OK
+END;
+/
+```
+
+Sem `appearance.layout`, o carimbo sai como sempre saiu (formato 1).
+
 As opções (`p_options`, em JSON) são validadas uma a uma — chave desconhecida,
 tipo errado ou valor fora do domínio é `-20901`:
 
@@ -837,7 +877,7 @@ tipo errado ou valor fora do domínio é `-20901`:
 |-------|--------|
 | `placement` | `last_page`, o rodapé da última página; `new_page` acrescenta uma página só para o carimbo |
 | `position` | `{x, y}` em mm, do canto superior esquerdo da página como o leitor a vê; sem ela, 10 mm da borda de baixo e da esquerda |
-| `appearance` | `title`, `font_size` (4 a 24), `show_date`, `show_size`, `show_full_hash`, `border` |
+| `appearance` | `layout`, `language`, `title`, `font_size` (4 a 24), `show_date`, `show_size`, `show_full_hash`, `border` |
 | `qr` | `{"enabled": true}` leva o SHA-256 do original; `url` com `{hash}` leva o endereço de conferência de quem emite |
 | `date` | o instante da chamada, em UTC; fixar a data reproduz o mesmo arquivo, byte a byte |
 
