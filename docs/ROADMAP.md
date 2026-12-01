@@ -91,7 +91,7 @@ validação · Publicado · Fora de escopo.
 
 **Prioridade:** P1, P2, P3 ou Backlog — proposta da revisão de dezembro/2026,
 pendente de aprovação; por isso toda iniciativa está como **Proposto** até a
-aprovação. **Complexidade:** estimativa qualitativa, não medição de horas.
+aprovação — exceto o R-07, cuja referência o mantenedor autorizou. **Complexidade:** estimativa qualitativa, não medição de horas.
 **História:** iniciativa sem história ganha uma antes de entrar em
 desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 
@@ -103,7 +103,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, HU-03B |
 | R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, HU-03C |
 | R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração rodaram contra stubs | P1 | Baixa/Média | — | Proposto | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
-| R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Proposto | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
+| R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Em desenvolvimento: referência em Python | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
 | R-08 | Anotações e formulários (AcroForms), em etapas | Mesma máquina do `/Annots` que o link já usa | P2 | Alta | — | Proposto | a escrever |
 | R-09 | Anexo incorporado ao PDF (`/EmbeddedFile`) | Juntar o XML ou a planilha de origem ao documento | P2 | Média | — | Proposto | — |
 | R-10 | Operações avançadas de página | Inserir de outro PDF, reordenar, substituir e duplicar | P2 | Média | — | Proposto | — |
@@ -136,7 +136,10 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
   defeito latente no `/Info` do documento, que hoje sai em WinAnsi e troca
   "—" e "€" no título; virou a correção R-18 (HU-09), separada para não
   bloquear os marcadores.
-- **R-07** é integridade, não assinatura: o nível A (SHA-256) não comprova
+- **R-07** tem a especificação encerrada e o contrato aprovado (D-01 a
+  D-09, faixa de erros `-20900` a `-20909`); está na referência em Python,
+  e o PL/SQL só começa depois de ela ser validada. É integridade, não
+  assinatura: o nível A (SHA-256) não comprova
   origem, o nível B (HMAC) depende da chave que quem chama guarda, e o nível C
   (registro de emissão) fica fora da biblioteca.
 - **R-08** é a iniciativa mais subestimada do roadmap antigo, que a chamava de
@@ -337,7 +340,6 @@ enquanto o mantenedor não decidir.
 | Aprovar o plano de versões da seção 5 | Que substitui "v3.5.0 AcroForms (Q1 2027)" e "v4.0.0 PDF 2.0 (2028)" |
 | R-17, preparação para assinatura externa | Manter em análise, aprovar, ou mandar para fora de escopo junto com a assinatura digital |
 | Política de compatibilidade do item 3 da seção 9 | Aprovar a tabela, que decide pela consequência para quem chama |
-| HU-06: faixa de códigos de erro do carimbo | O contrato foi **aprovado** em dez/2026 (D-01 a D-09); falta só a faixa, que o `check_error_codes.py` exige por assunto |
 | R-12: perfil de PDF/A e validador | PDF/A-2b e veraPDF são os candidatos |
 | R-08: escrever a história de anotações e formulários | Antes ou depois de a 3.5.x começar |
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |

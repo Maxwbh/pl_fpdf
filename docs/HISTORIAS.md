@@ -815,8 +815,9 @@ decisão, não implementação.
 
 ## HU-06 — Carimbo de integridade: hash do arquivo na última página
 
-**Estado:** contrato **aprovado** em dezembro/2026; pronta para a referência
-em Python (passo 9), falta só a faixa de códigos de erro · **Iniciativa:**
+**Estado:** especificação **encerrada** em dezembro/2026, com o contrato
+aprovado; autorizada a referência em Python (passo 9). O PL/SQL só começa
+depois de a referência ser validada · **Iniciativa:**
 R-07 · **Prioridade:** P1 (proposta) · **Origem:** pedido do mantenedor, não
 a medição de demanda de setembro.
 
@@ -1044,7 +1045,37 @@ O `VerifyStamp` devolve:
 | `VerifyStamp` e erros | Documento inválido **não** levanta erro: devolve `valid: false` e o `reason`. Levanta erro só por chamada inválida — PDF nulo, `p_require` fora de `'A'`/`'B'`, chave com menos de 32 bytes |
 | Nível exigido | `p_require => 'B'` com carimbo de nível A dá `INSUFFICIENT_LEVEL`: quem exige autenticação não aceita em silêncio um carimbo que qualquer um recalcula. Sem `p_require`, vale o nível declarado, e o retorno diz qual foi |
 | Comparação | `/Hash` e `/MAC` comparados em tempo constante: todos os bytes, acumulando a diferença, sem sair no primeiro diferente |
-| Recusas do `StampPDF` | As da tabela da seção 2, mais `p_options` inválido, chave curta e arquivo acima do limite operacional: erro próprio, nunca saída corrompida. Os códigos ficam numa faixa nova, do assunto "carimbo" |
+| Recusas do `StampPDF` | As da tabela da seção 2, mais `p_options` inválido, chave curta e arquivo acima do limite operacional: erro próprio, nunca saída corrompida, com os códigos abaixo |
+
+**Exceção Oracle × resultado da verificação.** São coisas separadas, e os
+doze motivos não têm código Oracle correspondente:
+
+| Situação | Comportamento |
+|---|---|
+| `StampPDF` recebe PDF que não pode carimbar, ou configuração inválida | Exceção Oracle |
+| `VerifyStamp` recebe chamada inválida (PDF nulo, `p_require` fora do domínio, chave curta) | Exceção Oracle |
+| `VerifyStamp` conclui que o documento não confere, por qualquer motivo | JSON com `valid: false` e o `reason` |
+| Falha interna inesperada, em qualquer das duas | Exceção Oracle |
+
+**Códigos de erro: a faixa `-20900` a `-20909`**, reservada para o carimbo
+e guardada pelo `check_error_codes.py` (só `StampPDF`, `VerifyStamp`,
+`GetStampInfo` e os auxiliares `carimbo_*`, `sha256_*` e `hmac_*` a usam, e
+eles não usam outra). A mensagem detalha a causa sem expor dado sensível —
+nunca a chave. Código reservado e ainda não usado fica reservado; não se cria
+exceção para cada variação:
+
+| Código | Para |
+|---|---|
+| `-20900` | Parâmetro de entrada inválido |
+| `-20901` | Configuração do carimbo (`p_options`) inválida |
+| `-20902` | Chave HMAC inválida |
+| `-20903` | PDF malformado ou estrutura inválida |
+| `-20904` | PDF cifrado ou assinado digitalmente |
+| `-20905` | PDF já carimbado |
+| `-20906` | Estrutura ou recurso do PDF não suportado (xref híbrida, sem páginas, `Q` sem `q`) |
+| `-20907` | Limite operacional excedido |
+| `-20908` | Falha ao gerar a revisão incremental |
+| `-20909` | Falha interna no processamento criptográfico |
 
 Os motivos do `VerifyStamp`:
 
@@ -1059,26 +1090,36 @@ Os motivos do `VerifyStamp`:
 | `HASH_MISMATCH` | O SHA-256 do original não confere com o `/Hash` |
 | `KEY_REQUIRED` | Carimbo de nível B, ou `p_require => 'B'`, sem chave informada |
 | `AUTHENTICATION_FAILED` | O MAC não confere. Chave errada e dado autenticado adulterado dão o **mesmo** motivo: o MAC não tem como distinguir um do outro |
-| `INSUFFICIENT_LEVEL` | O carimbo é de nível A e o nível B foi exigido, ou veio chave para um carimbo de nível A |
+| `INSUFFICIENT_LEVEL` | O carimbo é de nível A e o nível B foi exigido — com ou sem chave —, ou veio chave para um carimbo de nível A |
 | `STAMP_MODIFIED` | A revisão do carimbo reconstruída não bate byte a byte com a do arquivo |
-| `LATER_REVISION` | Há bytes depois do `%%EOF` da revisão do carimbo |
+| `LATER_REVISION` | A revisão do carimbo confere, mas há bytes depois do `%%EOF` dela |
 
 **7. A validação reconstrói, não só compara.** Conferir só o hash do
 original não basta: a revisão do carimbo também poderia mudar a página — um
 retângulo branco por cima de um valor — e o hash do original continuaria
 batendo. O `VerifyStamp`, nesta ordem, parando no primeiro motivo:
 
-1. acha o dicionário na última revisão (`NO_STAMP`, `INVALID_PDF`);
+1. **acha a revisão do carimbo** percorrendo as revisões do arquivo pela
+   cadeia de `/Prev`, da última para a primeira — não só a última, porque uma
+   revisão acrescentada depois pode não apontar o dicionário, e o motivo
+   certo para ela é `LATER_REVISION`, não `NO_STAMP` (`NO_STAMP`,
+   `INVALID_PDF`);
 2. confere o formato e o dicionário (`UNSUPPORTED_FORMAT`, `INVALID_STAMP`);
-3. confere o tamanho e o `%%EOF` do original (`TRUNCATED`);
-4. recalcula o SHA-256 do original e compara com o `/Hash`
+3. **confere o nível exigido antes de qualquer conta**: com
+   `p_require => 'B'` e carimbo de nível A, `INSUFFICIENT_LEVEL`, haja chave
+   ou não; chave informada para carimbo de nível A, também
+   `INSUFFICIENT_LEVEL`. Só depois, carimbo de nível B sem chave dá
+   `KEY_REQUIRED`;
+4. confere o tamanho e o `%%EOF` do original (`TRUNCATED`);
+5. recalcula o SHA-256 do original e compara com o `/Hash`
    (`HASH_MISMATCH`);
-5. confere o nível e a chave (`KEY_REQUIRED`, `INSUFFICIENT_LEVEL`) e, no
-   nível B, recalcula e compara o MAC (`AUTHENTICATION_FAILED`);
-6. **gera de novo a revisão do carimbo** a partir do original e do
-   dicionário e a compara byte a byte com a do arquivo (`STAMP_MODIFIED`);
-7. recusa qualquer byte depois do `%%EOF` da revisão do carimbo
-   (`LATER_REVISION`).
+6. no nível B, recalcula e compara o MAC (`AUTHENTICATION_FAILED`);
+7. **gera de novo a revisão do carimbo** a partir do original e do
+   dicionário, e compara **só a extensão dela**: os bytes do arquivo de
+   `/Len + 1` até `/Len` mais o tamanho da revisão reconstruída. Diferente,
+   `STAMP_MODIFIED`. Uma revisão acrescentada depois não entra nesta
+   comparação;
+8. sobrando bytes depois dessa extensão, `LATER_REVISION`.
 
 **Formatos antigos são verificáveis para sempre.** O gerador de cada versão
 de formato é **congelado**: uma biblioteca que conhece o formato `n`
@@ -1141,10 +1182,10 @@ própria para o `PL_FPDF_UTIL`.
 | CA-01 | Emissão nível A | `/Hash` é o `sha256sum` do original; o original sai idêntico, byte a byte, no começo do arquivo carimbado; o carimbo aparece no rodapé da última página |
 | CA-02 | Emissão nível B | `/MAC` correto; `valid: true` com a chave certa; `authentication_tag` no `GetStampInfo`; a chave não aparece em erro nem no estado do package |
 | CA-03 | Alteração | `HASH_MISMATCH`, `STAMP_MODIFIED` e `LATER_REVISION` nos cenários abaixo |
-| CA-04 | Política de autenticação | `KEY_REQUIRED`, `AUTHENTICATION_FAILED` e `INSUFFICIENT_LEVEL` nos casos certos; chave com menos de 32 bytes é erro |
+| CA-04 | Política de autenticação | `KEY_REQUIRED`, `AUTHENTICATION_FAILED` e `INSUFFICIENT_LEVEL` nos casos certos — `INSUFFICIENT_LEVEL` com `p_require => 'B'` sobre nível A também **sem** chave; chave com menos de 32 bytes é erro `-20902` |
 | CA-05 | Estrutura | xref clássica e em stream carimbadas e válidas no MuPDF e no `qpdf --check`; valores herdados resolvidos; revisões anteriores aceitas |
 | CA-06 | Apresentação | Rodapé padrão, posição informada, `/Rotate` 0, 90, 180 e 270, conteúdo que termina com `cm` ou recorte em vigor, página adicional com `/Count` certo na árvore, e QR com o `{hash}` trocado |
-| CA-07 | Recusas | Cada entrada recusada da seção 2, `p_options` inválido e acima do limite: erro próprio, sem saída |
+| CA-07 | Recusas | Cada entrada recusada da seção 2, `p_options` inválido e acima do limite: o código da faixa `-20900`…`-20909` que a tabela indica, sem saída |
 | CA-08 | Compatibilidade e desempenho | Mesmo PDF, mesma `date` e mesma chave dão o mesmo arquivo em sessões com NLS e fuso diferentes; `UNSUPPORTED_FORMAT` para formato desconhecido; tempos e memória medidos nos quatro tamanhos, e o limite documentado |
 
 E a documentação: `StampPDF`, `GetStampInfo` e `VerifyStamp` em Javadoc,
@@ -1156,7 +1197,8 @@ quem usa a biblioteca.
 - **Alteração:** um byte trocado no original, e o `/Hash` editado
   (`HASH_MISMATCH`); o texto impresso editado só no conteúdo da página, e um
   objeto a mais na revisão do carimbo, como o retângulo branco
-  (`STAMP_MODIFIED`); uma revisão acrescentada depois (`LATER_REVISION`); o
+  (`STAMP_MODIFIED`); uma revisão acrescentada depois — inclusive uma que não aponta o dicionário
+— dá `LATER_REVISION`, nunca `STAMP_MODIFIED` nem `NO_STAMP`; o
   arquivo cortado (`TRUNCATED`).
 - **Autenticação:** chave errada e `/MAC` editado (`AUTHENTICATION_FAILED`);
   nível B sem chave (`KEY_REQUIRED`); `p_require => 'B'` sobre nível A
@@ -1171,8 +1213,7 @@ quem usa a biblioteca.
 
 ### Dependências e decisões pendentes
 
-- A faixa dos códigos de erro do assunto "carimbo" (`check_error_codes.py`).
-  É a única decisão em aberto; o resto do contrato está aprovado.
+- Nenhuma decisão em aberto: a especificação está encerrada.
 - Nenhuma dependência de outra iniciativa. A escrita incremental daqui é
   reaproveitada pelo R-17, se ele for aprovado.
 
@@ -1201,6 +1242,13 @@ documentação, mais as medidas do limite operacional.
   "revisão 1".
 - **dez/2026, decisão do mantenedor:** nada de `DBMS_CRYPTO`, nem como
   caminho opcional.
+- **dez/2026, encerramento da especificação:** faixa `-20900` a `-20909`
+  com a distribuição por código, guardada pelo `check_error_codes.py`;
+  exceção Oracle separada do resultado da verificação; `INSUFFICIENT_LEVEL`
+  antes de qualquer conta, com ou sem chave; a revisão do carimbo achada pela
+  cadeia de `/Prev` e comparada só na própria extensão, para uma revisão
+  posterior dar `LATER_REVISION` e não `STAMP_MODIFIED` ou `NO_STAMP`.
+  Autorizada a referência em Python; o PL/SQL espera a referência validada.
 - **dez/2026, contrato aprovado** (D-01 a D-09 da revisão de consolidação):
   `/Hash` sempre o SHA-256 do original e `/MAC` separado; JSON e motivos em
   inglês; rodapé da última página como padrão; QR desligado por padrão;
