@@ -194,6 +194,14 @@ jobs:
       - name: Referência do INFLATE confere com o zlib
         run: python dev/scripts/pdfinflate_reference/validate.py
 
+      # O carimbo é uma revisão incremental sobre um PDF alheio: um /Prev ou
+      # um offset errado abre do mesmo jeito. O qpdf confere a estrutura, o
+      # MuPDF abre, e o zxing-cpp lê o QR renderizado.
+      - name: Referência do carimbo confere com qpdf, MuPDF e zxing-cpp
+        run: |
+          sudo apt-get install -y -q qpdf
+          python dev/scripts/carimbo_reference/validate.py
+
       # O outro lado: sem um deflate, SetCompression era um no-op. O que sai
       # daqui e comparado BYTE A BYTE com o que o banco produz — um deflate
       # "equivalente mas diferente" só seria conferido descomprimindo, e o

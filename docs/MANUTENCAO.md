@@ -309,6 +309,7 @@ no banco, e existe para que ele não volte:
 | `check_links.py` | Link **ou imagem** relativa da documentação apontando para arquivo inexistente — o `CHANGELOG` apontava para um `docs/api/API_REFERENCE.md` que sumiu quando a pasta foi achatada, e as capturas dos exemplos nos READMEs (`<img src>`, não `![]()`) ficaram para trás quando o site saiu da raiz para `site/`: o README continua válido, a imagem é que não aparece |
 | `pdfxref_reference/validate.py` | Leitura da xref em stream divergente do MuPDF — o erro que interessa aqui não estoura: um offset lido errado devolve **outro objeto**, com dicionário perfeitamente válido |
 | `pdfinflate_reference/validate.py` | INFLATE divergente do `zlib` |
+| `carimbo_reference/validate.py` | Carimbo de integridade (HU-06, formato 1) que o `qpdf --check` recusa, que o MuPDF não abre, ou cujo QR o zxing-cpp não lê; hash ou HMAC fora dos vetores do FIPS 180-4 e da RFC 4231; motivo do `verify_stamp` fora da precedência aprovada |
 | `check_escape_pdf.py` | Mais de uma rotina escapando string literal de PDF. Existiam cinco, e TRÊS estavam erradas — procuravam `'\\\\'` e trocavam por `'\\\\\\\\'`, ou seja, duas barras por quatro, e a barra sozinha, que é o caso comum, passava intacta |
 | `check_heranca.py` | Mede quanto do fonte de 2017 ainda vive em `src/` e **trava o número**: a herança só pode diminuir |
 | `check_lob_temp.py` | LOB temporário devolvido por função e não liberado por quem chama — vazamento que só aparece sob carga |
@@ -598,6 +599,7 @@ python dev/scripts/ttfembed_reference/validate.py    # MuPDF (fonte embutida)
 python dev/scripts/pdfobjstm_crypt_reference/validate.py  # MuPDF
 python dev/scripts/boleto_reference/validate.py           # métricas + zxing
 python dev/scripts/ticket_reference/validate.py           # cor + QR + Code 39
+python dev/scripts/carimbo_reference/validate.py          # vetores + qpdf + MuPDF + zxing
 ```
 
 ---

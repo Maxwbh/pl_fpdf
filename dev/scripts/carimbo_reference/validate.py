@@ -1,0 +1,426 @@
+# -*- coding: utf-8 -*-
+"""
+Valida a referência do carimbo de integridade (HU-06, formato 1).
+
+Leitores independentes, cada um pegando uma coisa:
+
+  - **qpdf --check**: a estrutura do arquivo carimbado — xref, offsets,
+    objetos. Um offset errado na revisão incremental passa no MuPDF, que
+    repara em silêncio, e o qpdf acusa;
+  - **MuPDF**: abre, conta páginas, extrai o texto do carimbo e renderiza a
+    página como o leitor a vê, inclusive girada;
+  - **zxing-cpp**: lê o QR da página renderizada — conteúdo, posição e
+    orientação;
+  - **hashlib / hmac**: o hash e o MAC.
+
+Os cenários seguem os critérios CA-01 a CA-08 da HU-06.
+
+Uso:  python dev/scripts/carimbo_reference/validate.py
+"""
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import warnings
+
+warnings.filterwarnings('ignore')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy                                                       # noqa: E402
+import pymupdf                                                     # noqa: E402
+import zxingcpp                                                    # noqa: E402
+import carimbo_reference as C                                      # noqa: E402
+
+FALHAS = []
+DATA = '2026-12-01T13:08:00Z'
+CHAVE = bytes(range(32))
+
+
+def check(cond, msg):
+    print(('  ok    ' if cond else '  FALHA ') + msg)
+    if not cond:
+        FALHAS.append(msg)
+
+
+def recusa(codigo, f, *a, **k):
+    try:
+        f(*a, **k)
+    except C.ErroCarimbo as e:
+        return e.codigo == codigo
+    return False
+
+
+def pdf_hibrido():
+    """O PDF híbrido (tabela clássica + /XRefStm) do validador da xref.
+
+    Construído na hora: as amostras daquela pasta são geradas e ficam fora do
+    git, e esta validação não pode depender de outra ter rodado antes.
+    """
+    import importlib.util
+    caminho = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..',
+                           'pdfxref_reference', 'validate.py')
+    spec = importlib.util.spec_from_file_location('pdfxref_validate', caminho)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, 'hibrido.pdf')
+        mod.monta_pdf_hibrido(p)
+        return open(p, 'rb').read()
+
+
+def qpdf_ok(pdf):
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as t:
+        t.write(pdf)
+    r = subprocess.run(['qpdf', '--check', t.name], capture_output=True, text=True)
+    os.unlink(t.name)
+    return r.returncode == 0 and 'No syntax or stream encoding errors' in r.stdout
+
+
+def qr_lido(pdf, pagina=-1):
+    """(texto, posição relativa (x, y) do centro, orientação) do QR renderizado."""
+    d = pymupdf.open(stream=pdf)
+    pix = d[pagina].get_pixmap(dpi=200)
+    img = numpy.frombuffer(pix.samples, dtype=numpy.uint8).reshape(pix.h, pix.w, pix.n)
+    achados = zxingcpp.read_barcodes(img[:, :, :3].copy())
+    if not achados:
+        return None, None, None
+    b = achados[0]
+    p = b.position
+    cx = (p.top_left.x + p.bottom_right.x) / 2 / pix.w
+    cy = (p.top_left.y + p.bottom_right.y) / 2 / pix.h
+    return b.text, (cx, cy), b.orientation
+
+
+# ───────────────────────────── PDFs de teste ──────────────────────────────────
+def pdf_classico(paginas=2, rotacao=0, conteudo_extra=b''):
+    """PDF de xref clássica, montado à mão: controle total dos bytes."""
+    objs = {1: b'<</Type/Catalog/Pages 2 0 R>>',
+            3: b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'}
+    kids = []
+    n = 4
+    for i in range(paginas):
+        fluxo = b'BT /F1 14 Tf 72 742 Td (Pagina %d) Tj ET\n' % (i + 1)
+        if i == paginas - 1:
+            fluxo += conteudo_extra
+        objs[n] = b'<</Length %d>>stream\n' % len(fluxo) + fluxo + b'\nendstream'
+        rot = b'/Rotate %d' % rotacao if rotacao else b''
+        objs[n + 1] = (b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]' + rot +
+                       b'/Resources<</Font<</F1 3 0 R>>>>/Contents %d 0 R>>' % n)
+        kids.append(n + 1)
+        n += 2
+    objs[2] = (b'<</Type/Pages/Count %d/Kids[' % paginas +
+               b' '.join(b'%d 0 R' % k for k in kids) + b']>>')
+    return montar(objs)
+
+
+def montar(objs, trailer_extra=b''):
+    out = bytearray(b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')
+    offs = {}
+    for oid in sorted(objs):
+        offs[oid] = len(out)
+        out += b'%d 0 obj\n' % oid + objs[oid] + b'\nendobj\n'
+    x = len(out)
+    size = max(objs) + 1
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % size
+    for oid in range(1, size):
+        out += (b'%010d 00000 n \n' % offs[oid]) if oid in offs else b'0000000000 65535 f \n'
+    out += b'trailer\n<</Size %d/Root 1 0 R%s>>\nstartxref\n%d\n%%%%EOF\n' % (size, trailer_extra, x)
+    return bytes(out)
+
+
+def pdf_herdado():
+    """Recursos, MediaBox e Rotate só no nó /Pages."""
+    fluxo = b'BT /F1 14 Tf 72 742 Td (Herdado) Tj ET\n'
+    return montar({
+        1: b'<</Type/Catalog/Pages 2 0 R>>',
+        2: b'<</Type/Pages/Count 1/Kids[4 0 R]/MediaBox[0 0 612 792]/Rotate 90'
+           b'/Resources<</Font<</F1 3 0 R>>>>>>',
+        3: b'<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>',
+        4: b'<</Type/Page/Parent 2 0 R/Contents 5 0 R>>',
+        5: b'<</Length %d>>stream\n' % len(fluxo) + fluxo + b'\nendstream',
+    })
+
+
+def pdf_xref_stream():
+    d = pymupdf.open(stream=pdf_classico())
+    return d.tobytes(use_objstms=1, garbage=1)
+
+
+def pdf_incremental():
+    """Um PDF que já chega com uma revisão incremental de outra origem."""
+    base = pdf_classico()
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as t:
+        t.write(base)
+    d = pymupdf.open(t.name)
+    d[0].insert_text((72, 600), 'acrescentado depois')
+    d.save(t.name, incremental=True, encryption=0)
+    d.close()
+    dados = open(t.name, 'rb').read()
+    os.unlink(t.name)
+    return dados
+
+
+# ──────────────────────────────── cenários ────────────────────────────────────
+def vetores():
+    print('Vetores do autoteste (FIPS 180-4 e RFC 4231), a portar para o PL/SQL')
+    for msg, esperado in C.VETORES_SHA256:
+        check(hashlib.sha256(msg).hexdigest() == esperado,
+              'SHA-256 de %d bytes' % len(msg))
+    import hmac
+    for chave, msg, esperado in C.VETORES_HMAC:
+        check(hmac.new(chave, msg, hashlib.sha256).hexdigest() == esperado,
+              'HMAC-SHA256, chave de %d bytes' % len(chave))
+
+
+def ca01():
+    print('CA-01 — emissão nível A')
+    orig = pdf_classico()
+    final, info = C.stamp_pdf(orig, {'date': DATA})
+    check(final[:len(orig)] == orig, 'o original sai idêntico, byte a byte')
+    check(info['original_sha256'] == hashlib.sha256(orig).hexdigest(),
+          '/Hash é o sha256sum do original')
+    check(info['final_sha256'] == hashlib.sha256(final).hexdigest(),
+          'final_sha256 é o sha256sum do arquivo carimbado')
+    check(qpdf_ok(final), 'qpdf --check sem erro')
+    d = pymupdf.open(stream=final)
+    texto = d[-1].get_text()
+    check(d.page_count == 2, 'nenhuma página a mais')
+    check('Carimbo de integridade' in texto and info['original_sha256'][:8] in texto,
+          'o carimbo aparece na última página')
+    caixas = [b['bbox'] for b in d[-1].get_text('dict')['blocks']
+              if 'Carimbo' in str(b)]
+    check(caixas and caixas[0][3] > d[-1].rect.height * 0.85,
+          'no rodapé da página')
+    check(C.verify_stamp(final)['reason'] == 'OK', 'VerifyStamp: OK')
+    check('authentication_tag' not in info, 'nível A sem authentication_tag')
+
+
+def ca02():
+    print('CA-02 — emissão nível B')
+    orig = pdf_classico()
+    final, info = C.stamp_pdf(orig, {'date': DATA}, CHAVE)
+    check(info['level'] == 'B' and 'authentication_tag' in info, 'nível B com tag')
+    check(C.verify_stamp(final, CHAVE)['reason'] == 'OK', 'OK com a chave certa')
+    check(CHAVE.hex() not in final.hex() and CHAVE not in final,
+          'a chave não vai para o PDF')
+    check(recusa(-20902, C.stamp_pdf, orig, None, CHAVE[:31]),
+          'chave de 31 bytes: -20902')
+
+
+def ca03():
+    print('CA-03 — alteração')
+    orig = pdf_classico()
+    final, _ = C.stamp_pdf(orig, {'date': DATA})
+    tam = len(orig)
+
+    b = bytearray(final)
+    i = b.index(b'Pagina 1')
+    b[i] = ord('X')
+    check(C.verify_stamp(bytes(b))['reason'] == 'HASH_MISMATCH', 'byte trocado no original')
+
+    h = C.hashlib.sha256(orig).hexdigest()
+    b = final.replace(h.encode(), ('0' * 64).encode(), 1)
+    check(C.verify_stamp(b)['reason'] == 'HASH_MISMATCH', '/Hash editado')
+
+    b = final[:tam] + final[tam:].replace(b'Carimbo de', b'Carimbo DE', 1)
+    check(C.verify_stamp(b)['reason'] == 'STAMP_MODIFIED',
+          'texto do carimbo editado só no conteúdo')
+
+    # o retângulo branco: a revisão do carimbo regerada, bem formada, com um
+    # retângulo a mais por cima do conteúdo -- é o ataque que a reconstrução
+    # existe para pegar
+    desenho = C.desenho
+    C.desenho = lambda *a: desenho(*a).replace(
+        b'0 g 0 G\n', b'0 g 0 G\n1 g 100 100 50 50 re f 0 g\n', 1)
+    try:
+        h = hashlib.sha256(orig).hexdigest()
+        b = orig + C.revisao(C.Doc(orig), C.opcoes({}), 'A', h, None, DATA)
+    finally:
+        C.desenho = desenho
+    check(qpdf_ok(b), 'o arquivo com o retângulo é um PDF bem formado')
+    check(C.verify_stamp(b)['reason'] == 'STAMP_MODIFIED',
+          'retângulo branco acrescentado na revisão do carimbo')
+
+    # bytes inseridos sem acertar a xref: o arquivo não se lê mais
+    rev = final[tam:]
+    b = final[:tam] + rev.replace(b'0 g 0 G\n', b'0 g 0 G\n1 g 0 0 9 9 re f\n', 1)
+    check(C.verify_stamp(b)['reason'] == 'INVALID_PDF',
+          'revisão do carimbo com a xref quebrada: INVALID_PDF, não NO_STAMP')
+
+    # revisão posterior bem formada cujo catálogo NÃO aponta o dicionário
+    dc = C.Doc(final)
+    obj = b'1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n'
+    pos_x = len(final) + len(obj)
+    extra = obj + b'xref\n1 1\n%010d 00000 n \ntrailer\n' % len(final) + \
+        C.dicionario([(b'Size', C.valor(dc.trailer, b'Size')), (b'Root', b'1 0 R'),
+                      (b'Prev', str(dc.ultima).encode())]) + \
+        b'\nstartxref\n%d\n%%%%EOF\n' % pos_x
+    check(qpdf_ok(final + extra), 'a revisão posterior é um PDF bem formado')
+    r = C.verify_stamp(final + extra)['reason']
+    check(r == 'LATER_REVISION',
+          'revisão posterior que não aponta o dicionário: LATER_REVISION (deu %s)' % r)
+
+    with tempfile.NamedTemporaryFile(suffix='.pdf', delete=False) as t:
+        t.write(final)
+    d = pymupdf.open(t.name)
+    d[0].draw_rect(pymupdf.Rect(10, 10, 50, 50), color=(1, 1, 1), fill=(1, 1, 1))
+    d.save(t.name, incremental=True, encryption=0)
+    d.close()
+    depois = open(t.name, 'rb').read()
+    os.unlink(t.name)
+    r = C.verify_stamp(depois)['reason']
+    check(r == 'LATER_REVISION', 'revisão posterior gravada pelo MuPDF: LATER_REVISION (deu %s)' % r)
+
+    b = final.replace(b'/Len %d' % tam, b'/Len %d' % (tam - 7), 1)
+    check(C.verify_stamp(b)['reason'] == 'TRUNCATED', '/Len que não cai no %%EOF: TRUNCATED')
+
+
+def ca04():
+    print('CA-04 — política de autenticação')
+    orig = pdf_classico()
+    a, _ = C.stamp_pdf(orig, {'date': DATA})
+    b, _ = C.stamp_pdf(orig, {'date': DATA}, CHAVE)
+    check(C.verify_stamp(a, None, 'B')['reason'] == 'INSUFFICIENT_LEVEL',
+          "p_require 'B' sobre nível A, sem chave")
+    check(C.verify_stamp(a, CHAVE, 'B')['reason'] == 'INSUFFICIENT_LEVEL',
+          "p_require 'B' sobre nível A, com chave")
+    check(C.verify_stamp(a, CHAVE)['reason'] == 'INSUFFICIENT_LEVEL',
+          'chave sobre carimbo de nível A')
+    check(C.verify_stamp(b)['reason'] == 'KEY_REQUIRED', 'nível B sem chave')
+    check(C.verify_stamp(b, bytes(32))['reason'] == 'AUTHENTICATION_FAILED',
+          'chave errada')
+    m = C.mac(CHAVE, b'x', b'y')
+    tag = re.search(rb'/MAC \(([0-9a-f]{64})\)', b).group(1)
+    check(C.verify_stamp(b.replace(tag, b'0' * 64), CHAVE)['reason'] == 'AUTHENTICATION_FAILED',
+          '/MAC editado')
+    check(recusa(-20900, C.verify_stamp, a, None, 'C'), "p_require 'C': -20900")
+
+    # o limite do nível A, de propósito: o carimbo regerado com outro texto
+    orig_tam = len(orig)
+    doc = C.Doc(orig)
+    h = hashlib.sha256(orig).hexdigest()
+    o = C.opcoes({'appearance': {'title': 'Documento autenticado'}})
+    falso_a = orig + C.revisao(doc, o, 'A', h, None, DATA)
+    check(C.verify_stamp(falso_a)['reason'] == 'OK',
+          'nível A: texto e /Params trocados de forma coerente VALIDAM (é o limite do nível A)')
+    tag_b = re.search(rb'/MAC \(([0-9a-f]{64})\)', b).group(1).decode()
+    falso_b = orig + C.revisao(C.Doc(orig), o, 'B', h, tag_b, DATA)
+    check(C.verify_stamp(falso_b, CHAVE)['reason'] == 'AUTHENTICATION_FAILED',
+          'nível B: o mesmo truque dá AUTHENTICATION_FAILED')
+    del m, orig_tam
+
+
+def ca05():
+    print('CA-05 — estrutura')
+    xs = pdf_xref_stream()
+    check(xs[C.Doc(xs).ultima:][:4] != b'xref', 'amostra com xref em stream')
+    final, _ = C.stamp_pdf(xs, {'date': DATA})
+    check(b'/Type /XRef' in final[len(xs):], 'a revisão usa xref em stream')
+    check(qpdf_ok(final), 'xref em stream: qpdf --check sem erro')
+    check(C.verify_stamp(final)['reason'] == 'OK', 'xref em stream: OK')
+
+    inc = pdf_incremental()
+    check(inc.count(b'%%EOF') >= 2, 'amostra com revisão anterior')
+    final, _ = C.stamp_pdf(inc, {'date': DATA})
+    check(qpdf_ok(final) and C.verify_stamp(final)['reason'] == 'OK',
+          'revisões anteriores aceitas')
+
+    her = pdf_herdado()
+    final, info = C.stamp_pdf(her, {'date': DATA, 'qr': {'enabled': True}})
+    nova = C.entradas(C.Doc(final).obj(4))
+    check(C.valor(nova, b'MediaBox') is not None and C.valor(nova, b'Rotate') == b'90',
+          'valores herdados ficam explícitos na página')
+    check(qpdf_ok(final) and C.verify_stamp(final)['reason'] == 'OK', 'herdado: OK')
+
+
+def ca06():
+    print('CA-06 — apresentação')
+    for rot in (0, 90, 180, 270):
+        final, info = C.stamp_pdf(pdf_classico(rotacao=rot),
+                                  {'date': DATA, 'qr': {'enabled': True}})
+        txt, pos, ori = qr_lido(final)
+        check(txt == info['original_sha256'], '/Rotate %d: QR lido com o hash' % rot)
+        check(pos is not None and pos[1] > 0.75 and pos[0] < 0.6,
+              '/Rotate %d: no rodapé da página vista (%s)' % (rot, pos))
+        check(ori == 0, '/Rotate %d: QR na vertical (orientação %s)' % (rot, ori))
+        check(qpdf_ok(final) and C.verify_stamp(final)['reason'] == 'OK',
+              '/Rotate %d: qpdf e VerifyStamp' % rot)
+
+    sujo = pdf_classico(conteudo_extra=b'2 0 0 2 300 300 cm 0 0 10 10 re W n 1 0 0 rg\n')
+    final, info = C.stamp_pdf(sujo, {'date': DATA, 'qr': {'enabled': True}})
+    txt, pos, _ = qr_lido(final)
+    check(txt == info['original_sha256'] and pos[1] > 0.75,
+          'conteúdo terminando com cm e recorte: o carimbo não herda')
+
+    final, info = C.stamp_pdf(pdf_classico(), {'date': DATA, 'placement': 'new_page',
+                                               'qr': {'enabled': True}})
+    d = pymupdf.open(stream=final)
+    txt, _, _ = qr_lido(final)
+    check(d.page_count == 3 and txt == info['original_sha256'],
+          'página adicional com o carimbo')
+    check(qpdf_ok(final) and C.verify_stamp(final)['reason'] == 'OK',
+          'página adicional: qpdf e VerifyStamp')
+
+    final, info = C.stamp_pdf(pdf_classico(), {
+        'date': DATA, 'position': {'x': 100, 'y': 20, 'unit': 'mm'},
+        'qr': {'enabled': True, 'url': 'https://emissor.exemplo/valida?h={hash}'}})
+    txt, pos, _ = qr_lido(final)
+    check(txt == 'https://emissor.exemplo/valida?h=' + info['original_sha256'],
+          'URL com {hash} trocado')
+    check(pos[1] < 0.3, 'posição informada respeitada (topo)')
+
+
+def ca07():
+    print('CA-07 — recusas')
+    base = pdf_classico()
+    check(recusa(-20900, C.stamp_pdf, b''), 'PDF vazio: -20900')
+    check(recusa(-20901, C.stamp_pdf, base, {'cor': 'azul'}), 'opção desconhecida: -20901')
+    check(recusa(-20901, C.stamp_pdf, base, {'appearance': {'font_size': '8'}}),
+          'tipo errado: -20901')
+    check(recusa(-20901, C.stamp_pdf, base, {'appearance': {'title': '漢'}}),
+          'título fora do WinAnsi: -20901')
+    check(recusa(-20903, C.stamp_pdf, b'%PDF-1.7\nlixo\n'), 'malformado: -20903')
+    cif = pymupdf.open(stream=base).tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256,
+                                            user_pw='u', owner_pw='o')
+    check(recusa(-20904, C.stamp_pdf, cif), 'cifrado: -20904')
+    ass = montar({1: b'<</Type/Catalog/Pages 2 0 R>>',
+                  2: b'<</Type/Pages/Count 1/Kids[3 0 R]>>',
+                  3: b'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>',
+                  4: b'<</Type/Sig/ByteRange[0 10 20 30]/Contents<00>>>'})
+    check(recusa(-20904, C.stamp_pdf, ass), 'assinado: -20904')
+    ja, _ = C.stamp_pdf(base, {'date': DATA})
+    check(recusa(-20905, C.stamp_pdf, ja), 'já carimbado: -20905')
+    hib = pdf_hibrido()
+    check(recusa(-20906, C.stamp_pdf, hib), 'xref híbrida: -20906')
+    vazio = montar({1: b'<</Type/Catalog/Pages 2 0 R>>', 2: b'<</Type/Pages/Count 0/Kids[]>>'})
+    check(recusa(-20906, C.stamp_pdf, vazio), 'sem páginas: -20906')
+    check(recusa(-20906, C.stamp_pdf, pdf_classico(conteudo_extra=b'Q Q\n')),
+          'Q sem q: -20906')
+
+
+def ca08():
+    print('CA-08 — reprodutibilidade e formato')
+    orig = pdf_classico()
+    a1, _ = C.stamp_pdf(orig, {'date': DATA}, CHAVE)
+    os.environ['TZ'] = 'America/Sao_Paulo'
+    a2, _ = C.stamp_pdf(orig, {'date': DATA}, CHAVE)
+    check(a1 == a2, 'mesmo PDF, data e chave: mesmo arquivo, byte a byte')
+    b = a1.replace(b'/V 1/', b'/V 2/', 1)
+    check(C.verify_stamp(b, CHAVE)['reason'] == 'UNSUPPORTED_FORMAT', 'formato 2: UNSUPPORTED_FORMAT')
+    check(C.verify_stamp(orig)['reason'] == 'NO_STAMP', 'sem carimbo: NO_STAMP')
+
+
+def main():
+    vetores()
+    ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
+    print()
+    if FALHAS:
+        print('%d falha(s)' % len(FALHAS))
+        return 1
+    print('OK — referência do carimbo, formato 1, conferida contra qpdf, MuPDF e zxing-cpp')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
