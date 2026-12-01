@@ -123,6 +123,7 @@ FORA_DA_REFERENCIA = [
     # grupo próprio. Sai daqui nessa etapa -- não é omissão definitiva.
     'StampPDF',
     'GetStampInfo',
+    'VerifyStamp',
 ]
 
 # API -> APIs que se usam junto

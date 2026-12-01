@@ -1289,6 +1289,9 @@ def dicionario_do_carimbo(dic):
         m_decl = ler_literal(valor(dic, b'MAC'))
         if not _HEX64.fullmatch(m_decl):
             raise ValueError('/MAC não é HMAC-SHA256 em hexadecimal minúsculo')
+    pars = entradas(valor(dic, b'Params'))
+    if len(pars) != len(set(k for k, _ in pars)):
+        raise ValueError('parâmetro repetido no /Params')
     p = params_de_pdf(valor(dic, b'Params'))
     # os parâmetros têm de ser os que o StampPDF escreveria: domínio das
     # opções, todas presentes, números já na forma arredondada

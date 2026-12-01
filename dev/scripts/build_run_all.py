@@ -52,6 +52,7 @@ TESTES = [
 
     # Segurança do documento
     ('test_seguranca.sql',             'Criptografia, senhas e permissões'),
+    ('test_carimbo.sql',               'Carimbo de integridade (HU-06)'),
 
     # O que guarda o que já quebrou
     ('test_regressoes_revisao.sql',    'Regressões das revisões de ago e set/2026'),

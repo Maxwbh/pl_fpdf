@@ -212,6 +212,12 @@ jobs:
       - name: Amostras do carimbo, formato 1, reproduzidas byte a byte
         run: python dev/scripts/carimbo_reference/gen_amostras.py --check
 
+      # O teste do carimbo no banco embute as amostras em hexadecimal: se elas
+      # mudarem e ele não for gerado de novo, o Oracle seria conferido contra
+      # um formato que não é mais o da referência.
+      - name: Teste do carimbo corresponde às amostras
+        run: python dev/scripts/carimbo_reference/gen_teste.py --check
+
       # O outro lado: sem um deflate, SetCompression era um no-op. O que sai
       # daqui e comparado BYTE A BYTE com o que o banco produz — um deflate
       # "equivalente mas diferente" só seria conferido descomprimindo, e o

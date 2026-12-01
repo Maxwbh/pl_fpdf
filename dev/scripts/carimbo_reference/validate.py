@@ -700,7 +700,8 @@ def ct08():
              (b'/qr.size 20', b'/qr.sizf 20', '/Params com chave desconhecida'),
              (b'/appearance.font_size 8', b'/appearance.font_size 0',
               '/Params com valor fora do domínio'),
-             (b'/V 1/', b'/V x/', '/V que não é número')]
+             (b'/V 1/', b'/V x/', '/V que não é número'),
+             (b'/qr.enabled false', b'/qr.size 10000000', '/Params com parâmetro repetido')]
     for velho, novo, rotulo in casos:
         assert velho in a, rotulo
         try:

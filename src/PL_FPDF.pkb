@@ -12392,7 +12392,7 @@ END SetPermissions;
 -- Carimbo de integridade (HU-06, formato 1)
 --
 -- Porta da referência em Python do carimbo, validada contra qpdf, MuPDF e
--- zxing-cpp. Os nomes seguem os de lá (entradas, revisao, desenho...), para a
+-- zxing-cpp. Os nomes seguem os de lá (entradas, `revisao`, desenho...), para a
 -- conferência lado a lado. O que este código escreve no PDF é o formato 1
 -- CONGELADO: a verificação de qualquer versão futura reconstrói estes mesmos
 -- bytes. Mudar um byte da saída é formato novo, não correção -- e as amostras
@@ -12615,7 +12615,7 @@ BEGIN
   END LOOP;
 END carimbo_entradas;
 
--- dicionario: a lista de volta em texto: "<</Nome valor/Nome valor>>"
+-- `dicionario`: a lista de volta em texto: "<</Nome valor/Nome valor>>"
 FUNCTION carimbo_dicionario(p IN t_cb_ents) RETURN RAW IS
   l_out RAW(32767) := carimbo_txt('<<');
 BEGIN
@@ -13666,7 +13666,7 @@ EXCEPTION
     RETURN FALSE;
 END carimbo_data_valida;
 
--- opcoes: p_options -> t_cb_opc. Recusa (-20901) propriedade desconhecida --
+-- `opcoes`: p_options -> t_cb_opc. Recusa (-20901) propriedade desconhecida --
 -- inclusive objeto vazio --, tipo errado, valor fora do domínio. Os números
 -- saem daqui já arredondados por ROUND(x, 2): desenho, /Params e canônica
 -- usam o mesmo valor. Não depende das conversões do JSON_OBJECT_T, que
@@ -13844,7 +13844,7 @@ BEGIN
   RETURN carimbo_dicionario(l_e);
 END carimbo_params_pdf;
 
--- canonica: cada campo como nome:tamanho:valor, o tamanho em bytes UTF-8 --
+-- `canonica`: cada campo como nome:tamanho:valor, o tamanho em bytes UTF-8 --
 -- convertidos explicitamente, para não depender do charset do banco.
 FUNCTION carimbo_canonica(p_tam IN NUMBER, p_hash IN VARCHAR2, p_data IN VARCHAR2,
                           o IN t_cb_opc) RETURN RAW IS
@@ -14455,6 +14455,431 @@ FUNCTION GetStampInfo RETURN JSON_OBJECT_T IS
 BEGIN
   RETURN JSON_OBJECT_T.parse(NVL(g_cb_info, '{}'));
 END GetStampInfo;
+
+-- -----------------------------------------------------------------------------
+-- Verificação
+-- -----------------------------------------------------------------------------
+-- carimbo_ler_literal: string literal do PDF -> texto. Com BOM, UTF-16BE; sem
+-- ele, cada byte é um caractere Latin-1 -- o ler_literal da referência.
+FUNCTION carimbo_ler_literal(p IN RAW) RETURN VARCHAR2 IS
+  s     VARCHAR2(32767) := carimbo_sombra(p);
+  l_hex VARCHAR2(32767) := RAWTOHEX(p);
+  n     PLS_INTEGER := NVL(LENGTH(s), 0);
+  i     PLS_INTEGER := 2;
+  j     PLS_INTEGER;
+  d     VARCHAR2(1);
+  l_out VARCHAR2(32767);
+  l_v   PLS_INTEGER;
+  l_r   RAW(32767);
+BEGIN
+  IF n < 2 OR SUBSTR(s, 1, 1) != '(' OR SUBSTR(s, n, 1) != ')' THEN
+    RAISE_APPLICATION_ERROR(-20903, 'carimbo: string literal esperada');
+  END IF;
+  WHILE i <= n - 1 LOOP
+    IF SUBSTR(s, i, 1) = '\' THEN
+      i := i + 1;
+      IF i > n - 1 THEN                          -- barra no fim: sem o que escapar
+        RAISE_APPLICATION_ERROR(-20903, 'carimbo: escape sem caractere');
+      END IF;
+      d := SUBSTR(s, i, 1);
+      IF i <= n - 1 AND carimbo_digito(d) THEN
+        j := i;
+        WHILE j < i + 3 AND j <= n - 1 AND SUBSTR(s, j, 1) BETWEEN '0' AND '7' LOOP
+          j := j + 1;
+        END LOOP;
+        IF j = i THEN
+          RAISE_APPLICATION_ERROR(-20903, 'carimbo: escape octal inválido');
+        END IF;
+        l_v := 0;
+        FOR k IN i .. j - 1 LOOP
+          l_v := l_v * 8 + TO_NUMBER(SUBSTR(s, k, 1));
+        END LOOP;
+        IF l_v > 255 THEN
+          RAISE_APPLICATION_ERROR(-20903, 'carimbo: escape octal fora do byte');
+        END IF;
+        l_out := l_out || LPAD(TO_CHAR(l_v, 'FMXX'), 2, '0');
+        i := j;
+      ELSE
+        l_out := l_out || CASE d WHEN 'n' THEN '0A' WHEN 'r' THEN '0D' WHEN 't' THEN '09'
+                                 WHEN 'b' THEN '08' WHEN 'f' THEN '0C'
+                                 ELSE SUBSTR(l_hex, i * 2 - 1, 2) END;
+        i := i + 1;
+      END IF;
+    ELSE
+      l_out := l_out || SUBSTR(l_hex, i * 2 - 1, 2);
+      i := i + 1;
+    END IF;
+  END LOOP;
+  l_r := HEXTORAW(l_out);
+  IF SUBSTR(l_out, 1, 4) = 'FEFF' THEN
+    RETURN UTL_I18N.RAW_TO_CHAR(carimbo_sub(l_r, 3, 32767), 'AL16UTF16');
+  END IF;
+  RETURN UTL_I18N.RAW_TO_CHAR(l_r, 'WE8ISO8859P1');
+END carimbo_ler_literal;
+
+-- carimbo_iguais: comparação em tempo constante -- todos os caracteres,
+-- acumulando a diferença, sem sair no primeiro diferente
+FUNCTION carimbo_iguais(a IN VARCHAR2, b IN VARCHAR2) RETURN BOOLEAN IS
+  l_dif PLS_INTEGER := 0;
+BEGIN
+  IF a IS NULL OR b IS NULL OR LENGTH(a) != LENGTH(b) THEN
+    RETURN FALSE;
+  END IF;
+  FOR i IN 1 .. LENGTH(a) LOOP
+    l_dif := l_dif + CASE WHEN SUBSTR(a, i, 1) = SUBSTR(b, i, 1) THEN 0 ELSE 1 END;
+  END LOOP;
+  RETURN l_dif = 0;
+END carimbo_iguais;
+
+-- carimbo_dic_carimbo: lê e valida o domínio de cada campo do
+-- /PLFPDF_Carimbo do formato 1 -- o dicionario_do_carimbo da referência.
+-- Tudo que não for exatamente o que o StampPDF escreve levanta, e o
+-- VerifyStamp devolve INVALID_STAMP, nunca uma exceção no meio da comparação.
+PROCEDURE carimbo_dic_carimbo(p_dic IN t_cb_ents,
+                              o_nivel OUT VARCHAR2, o_tam OUT NUMBER, o_hash OUT VARCHAR2,
+                              o_data OUT VARCHAR2, o_mac OUT VARCHAR2, o_opc OUT t_cb_opc) IS
+  l_par   t_cb_ents;
+  l_json  JSON_OBJECT_T := JSON_OBJECT_T();
+  l_grupo JSON_OBJECT_T;
+  l_nome  VARCHAR2(4000);
+  l_v     RAW(32767);
+  l_vs    VARCHAR2(32767);
+  l_g     VARCHAR2(4000);
+  l_sub   VARCHAR2(4000);
+  l_n tv32k; l_t tv32k; l_p t_cb_raws;
+  l_esp   PLS_INTEGER;
+  -- recusa o campo fora do formato 1; o VerifyStamp a transforma em INVALID_STAMP
+  PROCEDURE carimbo_dc_falha(m VARCHAR2) IS
+  BEGIN
+    RAISE_APPLICATION_ERROR(-20903, 'carimbo: ' || m);
+  END carimbo_dc_falha;
+BEGIN
+  -- campos: sem repetição, e exatamente os do formato 1
+  FOR i IN 1 .. p_dic.n LOOP
+    FOR j IN i + 1 .. p_dic.n LOOP
+      IF p_dic.k(i) = p_dic.k(j) THEN
+        carimbo_dc_falha('campo repetido');
+      END IF;
+    END LOOP;
+  END LOOP;
+  l_vs := UTL_RAW.CAST_TO_VARCHAR2(carimbo_valor(p_dic, 'Alg'));
+  o_nivel := CASE l_vs WHEN '/SHA256' THEN 'A' WHEN '/HMAC-SHA256' THEN 'B' END;
+  IF o_nivel IS NULL THEN
+    carimbo_dc_falha('/Alg desconhecido');
+  END IF;
+  l_esp := CASE o_nivel WHEN 'B' THEN 7 ELSE 6 END;
+  IF p_dic.n != l_esp OR NOT (carimbo_tem(p_dic, 'V') AND carimbo_tem(p_dic, 'Len')
+     AND carimbo_tem(p_dic, 'Hash') AND carimbo_tem(p_dic, 'Date')
+     AND carimbo_tem(p_dic, 'Params') AND (o_nivel = 'A' OR carimbo_tem(p_dic, 'MAC'))) THEN
+    carimbo_dc_falha('campos diferentes dos do formato 1');
+  END IF;
+  l_vs := UTL_RAW.CAST_TO_VARCHAR2(carimbo_valor(p_dic, 'Len'));
+  IF NOT REGEXP_LIKE(l_vs, '^[1-9][0-9]{0,11}$') THEN
+    carimbo_dc_falha('/Len fora do domínio');
+  END IF;
+  o_tam := TO_NUMBER(l_vs);
+  o_hash := carimbo_ler_literal(carimbo_valor(p_dic, 'Hash'));
+  IF NOT REGEXP_LIKE(o_hash, '^[0-9a-f]{64}$', 'c') THEN
+    carimbo_dc_falha('/Hash não é SHA-256 em hexadecimal minúsculo');
+  END IF;
+  o_data := carimbo_ler_literal(carimbo_valor(p_dic, 'Date'));
+  IF NOT carimbo_data_valida(o_data) THEN
+    carimbo_dc_falha('/Date inválida');
+  END IF;
+  IF o_nivel = 'B' THEN
+    o_mac := carimbo_ler_literal(carimbo_valor(p_dic, 'MAC'));
+    IF NOT REGEXP_LIKE(o_mac, '^[0-9a-f]{64}$', 'c') THEN
+      carimbo_dc_falha('/MAC não é HMAC-SHA256 em hexadecimal minúsculo');
+    END IF;
+  END IF;
+  -- /Params: cada valor de volta a JSON, e as mesmas regras do p_options
+  l_par := carimbo_entradas(carimbo_valor(p_dic, 'Params'));
+  FOR i IN 1 .. l_par.n LOOP
+    l_nome := UTL_RAW.CAST_TO_VARCHAR2(l_par.k(i));
+    l_v := l_par.v(i);
+    IF INSTR(l_nome, '.') > 0 THEN
+      l_g := SUBSTR(l_nome, 1, INSTR(l_nome, '.') - 1);
+      l_sub := SUBSTR(l_nome, INSTR(l_nome, '.') + 1);
+      IF l_json.has(l_g) AND NOT l_json.get(l_g).is_object THEN
+        carimbo_dc_falha('/Params inconsistente');
+      END IF;
+      IF NOT l_json.has(l_g) THEN
+        l_json.put(l_g, JSON_OBJECT_T());
+      END IF;
+      l_grupo := l_json.get_object(l_g);
+    ELSE
+      l_grupo := l_json;
+      l_sub := l_nome;
+    END IF;
+    l_vs := carimbo_sombra(l_v);
+    IF SUBSTR(l_vs, 1, 1) = '(' THEN
+      l_grupo.put(l_sub, carimbo_ler_literal(l_v));
+    ELSIF l_vs IN ('true', 'false') THEN
+      l_grupo.put(l_sub, l_vs = 'true');
+    ELSIF REGEXP_LIKE(l_vs, '^-?[0-9]+(\.[0-9]{1,2})?$') THEN
+      l_grupo.put(l_sub, carimbo_num_pdf(l_vs));
+    ELSE
+      carimbo_dc_falha('número fora do formato 1 no /Params');
+    END IF;
+  END LOOP;
+  BEGIN
+    o_opc := carimbo_opcoes(l_json);
+  EXCEPTION
+    WHEN OTHERS THEN
+      carimbo_dc_falha('/Params fora do domínio');
+  END;
+  -- todas as opções presentes, na forma que o StampPDF escreveria
+  carimbo_params(o_opc, l_n, l_t, l_p);
+  IF l_n.COUNT != l_par.n THEN
+    carimbo_dc_falha('/Params incompleto');
+  END IF;
+  FOR i IN 1 .. l_n.COUNT LOOP
+    l_v := carimbo_valor(l_par, l_n(i));
+    IF l_v IS NULL THEN
+      carimbo_dc_falha('/Params incompleto');
+    END IF;
+    l_vs := carimbo_sombra(l_v);
+    IF SUBSTR(l_vs, 1, 1) = '(' THEN
+      IF carimbo_ler_literal(l_v) != l_t(i) THEN
+        carimbo_dc_falha('/Params fora da forma canônica');
+      END IF;
+    ELSIF REGEXP_LIKE(l_vs, '^-?[0-9]') THEN
+      IF carimbo_num_pdf(l_vs) != carimbo_num_pdf(l_t(i)) THEN
+        carimbo_dc_falha('/Params fora da forma canônica');
+      END IF;
+    ELSIF l_vs != l_t(i) THEN
+      carimbo_dc_falha('/Params fora da forma canônica');
+    END IF;
+  END LOOP;
+END carimbo_dic_carimbo;
+
+-- carimbo_so_espaco: do byte p_ini (base 1) ao fim, só espaço em branco?
+FUNCTION carimbo_so_espaco(p_pdf IN BLOB, p_ini IN NUMBER) RETURN BOOLEAN IS
+  l_tam NUMBER := NVL(DBMS_LOB.GETLENGTH(p_pdf), 0);
+  l_pos NUMBER := p_ini;
+  s     VARCHAR2(32767);
+BEGIN
+  WHILE l_pos <= l_tam LOOP
+    s := carimbo_sombra(DBMS_LOB.SUBSTR(p_pdf, 32000, l_pos));
+    IF LTRIM(s, ' ' || CHR(9) || CHR(13) || CHR(10) || CHR(12) || CHR(0)) IS NOT NULL THEN
+      RETURN FALSE;
+    END IF;
+    l_pos := l_pos + 32000;
+  END LOOP;
+  RETURN TRUE;
+END carimbo_so_espaco;
+
+-- carimbo_prefixo: os primeiros p_n bytes, num LOB temporário
+FUNCTION carimbo_prefixo(p_pdf IN BLOB, p_n IN NUMBER) RETURN BLOB IS
+  l_b BLOB;
+BEGIN
+  DBMS_LOB.CREATETEMPORARY(l_b, TRUE);
+  IF p_n > 0 THEN
+    DBMS_LOB.COPY(l_b, p_pdf, p_n, 1, 1);
+  END IF;
+  RETURN l_b;
+END carimbo_prefixo;
+
+FUNCTION VerifyStamp(p_pdf     IN BLOB,
+                     p_key     IN RAW DEFAULT NULL,
+                     p_require IN VARCHAR2 DEFAULT NULL) RETURN JSON_OBJECT_T IS
+  l_tot    NUMBER;
+  l_secs   t_cb_secs;
+  TYPE t_num IS TABLE OF NUMBER INDEX BY PLS_INTEGER;
+  l_fins   t_num;
+  l_ord    tbool;
+  l_f      NUMBER;
+  l_pref   BLOB;
+  d        t_cb_doc;
+  l_v      RAW(32767);
+  l_achou  BOOLEAN := FALSE;
+  l_dic    t_cb_ents;
+  l_ids    tpi;
+  l_vs     VARCHAR2(4000);
+  l_ver    NUMBER;
+  l_nivel  VARCHAR2(1);
+  l_tam    NUMBER;
+  l_hash   VARCHAR2(64);
+  l_data   VARCHAR2(20);
+  l_mac    VARCHAR2(64);
+  o        t_cb_opc;
+  l_horig  VARCHAR2(64);
+  l_hfinal VARCHAR2(64);
+  l_res    JSON_OBJECT_T;
+  l_orig   BLOB;
+  l_rev    BLOB;
+  l_fim    VARCHAR2(80);
+  l_ok     BOOLEAN;
+  l_dorig  t_cb_doc;
+
+  -- o retorno: valid, reason e, depois do dicionário lido, os campos dele
+  FUNCTION carimbo_vf_fim(p_motivo IN VARCHAR2, p_base IN BOOLEAN DEFAULT TRUE)
+    RETURN JSON_OBJECT_T IS
+    r JSON_OBJECT_T := JSON_OBJECT_T();
+  BEGIN
+    r.put('valid', p_motivo = 'OK');
+    r.put('reason', p_motivo);
+    IF p_base AND l_nivel IS NOT NULL THEN
+      r.put('format_version', 1);
+      r.put('level', l_nivel);
+      r.put('algorithm', CASE WHEN l_nivel = 'B' THEN 'HMAC-SHA256' ELSE 'SHA-256' END);
+      r.put('original_sha256', l_hash);
+      r.put('original_size', l_tam);
+      r.put('final_sha256', l_hfinal);
+      r.put('final_size', l_tot);
+      r.put('issued_at', l_data);
+    END IF;
+    IF l_pref IS NOT NULL AND DBMS_LOB.ISTEMPORARY(l_pref) = 1 THEN
+      DBMS_LOB.FREETEMPORARY(l_pref);
+    END IF;
+    RETURN r;
+  END carimbo_vf_fim;
+BEGIN
+  IF p_pdf IS NULL OR NVL(DBMS_LOB.GETLENGTH(p_pdf), 0) = 0 THEN
+    RAISE_APPLICATION_ERROR(-20900, 'VerifyStamp: p_pdf nulo ou vazio. / p_pdf is null or empty.');
+  END IF;
+  IF p_require IS NOT NULL AND p_require NOT IN ('A', 'B') THEN
+    RAISE_APPLICATION_ERROR(-20900,
+      'VerifyStamp: p_require deve ser ''A'' ou ''B''. / p_require must be ''A'' or ''B''.');
+  END IF;
+  IF p_key IS NOT NULL AND UTL_RAW.LENGTH(p_key) < 32 THEN
+    RAISE_APPLICATION_ERROR(-20902,
+      'VerifyStamp: a chave tem menos de 32 bytes. / The key is shorter than 32 bytes.');
+  END IF;
+  PL_FPDF_UTIL.sha256_autoteste;
+  l_tot := DBMS_LOB.GETLENGTH(p_pdf);
+
+  -- 1. a revisão do carimbo, pela cadeia de /Prev, da mais nova para a mais
+  --    antiga. Toda revisão da cadeia tem de se ler: pular uma ilegível daria
+  --    NO_STAMP a um PDF carimbado.
+  BEGIN
+    l_secs := carimbo_cadeia(p_pdf);
+    -- os fins em ordem crescente e sem repetição: a tabela indexada pelo
+    -- próprio fim já ordena
+    FOR i IN 1 .. l_secs.COUNT LOOP
+      l_ord(l_secs(i).fim) := TRUE;
+    END LOOP;
+    l_f := l_ord.FIRST;
+    WHILE l_f IS NOT NULL LOOP
+      l_fins(l_fins.COUNT + 1) := l_f;
+      l_f := l_ord.NEXT(l_f);
+    END LOOP;
+    FOR i IN REVERSE 1 .. l_fins.COUNT LOOP
+      l_pref := carimbo_prefixo(p_pdf, l_fins(i));
+      d := carimbo_carrega(l_pref);
+      l_v := carimbo_valor(carimbo_entradas(carimbo_obj(d, d.src.root)), 'PLFPDF_Carimbo');
+      IF l_v IS NOT NULL THEN
+        l_achou := TRUE;
+        EXIT;
+      END IF;
+      DBMS_LOB.FREETEMPORARY(l_pref);
+      l_pref := NULL;
+    END LOOP;
+  EXCEPTION
+    WHEN OTHERS THEN
+      RETURN carimbo_vf_fim('INVALID_PDF');
+  END;
+  IF NOT l_achou THEN
+    -- bytes depois da última revisão completa, sem carimbo na cadeia:
+    -- conteúdo incompleto ou não reconhecido -- o caso típico é o arquivo
+    -- cortado no meio da revisão do carimbo
+    IF NOT carimbo_so_espaco(p_pdf, l_fins(l_fins.COUNT) + 1) THEN
+      RETURN carimbo_vf_fim('TRUNCATED');
+    END IF;
+    RETURN carimbo_vf_fim('NO_STAMP');
+  END IF;
+
+  -- 2. formato e dicionário
+  BEGIN
+    pdf_collect_refs(carimbo_sombra(l_v), l_ids);
+    l_dic := carimbo_entradas(carimbo_obj(d, l_ids(1)));
+    l_vs := UTL_RAW.CAST_TO_VARCHAR2(carimbo_valor(l_dic, 'V'));
+    IF NOT REGEXP_LIKE(l_vs, '^[+-]?[0-9]{1,30}$') THEN
+      RETURN carimbo_vf_fim('INVALID_STAMP');
+    END IF;
+    l_ver := TO_NUMBER(l_vs);
+  EXCEPTION
+    WHEN OTHERS THEN
+      RETURN carimbo_vf_fim('INVALID_STAMP');
+  END;
+  IF l_ver != 1 THEN
+    l_res := carimbo_vf_fim('UNSUPPORTED_FORMAT', FALSE);
+    l_res.put('format_version', l_ver);
+    RETURN l_res;
+  END IF;
+  BEGIN
+    carimbo_dic_carimbo(l_dic, l_nivel, l_tam, l_hash, l_data, l_mac, o);
+  EXCEPTION
+    WHEN OTHERS THEN
+      l_nivel := NULL;
+      RETURN carimbo_vf_fim('INVALID_STAMP');
+  END;
+  -- os dois hashes numa leitura só: o do original e, continuando, o do arquivo
+  IF l_tam <= l_tot THEN
+    l_horig  := carimbo_hex(PL_FPDF_UTIL.sha256_digest(NULL, p_pdf, l_tam));
+    l_hfinal := carimbo_hex(PL_FPDF_UTIL.sha256_continua(p_pdf, l_tam + 1));
+  ELSE
+    l_hfinal := carimbo_hex(PL_FPDF_UTIL.sha256_digest(NULL, p_pdf));
+  END IF;
+
+  -- 3. nível exigido, antes de qualquer conta
+  IF l_nivel = 'A' AND (p_require = 'B' OR p_key IS NOT NULL) THEN
+    RETURN carimbo_vf_fim('INSUFFICIENT_LEVEL');
+  END IF;
+  IF l_nivel = 'B' AND p_key IS NULL THEN
+    RETURN carimbo_vf_fim('KEY_REQUIRED');
+  END IF;
+
+  -- 4. tamanho e %%EOF do original
+  IF l_tot < l_tam THEN
+    RETURN carimbo_vf_fim('TRUNCATED');
+  END IF;
+  l_fim := RTRIM(carimbo_sombra(DBMS_LOB.SUBSTR(p_pdf, LEAST(64, l_tam),
+                                               l_tam - LEAST(64, l_tam) + 1)),
+                 CHR(13) || CHR(10));
+  IF l_fim IS NULL OR SUBSTR(l_fim, -5) != '%%EOF' THEN
+    RETURN carimbo_vf_fim('TRUNCATED');
+  END IF;
+
+  -- 5. hash do original
+  IF NOT carimbo_iguais(l_horig, l_hash) THEN
+    RETURN carimbo_vf_fim('HASH_MISMATCH');
+  END IF;
+
+  -- 6. MAC, sobre a canônica e o original
+  IF l_nivel = 'B' THEN
+    IF NOT carimbo_iguais(carimbo_hex(PL_FPDF_UTIL.hmac_sha256(
+             p_key, carimbo_canonica(l_tam, l_hash, l_data, o), p_pdf, l_tam)), l_mac) THEN
+      RETURN carimbo_vf_fim('AUTHENTICATION_FAILED');
+    END IF;
+  END IF;
+
+  -- 7. a revisão gerada de novo, comparada só na extensão dela
+  BEGIN
+    l_orig := carimbo_prefixo(p_pdf, l_tam);
+    l_dorig := carimbo_carrega(l_orig);
+    l_rev := carimbo_revisao(l_orig, l_dorig, o, l_nivel, l_hash, l_mac, l_data);
+    l_ok := l_tot >= l_tam + DBMS_LOB.GETLENGTH(l_rev)
+            AND DBMS_LOB.COMPARE(p_pdf, l_rev, DBMS_LOB.GETLENGTH(l_rev), l_tam + 1, 1) = 0;
+  EXCEPTION
+    WHEN OTHERS THEN
+      l_ok := FALSE;
+  END;
+  IF l_orig IS NOT NULL AND DBMS_LOB.ISTEMPORARY(l_orig) = 1 THEN
+    DBMS_LOB.FREETEMPORARY(l_orig);
+  END IF;
+  IF NOT l_ok THEN
+    RETURN carimbo_vf_fim('STAMP_MODIFIED');
+  END IF;
+
+  -- 8. bytes depois da revisão do carimbo
+  IF l_tot > l_tam + DBMS_LOB.GETLENGTH(l_rev) THEN
+    DBMS_LOB.FREETEMPORARY(l_rev);
+    RETURN carimbo_vf_fim('LATER_REVISION');
+  END IF;
+  DBMS_LOB.FREETEMPORARY(l_rev);
+  RETURN carimbo_vf_fim('OK');
+END VerifyStamp;
 
 END PL_FPDF;
 /

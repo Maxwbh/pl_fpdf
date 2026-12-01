@@ -2401,5 +2401,35 @@ FUNCTION StampPDF(p_pdf     IN BLOB,
  */
 FUNCTION GetStampInfo RETURN JSON_OBJECT_T;
 
+/**
+ * Confere o carimbo de integridade de um PDF. Acha a revisão do carimbo pela
+ * cadeia de /Prev, confere o dicionário, o nível exigido, o tamanho e o
+ * SHA-256 do original, o HMAC no nível B, e gera de novo a revisão do
+ * carimbo, comparando byte a byte só a extensão dela. Documento que não
+ * confere NÃO levanta erro: devolve valid false e o motivo. Os motivos: OK,
+ * NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL,
+ * KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED,
+ * STAMP_MODIFIED e LATER_REVISION.
+ *
+ * @param p_pdf o PDF carimbado
+ * @param p_key a chave do nível B; com chave, carimbo de nível A dá INSUFFICIENT_LEVEL
+ * @param p_require 'B' para exigir autenticação; NULL aceita o nível declarado
+ * @return JSON_OBJECT_T - valid, reason e, lido o dicionário, format_version,
+ *         level, algorithm, original_sha256, original_size, final_sha256,
+ *         final_size e issued_at
+ * @raises -20900 p_pdf nulo ou vazio, ou p_require fora de 'A' e 'B'
+ * @raises -20902 chave com menos de 32 bytes
+ * @raises -20909 SHA-256 ou HMAC divergente dos vetores de teste
+ * @since 3.5.0
+ * @example
+ *   l_res := PL_FPDF.VerifyStamp(l_carimbado);
+ *   IF NOT l_res.get_boolean('valid') THEN
+ *     DBMS_OUTPUT.PUT_LINE('não confere: ' || l_res.get_string('reason'));
+ *   END IF;
+ */
+FUNCTION VerifyStamp(p_pdf     IN BLOB,
+                     p_key     IN RAW DEFAULT NULL,
+                     p_require IN VARCHAR2 DEFAULT NULL) RETURN JSON_OBJECT_T;
+
 END PL_FPDF;
 /
