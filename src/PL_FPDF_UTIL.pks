@@ -298,5 +298,70 @@ FUNCTION  aes_verificar_r6(p_senha IN  VARCHAR2,
  *   PL_FPDF_UTIL.aes_autoteste;
  */
 PROCEDURE aes_autoteste;
+/**
+ * SHA-256 (FIPS 180-4) de um prefixo seguido dos primeiros bytes de um BLOB.
+ * Feito à mão, sem DBMS_CRYPTO e sem STANDARD_HASH: lê o BLOB em pedaços e
+ * guarda o estado entre eles, então o resultado é o SHA-256 do conteúdo
+ * inteiro, de qualquer tamanho. É o hash do carimbo de integridade (HU-06).
+ *
+ * @param p_prefixo bytes que entram antes do BLOB; NULL para nenhum
+ * @param p_lob o conteúdo; NULL para só o prefixo
+ * @param p_tam quantos bytes do início do BLOB; NULL para o BLOB inteiro
+ * @return RAW - os 32 bytes do resumo
+ * @raises -20900 se p_tam for negativo ou maior que o BLOB
+ * @since 3.5.0
+ * @example
+ *   l_hash := PL_FPDF_UTIL.sha256_digest(NULL, l_pdf);
+ */
+FUNCTION  sha256_digest(p_prefixo IN RAW,
+                        p_lob     IN BLOB    DEFAULT NULL,
+                        p_tam     IN INTEGER DEFAULT NULL) RETURN RAW;
+
+/**
+ * Continua o último sha256_digest da sessão a partir do estado ANTES do
+ * fechamento, com mais bytes: devolve o SHA-256 do que aquele recebeu seguido
+ * de p_lob a partir de p_ini. É o que dá o hash do arquivo carimbado sem ler
+ * o original de novo.
+ *
+ * @param p_lob os bytes a acrescentar
+ * @param p_ini a partir de qual byte de p_lob (base 1)
+ * @return RAW - os 32 bytes do resumo
+ * @raises -20909 se não houve sha256_digest antes nesta sessão
+ * @since 3.5.0
+ * @example
+ *   l_orig  := PL_FPDF_UTIL.sha256_digest(NULL, l_pdf, l_tam);
+ *   l_final := PL_FPDF_UTIL.sha256_continua(l_pdf, l_tam + 1);
+ */
+FUNCTION  sha256_continua(p_lob IN BLOB, p_ini IN INTEGER DEFAULT 1) RETURN RAW;
+
+/**
+ * HMAC-SHA256 (RFC 2104) sobre p_msg seguido dos primeiros p_tam bytes de
+ * p_lob. A chave nunca é guardada no estado do package.
+ *
+ * @param p_chave a chave
+ * @param p_msg a mensagem, ou a parte dela que cabe num RAW
+ * @param p_lob o resto da mensagem; NULL para nenhum
+ * @param p_tam quantos bytes do início do BLOB; NULL para o BLOB inteiro
+ * @return RAW - os 32 bytes do MAC
+ * @raises -20902 se a chave for nula
+ * @since 3.5.0
+ * @example
+ *   l_mac := PL_FPDF_UTIL.hmac_sha256(l_chave, l_canonica, l_pdf);
+ */
+FUNCTION  hmac_sha256(p_chave IN RAW,
+                      p_msg   IN RAW,
+                      p_lob   IN BLOB    DEFAULT NULL,
+                      p_tam   IN INTEGER DEFAULT NULL) RETURN RAW;
+
+/**
+ * Confere SHA-256 e HMAC-SHA256 contra os vetores do FIPS 180-4 e da
+ * RFC 4231 e levanta -20909 se divergir. Roda uma vez por sessão.
+ *
+ * @raises -20909 se um vetor divergir
+ * @since 3.5.0
+ * @example
+ *   PL_FPDF_UTIL.sha256_autoteste;
+ */
+PROCEDURE sha256_autoteste;
 END PL_FPDF_UTIL;
 /

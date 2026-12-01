@@ -1,0 +1,245 @@
+{
+  "format_version": 1,
+  "date": "2026-12-01T13:08:00Z",
+  "key_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "casos": [
+    {
+      "name": "classica_a",
+      "options": {},
+      "key": false,
+      "info": {
+        "format_version": 1,
+        "level": "A",
+        "algorithm": "SHA-256",
+        "original_sha256": "0562515f84ab46063fe1b1735c9e43fc155056e7a113b9c4f9b57f12b2ef72be",
+        "original_size": 798,
+        "final_sha256": "b32b36441d89073da98cdc9fd5ba59532e2b679b1cb43929434b73fdddd15b64",
+        "final_size": 2163,
+        "issued_at": "2026-12-01T13:08:00Z"
+      }
+    },
+    {
+      "name": "classica_b_qr_fracionario",
+      "options": {
+        "appearance": {
+          "font_size": 8.125,
+          "show_full_hash": true
+        },
+        "qr": {
+          "enabled": true,
+          "size": 20.555,
+          "url": "https://emissor.exemplo/valida?h={hash}"
+        },
+        "position": {
+          "x": 10.005,
+          "y": 200.125
+        }
+      },
+      "key": true,
+      "info": {
+        "format_version": 1,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "0562515f84ab46063fe1b1735c9e43fc155056e7a113b9c4f9b57f12b2ef72be",
+        "original_size": 798,
+        "final_sha256": "12e4f45482bb5d52813b01401d1ed354a8cefe29dc9864c745aa1bf590b02f00",
+        "final_size": 13631,
+        "issued_at": "2026-12-01T13:08:00Z",
+        "authentication_tag": "719568463d57cf5bebba1d9dc628d0bd5209a417faf9e5595b80b8be59ea19b7"
+      }
+    },
+    {
+      "name": "xref_stream_b_new_page",
+      "options": {
+        "placement": "new_page"
+      },
+      "key": true,
+      "info": {
+        "format_version": 1,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "fe4219427ea6feebf75457fb9e396383f6f1f167415985e7fc8716c44d2d18fd",
+        "original_size": 893,
+        "final_sha256": "4b8be13b39bedd29829ec799d122f49970fccaafc83e69d3737cac15e9cf7574",
+        "final_size": 2446,
+        "issued_at": "2026-12-01T13:08:00Z",
+        "authentication_tag": "f3a3219f8eae1e042984f5f9ec48b88e0ed192b0d1d4349f6f1d7a8290003ff4"
+      }
+    },
+    {
+      "name": "herdado_rotate90_qr_a",
+      "options": {
+        "qr": {
+          "enabled": true
+        }
+      },
+      "key": false,
+      "info": {
+        "format_version": 1,
+        "level": "A",
+        "algorithm": "SHA-256",
+        "original_sha256": "c3c61313ff52430d00dafd24a58cc5a2ab6e8d082500c1c48220abc0e6256932",
+        "original_size": 562,
+        "final_sha256": "e8372ab5123ae50fca60643e764e8b35b40f604046278d9af0c2883e21d79f0a",
+        "final_size": 11057,
+        "issued_at": "2026-12-01T13:08:00Z"
+      }
+    },
+    {
+      "name": "incremental_a_titulo_winansi",
+      "options": {
+        "appearance": {
+          "title": "Emissão às 13h — ação nº 7 (cópia)",
+          "show_size": false,
+          "border": false
+        }
+      },
+      "key": false,
+      "info": {
+        "format_version": 1,
+        "level": "A",
+        "algorithm": "SHA-256",
+        "original_sha256": "5c63e62167e05922ef9e075d9f1741a8be45416f15f2018e6cfb27bbfda194fe",
+        "original_size": 1547,
+        "final_sha256": "b9bc4ea756dd2c57b6d527437e257130a9a3b86d494d41d7021e5f0ae8fb0ca0",
+        "final_size": 3159,
+        "issued_at": "2026-12-01T13:08:00Z"
+      }
+    },
+    {
+      "name": "pl_fpdf_comprimido_b",
+      "options": {
+        "qr": {
+          "enabled": true
+        }
+      },
+      "key": true,
+      "info": {
+        "format_version": 1,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "b1090aff0f52b681b2889b27dd508af210333144d28dd3998891cc6d8c007996",
+        "original_size": 12027,
+        "final_sha256": "987af19d7282bf8b89744c157d21fe45615e1ff4449b613bd4e1d2170b146730",
+        "final_size": 22774,
+        "issued_at": "2026-12-01T13:08:00Z",
+        "authentication_tag": "aad3f321e144306aab44c728a46e4525ff54b88dc3d0ba6df3a2577c76c5e402"
+      }
+    },
+    {
+      "name": "v2_minimal_a",
+      "options": {
+        "appearance": {
+          "layout": "minimal"
+        },
+        "date": "2026-12-01T13:08:45.327Z"
+      },
+      "key": false,
+      "info": {
+        "format_version": 2,
+        "level": "A",
+        "algorithm": "SHA-256",
+        "original_sha256": "0562515f84ab46063fe1b1735c9e43fc155056e7a113b9c4f9b57f12b2ef72be",
+        "original_size": 798,
+        "final_sha256": "9cfaf5fcfee62c1690f5d22def98826c2fd0186d3a86d85f21c56eff11521342",
+        "final_size": 2248,
+        "issued_at": "2026-12-01T13:08:45.327Z"
+      }
+    },
+    {
+      "name": "v2_compact_b_fracionario",
+      "options": {
+        "appearance": {
+          "layout": "compact",
+          "font_size": 8.125,
+          "show_size": true
+        },
+        "position": {
+          "x": 10.005,
+          "y": 200.125
+        },
+        "date": "2026-12-01T13:08:45.327Z"
+      },
+      "key": true,
+      "info": {
+        "format_version": 2,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "0562515f84ab46063fe1b1735c9e43fc155056e7a113b9c4f9b57f12b2ef72be",
+        "original_size": 798,
+        "final_sha256": "b49bafab9ae502c6c987ac5a1f3810a7abf195db64679d8a8f02d665f4ee02b2",
+        "final_size": 2716,
+        "issued_at": "2026-12-01T13:08:45.327Z",
+        "authentication_tag": "8d0ef5fc41d37b8d36f8099f1e70a5f7ffa94672c4c4f8fc4220ab584e3e673c"
+      }
+    },
+    {
+      "name": "v2_compact_a_new_page",
+      "options": {
+        "appearance": {
+          "layout": "compact"
+        },
+        "placement": "new_page",
+        "date": "2026-12-01T13:08:45Z"
+      },
+      "key": false,
+      "info": {
+        "format_version": 2,
+        "level": "A",
+        "algorithm": "SHA-256",
+        "original_sha256": "fe4219427ea6feebf75457fb9e396383f6f1f167415985e7fc8716c44d2d18fd",
+        "original_size": 893,
+        "final_sha256": "8569f3750bb305459ac77ae506628c59216e2f5bf4686c95461365a36430addd",
+        "final_size": 2720,
+        "issued_at": "2026-12-01T13:08:45.000Z"
+      }
+    },
+    {
+      "name": "v2_complete_b_rotate90",
+      "options": {
+        "appearance": {
+          "layout": "complete"
+        },
+        "qr": {
+          "url": "https://emissor.exemplo/valida?h={hash}"
+        },
+        "date": "2026-12-01T13:08:45.327Z"
+      },
+      "key": true,
+      "info": {
+        "format_version": 2,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "c3c61313ff52430d00dafd24a58cc5a2ab6e8d082500c1c48220abc0e6256932",
+        "original_size": 562,
+        "final_sha256": "4f63924b87535027a4ef469ec619cebea532be697379d7c04dbaff5f361450a3",
+        "final_size": 13382,
+        "issued_at": "2026-12-01T13:08:45.327Z",
+        "authentication_tag": "e47269a3371d51cac3788f6b35840841f666545565c7026f26fcce67a357d320"
+      }
+    },
+    {
+      "name": "v2_complete_en_pl_fpdf",
+      "options": {
+        "appearance": {
+          "layout": "complete",
+          "language": "en",
+          "title": "Issued — ação nº 7"
+        },
+        "date": "2026-12-01T13:08:45.999Z"
+      },
+      "key": true,
+      "info": {
+        "format_version": 2,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "b1090aff0f52b681b2889b27dd508af210333144d28dd3998891cc6d8c007996",
+        "original_size": 12027,
+        "final_sha256": "b1a119f97d93106cb808b0f9e757e96cf39d044ab778c71be72f1954bdfc06bf",
+        "final_size": 23297,
+        "issued_at": "2026-12-01T13:08:45.999Z",
+        "authentication_tag": "ee3a50e84257c4173d42cb2139e29058129f0ad56639c98ce8cd8cf69144abf6"
+      }
+    }
+  ]
+}

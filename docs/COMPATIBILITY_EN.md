@@ -122,6 +122,7 @@ Each set below is a file in `dev/tests/`, and all of them passed on 3.4.0, on
 | Manipulating an existing PDF | `test_manipulacao_completa`, `test_paginas_girar_remover`, `test_marca_dagua`, `test_sobreposicao`, `test_saida_modificada`, `test_mesclar_dividir` |
 | Reading PDF | `test_leitura_pdf`, `test_leitura_paginas` |
 | Encryption | `test_seguranca` |
+| Integrity stamp | `test_carimbo` |
 | Metadata | `test_metadados_config` |
 | Regressions | `test_regressoes_revisao` |
 

@@ -3,7 +3,7 @@
 [**Português**](TROUBLESHOOTING.md) · [Documentation index](README.md)
 
 Organized by what you **see**: the error message or the symptom. For the full
-list of codes, by range, see the [error codes](DOCUMENTATION_EN.md#18-error-codes);
+list of codes, by range, see the [error codes](DOCUMENTATION_EN.md#19-error-codes);
 per API, the [reference](API_REFERENCE_EN.md).
 
 First of all, the installed version — many symptoms below depend on it:

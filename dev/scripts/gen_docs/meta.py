@@ -54,6 +54,8 @@ CATEGORIAS = [
      ['ExtractPages', 'GetLoadedPDFs', 'LoadPDFWithID', 'MergePDFs', 'SplitPDF', 'UnloadPDF']),
     ('Segurança e criptografia',
      ['DecryptPDF', 'EncryptPDF', 'GetPDFVersion', 'GetSecurityInfo', 'IsEncrypted', 'SetEncryption', 'SetPDFVersion', 'SetPermissions']),
+    ('Carimbo de integridade',
+     ['StampPDF', 'VerifyStamp', 'GetStampInfo']),
     ('Diagnóstico e utilidades',
      ['DebugDisabled', 'DebugEnabled', 'Error', 'GetLogLevel', 'GetScaleFactor', 'SetLogLevel']),
 ]
@@ -79,6 +81,7 @@ SLUG_GRUPO = {
     'Overlays': 'grp-overlay',
     'Multi-PDF (merge, split, extract)': 'grp-multi',
     'Segurança e criptografia': 'grp-security',
+    'Carimbo de integridade': 'grp-stamp',
     'Diagnóstico e utilidades': 'grp-diag',
 }
 
@@ -114,6 +117,10 @@ FORA_DA_REFERENCIA = [
     'aes_valores_r6',
     'aes_verificar_r6',
     'aes_autoteste',
+    'sha256_digest',
+    'sha256_continua',
+    'hmac_sha256',
+    'sha256_autoteste',
 ]
 
 # API -> APIs que se usam junto
@@ -139,6 +146,9 @@ VEJA_TAMBEM = {
     'DebugDisabled': ['SetLogLevel'],
     'DebugEnabled': ['SetLogLevel'],
     'DecryptPDF': ['EncryptPDF', 'IsEncrypted'],
+    'StampPDF': ['VerifyStamp', 'GetStampInfo'],
+    'VerifyStamp': ['StampPDF', 'GetStampInfo'],
+    'GetStampInfo': ['StampPDF', 'VerifyStamp'],
     'EncryptPDF': ['DecryptPDF', 'IsEncrypted', 'SetEncryption', 'SetPermissions'],
     'ExtractPages': ['SplitPDF', 'MergePDFs'],
     'FlateDecode': ['LoadPDF'],

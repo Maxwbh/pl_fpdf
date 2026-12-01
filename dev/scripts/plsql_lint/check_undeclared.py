@@ -55,6 +55,9 @@ NATIVAS = {
     # data
     'sysdate', 'systimestamp', 'add_months', 'months_between', 'last_day',
     'next_day', 'extract', 'numtodsinterval', 'numtoyminterval',
+    'sys_extract_utc',
+    # Unicode e objetos (o carimbo, HU-06)
+    'unistr', 'treat',
     # coleção e diversos
     'exists', 'count', 'first', 'last', 'next', 'prior', 'delete', 'trim',
     'extend', 'raise_application_error', 'sqlerrm', 'sqlcode', 'dbms_output',

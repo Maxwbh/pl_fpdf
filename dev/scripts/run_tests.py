@@ -36,6 +36,9 @@ Uso
     python dev/scripts/run_tests.py --tests            # só roda a suíte
     python dev/scripts/run_tests.py --validate         # só valida os PDFs gerados
     python dev/scripts/run_tests.py --docs             # só os exemplos da documentação
+    python dev/scripts/run_tests.py --carimbo          # só a homologação cruzada do carimbo
+    python dev/scripts/run_tests.py --medir            # mede o carimbo (fora do "tudo")
+    python dev/scripts/run_tests.py --medir --tamanhos 0.1,1 --layout complete
     python dev/scripts/run_tests.py --out dev/amostras # onde salvar os PDFs
 
 Progresso entre rodadas
@@ -65,6 +68,7 @@ import glob
 import io
 import os
 import re
+import shutil
 import sys
 
 # Tudo ancorado na RAIZ do repositório, calculada a partir deste arquivo, e
@@ -1793,6 +1797,18 @@ class Progresso(object):
                   + (' ...' if len(self.puladas) > 6 else ''))
 
 
+def impressao_carimbo():
+    """A referência do carimbo inteira: os .py e as amostras gravadas (a pasta `homologacao/`)."""
+    ref = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'carimbo_reference')
+    arquivos = sorted(glob.glob(os.path.join(ref, '*.py'))
+                      + glob.glob(os.path.join(ref, 'homologacao', '*')))
+    partes = []
+    for f in filter(os.path.isfile, arquivos):
+        with io.open(f, 'rb') as fh:
+            partes.append(os.path.relpath(f, ref) + ':' + _sha(fh.read()))
+    return _sha('|'.join(partes))
+
+
 def impressao_amostra(nome, plsql, esperado):
     """Tudo que define a amostra: o bloco, o que se espera e o conteúdo."""
     return _sha(repr((nome, plsql, esperado, CONTEUDOS.get(nome))))
@@ -1858,6 +1874,15 @@ def main():
     ap.add_argument('--validate', action='store_true', dest='so_validar')
     ap.add_argument('--docs', action='store_true', dest='so_docs',
                     help='só executa os exemplos PL/SQL da documentação')
+    ap.add_argument('--carimbo', action='store_true', dest='so_carimbo',
+                    help='só a homologação cruzada do carimbo (HU-06)')
+    ap.add_argument('--medir', action='store_true',
+                    help='mede tempo e memória do carimbo; demora, e por isso '
+                         'não entra no "tudo"')
+    ap.add_argument('--tamanhos', default='0.1,1,10,50',
+                    help='com --medir: tamanhos em MB, separados por vírgula')
+    ap.add_argument('--layout', default=None, choices=('minimal', 'compact', 'complete'),
+                    help='com --medir: formato 2 com este nível visual')
     ap.add_argument('--reset', action='store_true',
                     help='zera o progresso e roda tudo do zero')
     ap.add_argument('--full', action='store_true',
@@ -1875,7 +1900,7 @@ def main():
         ap.error('informe --user e --dsn (ou PLFPDF_USER e PLFPDF_DSN)')
 
     tudo = not (args.so_compilar or args.so_testes or args.so_validar
-                or args.so_docs)
+                or args.so_docs or args.so_carimbo or args.medir)
     todas_falhas = []      # (origem, motivo) — consolidado no fim
     total = None
 
@@ -1977,8 +2002,63 @@ def main():
             todas_falhas += falhas
             prog.salvar()
 
+    # ── carimbo de integridade (HU-06): homologação cruzada ──────────────────
+    # Os cenários da referência em Python, nos dois sentidos: o Oracle emite e
+    # tem de dar os mesmos bytes (ou a mesma recusa), e o VerifyStamp tem de
+    # devolver o mesmo JSON que a referência para cada variante adulterada. A
+    # impressão inclui a do package e a da referência inteira, amostras junto.
+    if tudo or args.so_carimbo:
+        imp = _sha(repr(prog.impressao) + impressao_carimbo())
+        if prog.pular('carimbo:homologacao', imp):
+            print('\n== Carimbo: pulado (package e referência inalterados)')
+        elif not shutil.which('qpdf'):
+            print('\n== Carimbo: qpdf não encontrado no PATH')
+            todas_falhas.append(('carimbo', 'qpdf não encontrado: instale o qpdf '
+                                 '(o que o Oracle emite passa pelo qpdf --check)'))
+        else:
+            print('\n== Carimbo: homologação cruzada com a referência em Python')
+            h = _referencia('carimbo_reference', 'homologa_oracle')
+            passaram, falhas = h.homologar(con, args.verboso)
+            prog.marcar('carimbo:homologacao', imp, not falhas)
+            todas_falhas += falhas
+            prog.salvar()
+
     con.close()
     prog.salvar()
+
+    # ── carimbo: medidas ─────────────────────────────────────────────────────
+    # Só com --medir: os 50 MB levam minutos. Cada medida abre uma sessão nova
+    # (o "máximo da sessão" tem de ser o da chamada), e cada resultado é
+    # conferido pela referência — medir um carimbo errado não mede nada.
+    if args.medir:
+        import json
+        print('\n== Carimbo: medidas de tempo e memória')
+        m = _referencia('carimbo_reference', 'mede_oracle')
+        h = _referencia('carimbo_reference', 'homologa_oracle')
+        with conectar(args) as c:
+            falta = h.api_ausente(c)
+        if falta:
+            print('   o PL_FPDF instalado não é o desta branch: medidas não feitas')
+            todas_falhas.append(('carimbo: medidas', 'o PL_FPDF instalado não é o desta '
+                                 'branch (falta: %s) -- instale com --compile'
+                                 % ', '.join(falta)))
+            medidas = []
+        else:
+            versao, medidas = m.medir(lambda: conectar(args),
+                                      [float(t) for t in args.tamanhos.split(',')],
+                                      args.layout)
+            os.makedirs(args.out, exist_ok=True)
+            destino = os.path.join(args.out, 'medidas_carimbo%s.json'
+                                   % ('_' + args.layout if args.layout else ''))
+            with io.open(destino, 'w', encoding='utf-8') as fh:
+                json.dump({'banco': versao, 'medidas': medidas}, fh,
+                          ensure_ascii=False, indent=2)
+            print(f'   medidas gravadas em {destino}')
+        for x in medidas:
+            if not x['confere']:
+                todas_falhas.append(('carimbo: medidas',
+                                     '%g MB nível %s %s: resultado diferente da referência'
+                                     % (x['tamanho_mb'], x['nivel'], x['operacao'])))
 
     # ── consolidado: o que está OK de um lado, o que quebrou do outro ────────
     print('\n' + '=' * 72)

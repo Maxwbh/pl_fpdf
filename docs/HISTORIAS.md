@@ -816,10 +816,10 @@ decisão, não implementação.
 
 ## HU-06 — Carimbo de integridade: hash do arquivo na última página
 
-**Estado:** **planejada** — especificação encerrada e contrato aprovado,
-com os formatos 1 e 2 e os três níveis visuais aprovados pelo mantenedor. A
-implementação está em teste e revisão fora da master; entra nesta página
-quando for homologada · **Iniciativa:**
+**Estado:** **implementada e homologada funcionalmente no Oracle 26ai e no
+Oracle 19c** (Autonomous Database), formatos 1 e 2, na branch de
+desenvolvimento, sem release; limite de 50 MB definido. Sem versão própria:
+sai junto com outras entregas · **Iniciativa:**
 R-07 · **Prioridade:** P1 (proposta) · **Origem:** pedido do mantenedor, não
 a medição de demanda de setembro.
 
@@ -1213,6 +1213,112 @@ quem usa a biblioteca.
 - **Positivos:** o recém-carimbado valida nos níveis A e B, nos dois tipos
   de xref; o mesmo PDF com a mesma `date` sai byte a byte igual.
 
+### Implementação, por etapa
+
+Na branch de desenvolvimento, sem release. Cada etapa conferida no Oracle 26ai
+antes da seguinte.
+
+| Etapa | O que entrou | Como foi conferido |
+|-------|--------------|--------------------|
+| 1 | Cuidados finais da referência; amostras determinísticas do formato 1; CI na branch | 159 verificações; amostras reproduzidas byte a byte no CI |
+| 2 | `sha256_digest` e `hmac_sha256` no `PL_FPDF_UTIL`, sem `DBMS_CRYPTO` | vetores do FIPS 180-4 e da RFC 4231 no autoteste; hashlib nos limites de bloco e de pedaço |
+| 3 | `StampPDF` e `GetStampInfo` | as amostras produzidas byte a byte pelo Oracle |
+| 4 e 5 | `VerifyStamp` e o nível B | 50 variantes adulteradas com o JSON igual ao da referência; `dev/tests/test_carimbo.sql` |
+| 6 | Homologação cruzada | `homologa_oracle.py`: 56 emissões com os mesmos bytes ou a mesma recusa, conferidas por qpdf, MuPDF e zxing-cpp; 29 verificações com o mesmo JSON |
+| 7 | Medidas | `mede_oracle.py` no 26ai; no 19c, `run_tests.py --medir`, rodado pelo mantenedor |
+| 8 | Documentação | Javadoc, referência da API e guia em português e inglês, rastreabilidade |
+
+**Medidas no Oracle 26ai** (Free 23.26.3, PL/SQL interpretado, uma sessão
+nova por chamada, cada resultado conferido pela referência):
+
+| PDF | StampPDF A | VerifyStamp A | StampPDF B | VerifyStamp B | PGA máx. |
+|-----|-----------:|--------------:|-----------:|--------------:|---------:|
+| 100 KB | 0,29 s | 0,37 s | 0,66 s | 0,61 s | 5,0 MB |
+| 1 MB | 3,00 s | 3,28 s | 6,17 s | 7,51 s | 5,0 MB |
+| 10 MB | 31,0 s | 29,7 s | 60,5 s | 59,6 s | 18,7 MB |
+| 50 MB | 154 s | 147 s | 287 s | 284 s | 18,7 MB |
+| 10 MB, massa no conteúdo | 48,6 s | 47,2 s | 71,9 s | 74,4 s | 18,7 MB |
+
+O tempo é linear no tamanho: o SHA-256 em PL/SQL faz cerca de 3 s por MB, e
+o nível B lê o original duas vezes (hash e HMAC). Conteúdo grande na última
+página custa mais 1,7 s por MB, da leitura dos operadores para conferir
+`q`/`Q`. A memória da sessão para em 19 MB: os LOBs vão para o temporário.
+Em 150 chamadas seguidas na mesma sessão, com os caminhos de erro, o número
+de LOBs temporários e a PGA não crescem. **Limite:** 50 MB, definido; o tempo
+orienta o uso (síncrono até alguns MB, job da aplicação acima disso, ver o
+guia), não um limite menor. As medidas do 19c estão logo abaixo.
+
+**Formato 2 contra o formato 1**, na mesma rodada e no mesmo banco, layout
+`complete` (o mais pesado, com o QR):
+
+| PDF | Formato | StampPDF A | VerifyStamp A | StampPDF B | VerifyStamp B |
+|-----|---------|-----------:|--------------:|-----------:|--------------:|
+| 1 MB | 1 | 2,87 s | 2,80 s | 5,62 s | 6,02 s |
+| 1 MB | 2 | 3,20 s | 2,95 s | 5,68 s | 6,19 s |
+| 10 MB | 1 | 28,5 s | 31,1 s | 59,3 s | 58,8 s |
+| 10 MB | 2 | 28,6 s | 28,3 s | 57,7 s | 57,7 s |
+
+A diferença fica dentro da variação entre rodadas: o desenho custa
+milissegundos, e o tempo continua sendo o do SHA-256. PGA máxima igual, até
+18,7 MB.
+
+**Oracle 19c** (Autonomous Database, 19c Enterprise Edition), rodado pelo
+mantenedor com o `run_tests.py`: `--compile --carimbo` compilou os dois
+packages sem erro, e os **111 cenários da homologação cruzada convergem** nos
+dois sentidos — mesmos bytes ou a mesma recusa na emissão, o mesmo JSON na
+verificação. As medidas, com `--medir` (uma sessão nova por chamada, cada
+resultado conferido pela referência):
+
+| PDF | Formato | StampPDF A | VerifyStamp A | StampPDF B | VerifyStamp B |
+|-----|---------|-----------:|--------------:|-----------:|--------------:|
+| 100 KB | 1 | 0,48 s | 0,47 s | 0,90 s | 0,90 s |
+| 100 KB | 2 | 0,61 s | 0,62 s | 1,00 s | 1,00 s |
+| 1 MB | 1 | 4,20 s | 4,28 s | 8,48 s | 8,46 s |
+| 1 MB | 2 | 4,23 s | 4,33 s | 8,90 s | 8,44 s |
+| 10 MB | 1 | 40,7 s | 40,8 s | 81,3 s | 81,8 s |
+| 10 MB | 2 | 41,4 s | 41,3 s | 82,9 s | 81,4 s |
+| 50 MB | 1 | 209 s | 209 s | 407 s | 408 s |
+| 50 MB | 2 | 205 s | 205 s | 404 s | 407 s |
+| 10 MB, massa no conteúdo | 1 | 58,4 s | 58,1 s | 98,6 s | 99,7 s |
+| 10 MB, massa no conteúdo | 2 | 59,0 s | 58,5 s | 101,8 s | 100,3 s |
+
+O formato 2 é o layout `complete`. O comportamento é o do 26ai, com
+outra constante: cerca de 4,1 s por MB no nível A e o dobro no B, uns 35% acima
+do 26ai local — banco compartilhado, sem compilação nativa. 50 MB levam 3,5 min
+no nível A e 6,8 min no B. Conteúdo grande na última página custa mais 1,8 s
+por MB. O formato 2 fica na variação entre rodadas do formato 1. A memória não
+foi medida: o usuário não tem `SELECT` na `V$MYSTAT`.
+
+**Suíte completa do projeto no 19c**, com o PL/SQL desta branch: 422
+verificações passaram, nenhuma falhou, 2 puladas — as mesmas do 26ai, do
+`test_compat_legado` —, o `test_carimbo.sql` com 71 de 71, inclusive a seção
+de NLS e fuso; os exemplos do guia e as 29 amostras geradas no banco e
+conferidas pelos leitores externos também passaram.
+
+**Suíte completa do projeto no commit `f235711`** (26ai): 422 verificações
+passaram, nenhuma falhou, 2 puladas — as do `test_compat_legado`, sem relação
+com o carimbo; os exemplos do guia, inclusive o dos níveis visuais, rodaram.
+
+**Evidência por critério (Oracle 26ai; no 19c, a mesma suíte e a mesma homologação cruzada):**
+
+| Critério | Onde |
+|----------|------|
+| CA-01, CA-02 | amostras de nível A e B produzidas byte a byte pelo Oracle; a chave ausente do PDF e do JSON (`test_carimbo.sql`, seções 2 e 5) |
+| CA-03 | `HASH_MISMATCH`, `STAMP_MODIFIED` (texto e retângulo branco), `LATER_REVISION` (`test_carimbo.sql` seção 3; `homologa_oracle.py`) |
+| CA-04 | `KEY_REQUIRED`, `AUTHENTICATION_FAILED`, `INSUFFICIENT_LEVEL`, -20902 (idem) |
+| CA-05 | xref clássica e em stream, herança, revisão anterior, object streams, indiretos, filtros do próprio PL_FPDF (`homologa_oracle.py`, 111 cenários) |
+| CA-06 | rotações, posição, QR lido pelo zxing-cpp; os três layouts do formato 2, o hash copiável igual ao `/Hash` (`homologa_oracle.py`; CT-11 e CT-12 da referência) |
+| CA-07 | cada código de -20900 a -20907, inclusive um byte acima do limite (`test_carimbo.sql` seção 4) |
+| CA-08 | NLS e fuso diferentes, mesmo arquivo (seção 6); `UNSUPPORTED_FORMAT`; onze amostras dos dois formatos; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED`; medidas acima. No 19c, a suíte completa, a homologação cruzada e as medidas |
+
+O que a porta mostrou e voltou para a referência, sem mudar um byte das
+amostras: fluxo de conteúdo com `/Length` indireto; PDF cifrado com object
+streams, que dava -20903 e passou a dar -20904; string hexadecimal no fim de um
+dicionário aninhado; parâmetro repetido no `/Params`; e o conteúdo em
+`[/ASCIIHexDecode /FlateDecode]`, que é como o **próprio PL_FPDF** grava uma
+página comprimida — sem ele, a biblioteca recusava carimbar um documento que
+ela mesma gerou.
+
 ### Extensão: níveis visuais (formato 2)
 
 Pedido do mantenedor em dezembro/2026, depois da implementação do formato 1.
@@ -1276,83 +1382,42 @@ layout no `/Params`, ou `/V 2` sem ele, é `INVALID_STAMP`.
 - geometria, posição, rotação, página adicional e a recusa do que não cabe
   são as do formato 1, sem mudança.
 
-**Estado:** especificada; os três níveis visuais aprovados pelo mantenedor
-em três rodadas de exemplos, com o hash em Courier-Bold na aprovação
-definitiva.
+**Estado:** estrutura visual aprovada pelo mantenedor (primeira rodada, com
+os ajustes acima). Referência em Python implementada e validada: CT-11 (os
+três layouts nos níveis A e B; quadro, QR e negrito conforme o layout;
+contradições recusadas) e CT-12 (hash completo e milissegundos lidos no texto
+da página, com o hash em maiúsculas e em Courier, iguais ao `/Hash` e ao
+`/Date` sem distinguir caixa; `.000`; mais de três casas
+recusadas; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED` no
+nível B; inglês). Os três layouts cabem no A4 retrato nos dois níveis, com o
+hash completo. **Aprovação visual definitiva** dada pelo mantenedor, com o hash em
+Courier-Bold.
+
+**Porta para o PL/SQL:** feita e homologada no Oracle 26ai. As cinco amostras
+do formato 2 (os três layouts, nos níveis A e B, com números fracionários,
+página adicional, `/Rotate` herdado, inglês e um documento do próprio
+PL_FPDF) são produzidas byte a byte pelo Oracle; o `homologa_oracle.py`
+converge nos dois sentidos em 111 cenários dos formatos 1 e 2 — mesmos bytes
+ou a mesma recusa na emissão, o mesmo JSON na verificação, o QR do
+`complete` lido pelo zxing-cpp. No Oracle 19c (Autonomous Database), os
+mesmos 111 cenários convergem.
 
 ### Dependências e decisões pendentes
 
-- **Limite operacional:** 50 MB, provisório; o número sai da medição da
-  implementação, no 19c e no 26ai.
-- **Versão:** a spec diz `@since 3.5.0`; o roadmap propõe o R-07 para a 3.6.x.
-  É decisão da seção 10 do roadmap.
+- **Limite operacional:** **50 MB, definido pelo mantenedor** com as medidas
+  dos dois bancos (seção acima); no 19c, 50 MB custam 3,5 min no nível A e
+  6,8 min no B, e o tempo orienta o uso — síncrono até alguns MB, job da
+  aplicação acima disso —, não um limite menor.
+- **Versão:** **sem versão própria**, por decisão do mantenedor: uma
+  funcionalidade só não justifica uma versão, e a HU-06 sai junto com outras
+  entregas. Qual versão fica para o plano da seção 5 do roadmap; o
+  `@since 3.5.0` da spec é ajustado quando ela for definida.
 - Nenhuma dependência de outra iniciativa. A escrita incremental daqui é
   reaproveitada pelo R-17, se ele for aprovado.
 
 **Estimativa:** 8 a 11 dias — 2 a 3 para SHA-256 e HMAC com os vetores, 4 a
 6 para a revisão incremental, a reconstrução e as APIs, 2 para testes e
 documentação, mais as medidas do limite operacional.
-
-### Histórico desta história
-
-- **dez/2026, registro:** atualização incremental como desenho; validação
-  que reconstrói a revisão do carimbo; níveis A e B na biblioteca, C fora.
-- **dez/2026, decisões do mantenedor:** PDF com xref em stream é carimbado,
-  não recusado; o dicionário se chama `/PLFPDF_Carimbo`.
-- **dez/2026, 1ª revisão do roadmap:** por que não `STANDARD_HASH` nem
-  `DBMS_CRYPTO`; PDF cifrado, já assinado e malformado recusados.
-- **dez/2026, 2ª revisão:** a chave entra no `StampPDF`; `p_require`;
-  representação canônica; comparação em tempo constante; ciclo de vida do
-  `GetStampInfo`; página girada; desempenho em três tamanhos.
-- **dez/2026, revisão das histórias:** hash do original e do arquivo final;
-  canônica com tamanho por campo; versão do formato e documentos antigos;
-  independência de NLS; a correção do `q`/`Q` — que guarda o estado, não o
-  zera; escrita incremental separada do R-13; critérios em oito grupos.
-- **dez/2026, consolidação:** estrutura única; marcador `{hash}` na URL;
-  opção `date`; fim do original definido; retorno e motivos do
-  `VerifyStamp`; chave de no mínimo 32 bytes; "original" no lugar de
-  "revisão 1".
-- **dez/2026, decisão do mantenedor:** nada de `DBMS_CRYPTO`, nem como
-  caminho opcional.
-- **dez/2026, encerramento da especificação:** faixa `-20900` a `-20909`
-  com a distribuição por código, guardada pelo `check_error_codes.py`;
-  exceção Oracle separada do resultado da verificação; `INSUFFICIENT_LEVEL`
-  antes de qualquer conta, com ou sem chave; a revisão do carimbo achada pela
-  cadeia de `/Prev` e comparada só na própria extensão, para uma revisão
-  posterior dar `LATER_REVISION` e não `STAMP_MODIFIED` ou `NO_STAMP`.
-  Autorizada a referência em Python; o PL/SQL espera a referência validada.
-- **dez/2026, contrato aprovado** (D-01 a D-09 da revisão de consolidação):
-  `/Hash` sempre o SHA-256 do original e `/MAC` separado; JSON e motivos em
-  inglês; rodapé da última página como padrão; QR desligado por padrão;
-  espaço do carimbo por conta da aplicação; `AUTHENTICATION_FAILED` como
-  motivo único de MAC divergente — chave errada e dado adulterado não se
-  distinguem —, no lugar de "chave incorreta"; limite operacional por
-  medida, com 50 MB entre os tamanhos medidos; visual neutro e configurável;
-  formatos antigos verificáveis para sempre. Acrescentados o modelo do
-  `p_options` com padrões e validação explícita, e as recusas de PDF sem
-  páginas e de conteúdo com `Q` sem `q`.
-- **dez/2026, homologação da referência em Python** (REF-01 a REF-06), sem
-  mudar contrato, assinaturas ou decisões:
-  - números em aritmética decimal, arredondados como o `ROUND(x, 2)` do
-    Oracle já na entrada, para o desenho, o `/Params` e a canônica usarem o
-    mesmo valor;
-  - `q` sem `Q` também recusado, com a leitura do conteúdo por operadores;
-  - revisões pela cadeia de `/Prev`, não por qualquer `%%EOF`;
-  - `/Contents`, `/Kids`, `/Count`, `/Resources` e `/Font` indiretos;
-  - validação das opções completada: objeto desconhecido, data impossível,
-    número não finito, carimbo fora da área visível;
-  - nome da fonte do carimbo sem colidir com os da página.
-
-  O arquivo cortado no meio de uma revisão passa a dar `TRUNCATED`, como o
-  cenário de teste já pedia. A referência vai junto com a implementação.
-- **dez/2026, segunda homologação:** referência aprovada, com três cuidados
-  finais tratados sem reabrir a especificação: imagem inline de tamanho
-  ambíguo recusada; assinatura identificada pela estrutura do documento, não
-  pela palavra `/ByteRange` nos bytes; domínio de cada campo do dicionário
-  conferido antes de qualquer comparação, com `INVALID_STAMP` em vez de
-  exceção. Amostras determinísticas do formato 1 gravadas para a homologação
-  cruzada, com reprodução byte a byte conferida no CI. Autorizada a
-  implementação em PL/SQL, por etapas.
 
 ---
 

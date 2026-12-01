@@ -2353,5 +2353,86 @@ PROCEDURE SetPermissions(
   p_assemble IN BOOLEAN DEFAULT FALSE,
   p_print_high IN BOOLEAN DEFAULT TRUE
 );
+/**
+ * Carimbo de integridade: acrescenta ao fim do PDF uma atualização
+ * incremental com um carimbo visível e o dicionário /PLFPDF_Carimbo, sem
+ * mudar um byte do original. Sem chave, nível A: o carimbo declara o tamanho
+ * e o SHA-256 do original, e qualquer um recalcula. Com chave, nível B: um
+ * HMAC-SHA256 cobre o original e tudo o que muda o carimbo. A chave nunca vai
+ * para o PDF nem fica no estado do package.
+ *
+ * @param p_pdf o PDF original
+ * @param p_options aparência e posição, em JSON; NULL para os padrões. Chaves:
+ *        placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'},
+ *        appearance {layout 'minimal', 'compact' ou 'complete', language
+ *        'pt-BR' ou 'en', title, font 'Helvetica', font_size 4..24,
+ *        show_date, show_size, show_full_hash, border}, qr {enabled, size
+ *        10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' (com layout,
+ *        também .sss). Com layout, o carimbo sai no formato 2: o layout decide
+ *        quadro e QR, o hash vai inteiro e a data leva milissegundos
+ * @param p_key a chave do nível B, com no mínimo 32 bytes; NULL para o nível A
+ * @return BLOB - o PDF carimbado: o original seguido da revisão do carimbo
+ * @raises -20900 p_pdf nulo ou vazio
+ * @raises -20901 p_options inválido, ou carimbo fora da área visível
+ * @raises -20902 chave com menos de 32 bytes
+ * @raises -20903 PDF malformado
+ * @raises -20904 PDF cifrado ou assinado digitalmente
+ * @raises -20905 PDF já carimbado
+ * @raises -20906 estrutura não suportada: xref híbrida, sem páginas, q/Q desequilibrado
+ * @raises -20907 PDF acima do limite operacional
+ * @raises -20909 SHA-256 ou HMAC divergente dos vetores de teste
+ * @since 3.5.0
+ * @example
+ *   l_carimbado := PL_FPDF.StampPDF(l_pdf,
+ *                    JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
+ */
+FUNCTION StampPDF(p_pdf     IN BLOB,
+                  p_options IN JSON_OBJECT_T DEFAULT NULL,
+                  p_key     IN RAW DEFAULT NULL) RETURN BLOB;
+
+/**
+ * O último StampPDF bem-sucedido da sessão: format_version, level,
+ * algorithm, original_sha256, original_size, final_sha256, final_size,
+ * issued_at e, no nível B, authentication_tag. Objeto vazio depois de um
+ * StampPDF que falhou e depois do Reset. Nunca contém a chave.
+ *
+ * @return JSON_OBJECT_T - as informações do carimbo
+ * @since 3.5.0
+ * @example
+ *   l_carimbado := PL_FPDF.StampPDF(l_pdf);
+ *   DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string('original_sha256'));
+ */
+FUNCTION GetStampInfo RETURN JSON_OBJECT_T;
+
+/**
+ * Confere o carimbo de integridade de um PDF. Acha a revisão do carimbo pela
+ * cadeia de /Prev, confere o dicionário, o nível exigido, o tamanho e o
+ * SHA-256 do original, o HMAC no nível B, e gera de novo a revisão do
+ * carimbo, comparando byte a byte só a extensão dela. Documento que não
+ * confere NÃO levanta erro: devolve valid false e o motivo. Os motivos: OK,
+ * NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL,
+ * KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED,
+ * STAMP_MODIFIED e LATER_REVISION.
+ *
+ * @param p_pdf o PDF carimbado
+ * @param p_key a chave do nível B; com chave, carimbo de nível A dá INSUFFICIENT_LEVEL
+ * @param p_require 'B' para exigir autenticação; NULL aceita o nível declarado
+ * @return JSON_OBJECT_T - valid, reason e, lido o dicionário, format_version,
+ *         level, algorithm, original_sha256, original_size, final_sha256,
+ *         final_size e issued_at
+ * @raises -20900 p_pdf nulo ou vazio, ou p_require fora de 'A' e 'B'
+ * @raises -20902 chave com menos de 32 bytes
+ * @raises -20909 SHA-256 ou HMAC divergente dos vetores de teste
+ * @since 3.5.0
+ * @example
+ *   l_res := PL_FPDF.VerifyStamp(l_carimbado);
+ *   IF NOT l_res.get_boolean('valid') THEN
+ *     DBMS_OUTPUT.PUT_LINE('não confere: ' || l_res.get_string('reason'));
+ *   END IF;
+ */
+FUNCTION VerifyStamp(p_pdf     IN BLOB,
+                     p_key     IN RAW DEFAULT NULL,
+                     p_require IN VARCHAR2 DEFAULT NULL) RETURN JSON_OBJECT_T;
+
 END PL_FPDF;
 /

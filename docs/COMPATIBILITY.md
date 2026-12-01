@@ -122,6 +122,7 @@ independentes — não basta "não deu erro".
 | Manipulação de PDF existente | `test_manipulacao_completa`, `test_paginas_girar_remover`, `test_marca_dagua`, `test_sobreposicao`, `test_saida_modificada`, `test_mesclar_dividir` |
 | Leitura de PDF | `test_leitura_pdf`, `test_leitura_paginas` |
 | Criptografia | `test_seguranca` |
+| Carimbo de integridade | `test_carimbo` |
 | Metadados | `test_metadados_config` |
 | Regressões | `test_regressoes_revisao` |
 

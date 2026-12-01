@@ -251,6 +251,7 @@ rest of the API are covered in the documentation:
 - **Codes**: QR Code (TEXT, URL, PIX, VCARD, WIFI, EMAIL) and barcodes (CODE128, CODE39, EAN13, EAN8, ITF, ITF14 — ITF covers the Brazilian bank slip barcode)
 - **Manipulation**: load existing PDFs, rotate/remove pages, watermarks, overlays, merge and split — including PDF 1.5+, with cross-reference streams and object streams
 - **Security**: AES-256, AES-128 and RC4 40/128-bit encryption, user/owner passwords, permission controls
+- **Integrity stamp**: SHA-256 of the original (level A) or keyed HMAC-SHA256 (level B), in an incremental update that does not change a byte of the original; checking rebuilds the revision and compares byte by byte
 - **Brazilian extension** (optional): [PIX & Boleto](extensions/brazilian-payments/README.md)
 - **Architecture**: pure PL/SQL, package-only, Oracle 19c+, native compilation
 
