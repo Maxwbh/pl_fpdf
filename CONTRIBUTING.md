@@ -81,7 +81,7 @@ python dev/scripts/gen_docs/check_links.py
 
 Cada uma dessas verificações nasceu de um erro que custou uma rodada inteira. O
 que cada uma pega — e por que aquele erro foi caro — está na tabela de
-[`docs/ROADMAP.md`](docs/ROADMAP.md), e o cabeçalho de cada script conta o caso
+[`docs/MANUTENCAO.md`](docs/MANUTENCAO.md#o-que-cada-verificação-pega), e o cabeçalho de cada script conta o caso
 que o originou.
 
 ### 2. A suíte contra um banco

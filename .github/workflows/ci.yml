@@ -142,12 +142,13 @@ jobs:
       - name: Referência da API (PT e EN) em dia com o Javadoc da spec
         run: python dev/scripts/gen_docs/generate.py --check
 
-      # A tabela do ROADMAP se apresenta como o registro do que roda aqui. Na
-      # revisão de setembro ela tinha 16 entradas para 21 passos: cinco
-      # verificações rodavam sem constar de lugar nenhum. Quem lê a tabela para
-      # saber se um defeito já tem rede acreditava que não tinha.
-      - name: A tabela do ROADMAP corresponde ao que roda no CI
-        run: python dev/scripts/plsql_lint/check_roadmap_ci.py
+      # A tabela de verificações (docs/MANUTENCAO.md; até dez/2026 no ROADMAP)
+      # se apresenta como o registro do que roda aqui. Na revisão de setembro
+      # ela tinha 16 entradas para 21 passos: cinco verificações rodavam sem
+      # constar de lugar nenhum. Quem lê a tabela para saber se um defeito já
+      # tem rede acreditava que não tinha.
+      - name: A tabela de verificações corresponde ao que roda no CI
+        run: python dev/scripts/plsql_lint/check_tabela_ci.py
 
       # Num DECLARE, uma vez que aparece o corpo de um subprograma local, não
       # se declara mais nada. O ORA-06550 aponta a linha da declaração, não a
