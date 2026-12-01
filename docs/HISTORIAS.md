@@ -1256,6 +1256,63 @@ dicionário aninhado; parâmetro repetido no `/Params`; e o conteúdo em
 página comprimida — sem ele, a biblioteca recusava carimbar um documento que
 ela mesma gerou.
 
+### Extensão: níveis visuais (formato 2)
+
+Pedido do mantenedor em dezembro/2026, depois da implementação do formato 1.
+Três apresentações do carimbo, **independentes** do nível criptográfico: um
+carimbo de uma linha pode ter a mesma autenticação HMAC-SHA256 que um completo
+com QR Code. As três assinaturas não mudam; entra `appearance.layout` no
+`p_options`.
+
+| | `minimal` | `compact` | `complete` |
+|---|---|---|---|
+| Linhas | 1 | 2 ou 3 | 4 |
+| Quadro | não | sim | sim |
+| QR Code | não | não | sim, à direita |
+| Título | não | sim, em negrito | sim, em negrito |
+| Texto | `Integridade: SHA-256 <hash> • <data>` | título; `SHA-256: <hash>`; `Emitido em: <data>` | título; `Algoritmo: …`; `Hash: <hash>`; `Emitido em: <data>` |
+
+No nível B, o algoritmo aparece como `HMAC-SHA256 • SHA-256` nas linhas do
+`minimal` e do `compact`, e como `Algoritmo: HMAC-SHA256` no `complete`. A
+data é ISO, em UTC (`2026-12-01 13:08 UTC`); o tamanho só aparece com
+`show_size`.
+
+**Compatibilidade.** O formato 1 está congelado e não muda: chamada sem
+`appearance.layout` emite o formato 1, com os mesmos bytes, e as amostras
+dele continuam reproduzidas no CI. Com `appearance.layout`, o carimbo sai no
+**formato 2**: `/V 2`, e o layout no `/Params` e, portanto, na canônica que o
+HMAC autentica. O `VerifyStamp` escolhe as regras pelo `/V`; `/V 1` com
+layout no `/Params`, ou `/V 2` sem ele, é `INVALID_STAMP`.
+
+**Regras do formato 2:**
+
+- quadro e QR seguem o layout; `border` ou `qr.enabled` explícitos que o
+  contradigam, `qr.url` ou `qr.size` num layout sem QR, e título no
+  `minimal` são recusados com -20901 — nunca corrigidos em silêncio;
+- o `/Params` só leva o que o layout usa: sem `qr.size` onde não há QR, sem
+  título no `minimal`;
+- o título do `compact` e do `complete` sai em Helvetica-Bold, um objeto de
+  fonte a mais na revisão, numerado depois dos do formato 1;
+- geometria, posição, rotação, página adicional e a recusa do que não cabe
+  são as do formato 1, sem mudança.
+
+**Estado:** referência em Python implementada e validada (cenário CT-11:
+os três layouts nos níveis A e B, quadro, QR e negrito conforme o layout, QR
+lido pelo zxing-cpp, contradições recusadas). Três exemplos em PDF, do mesmo
+original, mesma data e nível B, aguardam a **aprovação visual do
+mantenedor**. A porta para o PL/SQL só começa depois dela.
+
+**Pontos para a aprovação visual:**
+
+1. O hash sai em minúsculas e com reticências (`2041635d…b50894e4`), como no
+   `/Hash` e no QR; o exemplo do pedido mostrava maiúsculas.
+2. O quadro tem a largura do texto, à esquerda; no exemplo do pedido ele
+   ocupava a largura da página.
+3. No `complete`, o QR de 20 mm é mais alto que as quatro linhas, e sobra
+   espaço embaixo do texto.
+4. Os rótulos (`Integridade`, `Emitido em`, `Algoritmo`) são em português,
+   fixos; só o título é configurável.
+
 ### Dependências e decisões pendentes
 
 - **Limite operacional:** 50 MB é provisório. As medidas estão na seção acima

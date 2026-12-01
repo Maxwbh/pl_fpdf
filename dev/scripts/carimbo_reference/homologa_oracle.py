@@ -186,7 +186,7 @@ def cenarios_verificacao():
            ('cortado no fim do original', a[:tam], None, None),
            ('cortado no meio do original', a[:tam // 2], None, None),
            ('sem carimbo', orig, None, None),
-           ('formato 2', b.replace(b'/V 1/', b'/V 2/', 1), K, None),
+           ('formato 3', b.replace(b'/V 1/', b'/V 3/', 1), K, None),
            ('limite do nível A', regerado, None, None)]
     for velho, novo, nome in [(b'/Hash (' + h, b'/Hash (\xe9' + h[1:], '/Hash não ASCII'),
                               (b'/Hash (' + h, b'/Hash (' + h.upper(), '/Hash maiúsculo'),

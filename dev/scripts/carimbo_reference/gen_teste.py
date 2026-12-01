@@ -253,7 +253,7 @@ MEIO = r"""  END carrega;
     motivo('sem carimbo', g_am(1).orig, NULL, NULL, 'NO_STAMP');
     motivo('PDF ilegível', doc(RAWTOHEX(UTL_RAW.CAST_TO_RAW('%%PDF-1.7 lixo'))), NULL, NULL,
            'INVALID_PDF');
-    motivo('formato 2', troca(b, '/V 1/', '/V 2/'), co_chave, NULL, 'UNSUPPORTED_FORMAT');
+    motivo('formato 3', troca(b, '/V 1/', '/V 3/'), co_chave, NULL, 'UNSUPPORTED_FORMAT');
     motivo('/Alg desconhecido', troca(a, '/Alg /SHA256', '/Alg /SHA999'), NULL, NULL,
            'INVALID_STAMP');
     motivo('nível A com p_require B', a, NULL, 'B', 'INSUFFICIENT_LEVEL');

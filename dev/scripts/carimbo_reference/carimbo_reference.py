@@ -56,7 +56,9 @@ sys.path.insert(0, os.path.join(AQUI, '..', 'font_reference'))
 import pdfxref_reference as X                                      # noqa: E402
 from qr_reference import make_qr                                   # noqa: E402
 
-FORMATO = 1
+FORMATO = 1                    # sem appearance.layout: o formato 1, congelado
+FORMATOS = (1, 2)              # com appearance.layout: o formato 2 (níveis visuais)
+LAYOUTS = ('minimal', 'compact', 'complete')
 # Decimal com folga: as contas são frações de denominador pequeno (mm -> pt,
 # módulos do QR), e com 50 dígitos nenhuma delas cai perto o bastante de uma
 # meia-unidade para o arredondamento final divergir do NUMBER do Oracle.
@@ -739,6 +741,7 @@ def q_equilibrado(conteudo):
 PADRAO = {
     'placement': 'last_page',
     'position': None,
+    'appearance.layout': None,
     'appearance.title': 'Carimbo de integridade',
     'appearance.font': 'Helvetica',
     'appearance.font_size': D(8),
@@ -752,7 +755,8 @@ PADRAO = {
 }
 NUMERO = (int, float, decimal.Decimal)
 TIPOS = {
-    'placement': str, 'appearance.title': str, 'appearance.font': str,
+    'placement': str, 'appearance.layout': str, 'appearance.title': str,
+    'appearance.font': str,
     'appearance.font_size': NUMERO, 'appearance.show_date': bool,
     'appearance.show_size': bool, 'appearance.show_full_hash': bool,
     'appearance.border': bool, 'qr.enabled': bool, 'qr.size': NUMERO,
@@ -815,6 +819,8 @@ def opcoes(op):
             o[k] = plano[k]
     if o['placement'] not in ('last_page', 'new_page'):
         erro(-20901, 'placement deve ser last_page ou new_page')
+    if o['appearance.layout'] is not None:
+        _layout(o, plano)
     for k in ('appearance.title',):
         winansi(o[k])                          # recusa com -20901 o que não é WinAnsi
     if o['appearance.font'] != 'Helvetica':
@@ -838,9 +844,38 @@ def opcoes(op):
     return o
 
 
+def _layout(o, plano):
+    """Formato 2: o nível visual decide quadro e QR. O que for explícito e
+    contradisser o layout é recusado (-20901), nunca corrigido em silêncio."""
+    lay = o['appearance.layout']
+    if lay not in LAYOUTS:
+        erro(-20901, 'appearance.layout deve ser minimal, compact ou complete')
+    quadro, qr = lay != 'minimal', lay == 'complete'
+    if plano.get('appearance.border', quadro) != quadro:
+        erro(-20901, 'appearance.border contradiz o layout %s' % lay)
+    if plano.get('qr.enabled', qr) != qr:
+        erro(-20901, 'qr.enabled contradiz o layout %s' % lay)
+    if not qr and ('qr.url' in plano or 'qr.size' in plano):
+        erro(-20901, 'o layout %s não tem QR Code' % lay)
+    if lay == 'minimal' and 'appearance.title' in plano:
+        erro(-20901, 'o layout minimal não tem título')
+    o['appearance.border'], o['qr.enabled'] = quadro, qr
+    # nos layouts o tamanho só aparece se pedido: o padrão é a data
+    if 'appearance.show_size' not in plano:
+        o['appearance.show_size'] = False
+
+
+def formato(o):
+    return 1 if o.get('appearance.layout') is None else 2
+
+
 def params(o):
     """As opções efetivas, como entram no /Params e na canônica."""
     p = {k: v for k, v in o.items() if k not in ('position', 'date') and v is not None}
+    if o.get('appearance.layout') in ('minimal', 'compact'):
+        del p['qr.size']                 # formato 2 sem QR: tamanho de QR não existe
+    if o.get('appearance.layout') == 'minimal':
+        del p['appearance.title']        # nem título
     if o['position'] is not None:
         p['position.x'], p['position.y'] = o['position']
     return p
@@ -910,16 +945,53 @@ def mac(chave, msg, original):
 _LARG = None
 
 
-def largura(texto, corpo):
-    global _LARG
+_LARG_B = None
+
+
+def largura(texto, corpo, negrito=False):
+    global _LARG, _LARG_B
     if _LARG is None:
         import font_reference
         _LARG = font_reference.larguras('Helvetica')
-    return D(sum(_LARG[c] for c in texto.encode('cp1252'))) * corpo / 1000
+        _LARG_B = font_reference.larguras('Helveticab')
+    tab = _LARG_B if negrito else _LARG
+    return D(sum(tab[c] for c in texto.encode('cp1252'))) * corpo / 1000
+
+
+def _linhas_layout(o, nivel, h, tam, data):
+    """Formato 2: o texto de cada nível visual. A geometria é a do formato 1;
+    o separador é o ponto de lista (•), e a data, ISO em UTC."""
+    lay = o['appearance.layout']
+    sep = ' \u2022 '
+    quando = []
+    if o['appearance.show_date']:
+        quando.append(data[:10] + ' ' + data[11:16] + ' UTC')
+    if o['appearance.show_size']:
+        quando.append('%d bytes' % tam)
+    quando = sep.join(quando)
+    emitido = (('Emitido em: ' if o['appearance.show_date'] else '') + quando) if quando else None
+    if lay == 'minimal':
+        lin = 'Integridade: ' + ('SHA-256 ' if nivel == 'A' else 'HMAC-SHA256' + sep + 'SHA-256 ') + h
+        return [lin + (sep + quando if quando else '')]
+    out = [o['appearance.title']]
+    if lay == 'compact':
+        out.append(('SHA-256: ' if nivel == 'A' else 'HMAC-SHA256' + sep + 'SHA-256: ') + h)
+    else:
+        out += ['Algoritmo: ' + ('SHA-256' if nivel == 'A' else 'HMAC-SHA256'), 'Hash: ' + h]
+    if emitido:
+        out.append(emitido)
+    return out
+
+
+def titulo_negrito(o):
+    """Formato 2, compact e complete: o título sai em Helvetica-Bold."""
+    return o.get('appearance.layout') in ('compact', 'complete')
 
 
 def linhas(o, nivel, hsh, tam, data):
     h = hsh if o['appearance.show_full_hash'] else hsh[:8] + '\u2026' + hsh[-8:]
+    if o.get('appearance.layout') is not None:
+        return _linhas_layout(o, nivel, h, tam, data)
     out = [o['appearance.title'],
            ('SHA-256 ' if nivel == 'A' else 'HMAC-SHA256 \u00b7 SHA-256 ') + h]
     meta = []
@@ -932,13 +1004,15 @@ def linhas(o, nivel, hsh, tam, data):
     return out
 
 
-def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONTE):
+def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONTE,
+            fonte_b=None):
     """O fluxo de conteúdo do carimbo, no formato 1. Toda conta em Decimal."""
     corpo = dec(o['appearance.font_size'])
     entre = corpo * D('1.25')
     pad = 2 * MM
     ls = linhas(o, nivel, hsh, tam, data)
-    larg_txt = max(largura(t, corpo) for t in ls)
+    neg = titulo_negrito(o)
+    larg_txt = max(largura(t, corpo, neg and i == 0) for i, t in enumerate(ls))
     alt_txt = entre * (len(ls) - 1) + corpo
     qr_lado = dec(o['qr.size']) * MM if o['qr.enabled'] else D(0)
     larg = pad + larg_txt + pad + (qr_lado + pad if qr_lado else 0)
@@ -959,8 +1033,9 @@ def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONT
     if o['appearance.border']:
         ops.append(b'0.5 w ' + b' '.join(num(x).encode() for x in (s, base, larg, alt)) + b' re S')
     y = topo - pad - corpo
-    for t in ls:
-        ops.append(b'BT /' + fonte + b' ' + num(corpo).encode() + b' Tf ' +
+    for i, t in enumerate(ls):
+        f = fonte_b if neg and i == 0 else fonte
+        ops.append(b'BT /' + f + b' ' + num(corpo).encode() + b' Tf ' +
                    num(s + pad).encode() + b' ' + num(y).encode() + b' Td (' +
                    winansi(t) + b') Tj ET')
         y -= entre
@@ -1020,9 +1095,12 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
         return prox[0] - 1
 
     n_q, n_Q, n_stamp, n_font, n_dic = novo(), novo(), novo(), novo(), novo()
+    # formato 2, compact e complete: a Helvetica-Bold do título, depois dos
+    # objetos do formato 1 -- o formato 1 não aloca nada a mais
+    n_fontb = novo() if titulo_negrito(o) else None
     alg = b'/SHA256' if nivel == 'A' else b'/HMAC-SHA256'
     p = params(o)
-    dic = [(b'V', str(FORMATO).encode()), (b'Alg', alg), (b'Len', str(tam).encode()),
+    dic = [(b'V', str(formato(o)).encode()), (b'Alg', alg), (b'Len', str(tam).encode()),
            (b'Hash', literal_pdf(hsh))]
     if nivel == 'B':
         dic.append((b'MAC', literal_pdf(mac_hex)))
@@ -1038,7 +1116,8 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
         objs[n_pag] = dicionario([
             (b'Type', b'/Page'), (b'Parent', b'%d %d R' % (raiz, doc.gen[raiz])),
             (b'MediaBox', b'[' + b' '.join(num(x).encode() for x in caixa) + b']'),
-            (b'Resources', b'<</Font<</' + NOME_FONTE + b' %d 0 R>>>>' % n_font),
+            (b'Resources', b'<</Font<</' + NOME_FONTE + b' %d 0 R' % n_font +
+             (b'/' + NOME_FONTE + b'B %d 0 R' % n_fontb if n_fontb else b'') + b'>>>>'),
             (b'Contents', b'%d 0 R' % n_stamp)])
         r_ents = entradas(doc.obj(raiz))
         # /Kids e /Count podem ser indiretos: a nova versão da raiz os escreve
@@ -1052,6 +1131,7 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
         objs[n_q] = _stream(b'q')
         objs[n_Q] = _stream(b'Q')
         nome_fonte = NOME_FONTE
+        nome_b = NOME_FONTE + b'B'
     else:
         oid_pag, ents, h = pags[-1]
         oids_cont = fluxos_conteudo(doc, ents)
@@ -1078,6 +1158,14 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
             i += 1
             nome_fonte = NOME_FONTE + str(i).encode()
         f_ents.append((nome_fonte, b'%d 0 R' % n_font))
+        nome_b = None
+        if n_fontb:
+            usados.add(nome_fonte)
+            nome_b, i = NOME_FONTE + b'B', 0
+            while nome_b in usados:
+                i += 1
+                nome_b = NOME_FONTE + b'B' + str(i).encode()
+            f_ents.append((nome_b, b'%d 0 R' % n_fontb))
         troca(res, b'Font', dicionario(f_ents))
         troca(ents, b'Resources', dicionario(res))
         # o /Contents é reescrito sempre como array direto dos fluxos, seja ele
@@ -1089,8 +1177,11 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
         objs[n_q] = _stream(b'q')
         objs[n_Q] = _stream(b'Q')
 
-    objs[n_stamp] = _stream(desenho(o, nivel, hsh, tam, data, lv, av, matriz, nome_fonte))
+    objs[n_stamp] = _stream(desenho(o, nivel, hsh, tam, data, lv, av, matriz, nome_fonte,
+                                    nome_b))
     objs[n_font] = fonte
+    if n_fontb:
+        objs[n_fontb] = fonte.replace(b'/Helvetica/', b'/Helvetica-Bold/')
     objs[n_dic] = dicionario(dic)
     troca(cat, b'PLFPDF_Carimbo', b'%d 0 R' % n_dic)
     objs[doc.idx.root] = dicionario(cat)
@@ -1222,7 +1313,7 @@ def stamp_pdf(pdf, options=None, key=None):
     data = o.pop('date', None) or agora()
     hsh = hashlib.sha256(pdf).hexdigest()
     p = params(o)
-    m = mac(key, canonica(FORMATO, 'HMAC-SHA256', len(pdf), hsh, data, p), pdf) \
+    m = mac(key, canonica(formato(o), 'HMAC-SHA256', len(pdf), hsh, data, p), pdf) \
         if nivel == 'B' else None
     try:
         rev = revisao(doc, o, nivel, hsh, m, data)
@@ -1232,7 +1323,7 @@ def stamp_pdf(pdf, options=None, key=None):
         # estrutura que a leitura não esperava: recusa explícita, nunca saída
         erro(-20903, 'estrutura do PDF inválida: %s' % e)
     final = pdf + rev
-    info = {'format_version': FORMATO, 'level': nivel,
+    info = {'format_version': formato(o), 'level': nivel,
             'algorithm': 'HMAC-SHA256' if nivel == 'B' else 'SHA-256',
             'original_sha256': hsh, 'original_size': len(pdf),
             'final_sha256': hashlib.sha256(final).hexdigest(),
@@ -1315,7 +1406,7 @@ def _so_espaco(b):
 _HEX64 = re.compile(r'[0-9a-f]{64}')
 
 
-def dicionario_do_carimbo(dic):
+def dicionario_do_carimbo(dic, ver=FORMATO):
     """Lê e valida o domínio de cada campo do /PLFPDF_Carimbo, formato 1.
 
     Tudo que não for exatamente o que o StampPDF escreve levanta ValueError,
@@ -1367,6 +1458,8 @@ def dicionario_do_carimbo(dic):
         raise ValueError(str(e))
     if params(o) != p:
         raise ValueError('/Params incompleto ou fora da forma canônica')
+    if formato(o) != ver:
+        raise ValueError('/V não corresponde ao /Params (layout só no formato 2)')
     return nivel, tam, hsh, data, p, m_decl
 
 
@@ -1416,10 +1509,10 @@ def verify_stamp(pdf, key=None, require=None):
         ver = int(valor(dic, b'V'))
     except Exception:                                              # noqa: BLE001
         return fim('INVALID_STAMP')
-    if ver != FORMATO:
+    if ver not in FORMATOS:
         return fim('UNSUPPORTED_FORMAT', format_version=ver)
     try:
-        nivel, tam, hsh, data, p, m_decl = dicionario_do_carimbo(dic)
+        nivel, tam, hsh, data, p, m_decl = dicionario_do_carimbo(dic, ver)
     except Exception:                                              # noqa: BLE001
         return fim('INVALID_STAMP')
     base = {'format_version': ver, 'level': nivel,

@@ -416,8 +416,8 @@ def ca08():
     os.environ['TZ'] = 'America/Sao_Paulo'
     a2, _ = C.stamp_pdf(orig, {'date': DATA}, CHAVE)
     check(a1 == a2, 'mesmo PDF, data e chave: mesmo arquivo, byte a byte')
-    b = a1.replace(b'/V 1/', b'/V 2/', 1)
-    check(C.verify_stamp(b, CHAVE)['reason'] == 'UNSUPPORTED_FORMAT', 'formato 2: UNSUPPORTED_FORMAT')
+    b = a1.replace(b'/V 1/', b'/V 3/', 1)
+    check(C.verify_stamp(b, CHAVE)['reason'] == 'UNSUPPORTED_FORMAT', 'formato 3: UNSUPPORTED_FORMAT')
     check(C.verify_stamp(orig)['reason'] == 'NO_STAMP', 'sem carimbo: NO_STAMP')
 
 
@@ -754,6 +754,42 @@ def ct10():
           'q sem Q dentro da cadeia: -20906')
 
 
+def ct11():
+    print('CT-11 — níveis visuais (formato 2)')
+    orig = pdf_classico()
+    a1, _ = C.stamp_pdf(orig, {'date': DATA})
+    check(b'/V 1/' in a1 and b'layout' not in a1, 'sem appearance.layout: formato 1, como antes')
+    for lay in ('minimal', 'compact', 'complete'):
+        for chave in (None, CHAVE):
+            op = {'appearance': {'layout': lay}}
+            f = emite_e_confere(orig, op, '%s, nível %s' % (lay, 'B' if chave else 'A'), chave)
+            rev = f[len(orig):]
+            check(b'/V 2/' in rev and b'/appearance.layout (%s)' % lay.encode() in rev,
+                  '%s: formato 2 com o layout no /Params' % lay)
+            check((b' re S' in rev) == (lay != 'minimal') and (b'\nf\n' in rev) == (lay == 'complete'),
+                  '%s: quadro e QR conforme o layout' % lay)
+            check((b'Helvetica-Bold' in rev) == (lay != 'minimal'), '%s: título em negrito' % lay)
+            if lay == 'complete':
+                texto, _, _ = qr_lido(f)
+                check(texto == hashlib.sha256(orig).hexdigest(), 'complete: QR lido pelo zxing')
+    b, _ = C.stamp_pdf(orig, {'date': DATA, 'appearance': {'layout': 'compact'}}, CHAVE)
+    falso = b.replace(b'/appearance.layout (compact)', b'/appearance.layout (complet)', 1)
+    check(C.verify_stamp(falso, CHAVE)['reason'] == 'INVALID_STAMP', 'layout desconhecido no /Params: INVALID_STAMP')
+    v1 = b.replace(b'/V 2/', b'/V 1/', 1)
+    check(C.verify_stamp(v1, CHAVE)['reason'] == 'INVALID_STAMP',
+          '/V 1 com layout no /Params: INVALID_STAMP, não outro formato')
+    for op, rot in [({'appearance': {'layout': 'grande'}}, 'layout desconhecido'),
+                    ({'appearance': {'layout': 'minimal', 'border': True}}, 'minimal com quadro'),
+                    ({'appearance': {'layout': 'compact'}, 'qr': {'enabled': True}}, 'compact com QR'),
+                    ({'appearance': {'layout': 'complete'}, 'qr': {'enabled': False}}, 'complete sem QR'),
+                    ({'appearance': {'layout': 'compact'}, 'qr': {'url': 'x{hash}'}}, 'compact com URL de QR'),
+                    ({'appearance': {'layout': 'minimal', 'title': 'X'}}, 'minimal com título'),
+                    ({'appearance': {'layout': 'complete'}, 'position': {'x': 150, 'y': 280}}, 'complete que não cabe')]:
+        check(recusa(-20901, C.stamp_pdf, orig, dict(op, date=DATA)), '%s: -20901' % rot)
+    emite_e_confere(orig, {'appearance': {'layout': 'complete', 'border': True},
+                           'qr': {'enabled': True, 'size': 25}}, 'complete com quadro e QR explícitos, coerentes')
+
+
 def V_pagina(conteudo, extra):
     return pagina_unica(conteudo, extra=extra)
 
@@ -761,7 +797,7 @@ def V_pagina(conteudo, extra):
 def main():
     vetores()
     ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
-    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09(); ct10()
+    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09(); ct10(); ct11()
     print()
     if FALHAS:
         print('%d falha(s)' % len(FALHAS))
