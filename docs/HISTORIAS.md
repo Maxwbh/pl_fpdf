@@ -815,12 +815,10 @@ decisão, não implementação.
 
 ## HU-06 — Carimbo de integridade: hash do arquivo na última página
 
-**Estado:** proposta; **não começar antes de o contrato do passo 5 ser
-aprovado** · **Iniciativa:** R-07 · **Prioridade:** P1 (proposta).
-
-**Origem:** pedido do mantenedor, em dezembro/2026. **Não vem da medição** de
-demanda de setembro, e por isso não tem peso calculado. No ROADMAP é a
-iniciativa **R-07**, proposta para a 3.6.x.
+**Estado:** proposta, consolidada em dezembro/2026; **não começar antes de o
+contrato (seção 6 da definição técnica) ser aprovado** · **Iniciativa:**
+R-07 · **Prioridade:** P1 (proposta) · **Origem:** pedido do mantenedor, não
+a medição de demanda de setembro.
 
 **Como** quem emite documento pelo banco (boleto, contrato, laudo, certidão),
 **quero** que o PDF saia com um carimbo que permita conferir se o arquivo é o
@@ -828,279 +826,301 @@ mesmo que foi emitido,
 **para** que quem recebe o documento, ou o meu próprio sistema, detecte
 qualquer alteração depois da emissão.
 
-### Casos de uso
+### Objetivo e casos de uso
 
 1. **Documento que circula por e-mail.** Quem recebe confere o carimbo e sabe
-   se o arquivo chegou como saiu — inteiro, sem byte trocado.
-2. **Documento com validação no emissor.** O sistema de quem usa a biblioteca
-   guarda o hash que o carimbo devolve e, quando alguém apresenta o PDF,
-   confere contra o que guardou. É o modelo "valide em …" de órgão público —
-   com a parte de guardar e de responder **fora** da biblioteca.
-3. **Lote arquivado.** Conferir, anos depois, que o arquivo em disco é o que
-   foi gerado.
+   se o arquivo chegou como saiu.
+2. **Documento com validação no emissor.** O sistema de quem usa a
+   biblioteca guarda os dados que o carimbo devolve e, quando alguém
+   apresenta o PDF, confere contra o que guardou — o modelo "valide em …" de
+   órgão público, com a parte de guardar e de responder **fora** da
+   biblioteca.
+3. **Lote arquivado.** Conferir, anos depois e com outra versão da
+   biblioteca, que o arquivo em disco é o que foi gerado.
 
-### O problema que decide o desenho
+### Escopo
 
-O hash não pode estar dentro do que ele mede: escrever o hash no arquivo muda
-o arquivo, e o hash deixa de bater. O fluxo intuitivo — "tirar o carimbo,
-recalcular e comparar" — só funciona se tirar o carimbo devolver **os mesmos
-bytes, um por um**, de antes. Apagar o texto de dentro da página não garante
-isso: a página é reescrita, a xref muda, e o hash nunca bate.
+A biblioteca **não grava nada**: recebe o PDF e devolve o PDF. Dos três
+níveis possíveis, dois cabem nela:
 
-O PDF tem o mecanismo certo, e é o mesmo em que a assinatura digital se apoia:
-a **atualização incremental** (ISO 32000-1, 7.5.6). A revisão 1 — o PDF como
-saiu — fica intacta, e o carimbo vem numa revisão 2 **acrescentada ao fim do
-arquivo**. "Tirar o carimbo" passa a ser cortar o arquivo no fim da revisão 1,
-que é exatamente o que foi medido.
-
-### Fronteira: o que é da biblioteca e o que não é
-
-A biblioteca **não grava nada**: recebe o PDF e devolve o PDF. Dos três níveis
-possíveis, dois cabem nela:
-
-| Nível | O que o carimbo leva | O que prova | Onde fica |
+| Nível | O carimbo leva | O que prova | Onde fica |
 |---|---|---|---|
-| **A** | SHA-256 da revisão 1 | Que o arquivo não mudou por acidente. **Não resiste a falsificação**: quem altera recalcula e carimba de novo | Biblioteca |
-| **B** | HMAC-SHA256 com uma chave que **quem chama** fornece | Que o carimbo saiu de quem tem a chave. Só confere quem tem a chave | Biblioteca; a chave, não — ela entra por parâmetro e não é guardada |
-| **C** | Código e URL de validação, com o hash guardado numa tabela de emissão | Que o documento foi emitido e não mudou, conferível por qualquer um | **Sistema à parte.** A biblioteca só devolve os dados para guardar e imprime a URL que recebe |
+| **A** | SHA-256 do original | Que o arquivo não mudou por acidente. **Não resiste a falsificação**: quem altera recalcula e carimba de novo | Biblioteca |
+| **B** | HMAC-SHA256 com chave de **quem chama** | Que o carimbo saiu de quem tem a chave; só confere quem a tem | Biblioteca; a chave, não |
+| **C** | URL de validação, com os dados guardados numa tabela de emissão | Que o documento foi emitido e não mudou, conferível por qualquer um | **Sistema à parte**: a biblioteca devolve os dados e imprime a URL que recebe |
 
-**Não é assinatura digital**, que continua em "Fora de escopo" no ROADMAP:
-não há certificado, cadeia, carimbo do tempo nem PKCS#7. A pergunta da
-fronteira — *isto é desenhar um PDF?* — tem resposta sim: o carimbo é uma
-revisão do próprio arquivo, com texto desenhado na página e um hash dos
-bytes que a biblioteca já tem nas mãos. Gestão de chave e registro de
-emissão, que já seriam outro domínio, ficam com quem chama.
+**Não é assinatura digital**, que continua fora de escopo no ROADMAP: não há
+certificado, cadeia, carimbo do tempo nem PKCS#7. O carimbo é uma revisão do
+próprio arquivo, com texto desenhado na página e um hash de bytes que a
+biblioteca já tem nas mãos — é desenhar um PDF. Gestão de chave e registro
+de emissão ficam com quem chama.
 
-### Definição da lógica
+**Fora da primeira entrega:** mais de um carimbo no mesmo arquivo, PDF
+cifrado, PDF já assinado e PDF com xref híbrida (ver as recusas do
+contrato, na seção 6).
 
-**Passo 1 — SHA-256 e HMAC-SHA256 em PL/SQL, sobre BLOB.** Antes de escrever
-criptografia própria, o que o Oracle já oferece:
+### Termos
 
-| Opção | Atende? | Por quê |
-|---|---|---|
-| `STANDARD_HASH(x, 'SHA256')` | Só para RAW pequeno | Não aceita LOB (`ORA-00902`, que o `check_clob_bytes.py` já cobra); o argumento é limitado a 2.000 bytes em SQL, ou 32.767 com `MAX_STRING_SIZE = EXTENDED`; e não guarda estado entre chamadas, então não calcula um arquivo **por partes**. O hash de um hash de pedaços não é o SHA-256 do arquivo, e não bateria com o `sha256sum` |
-| `DBMS_CRYPTO.HASH(blob, HASH_SH256)` e `MAC(..., HMAC_SH256)` | Sim, tecnicamente | Aceita BLOB e é nativo, mas exige `EXECUTE` em `SYS.DBMS_CRYPTO`, que esta base evita de propósito desde a 3.3.0 (ver o cabeçalho do `PL_FPDF.pkb`) |
-| Implementação própria no `PL_FPDF_UTIL` | Sim | Sem GRANT; é o caminho do MD5, do RC4 e do AES |
-
-**Decisão a confirmar com o mantenedor:** implementação própria como padrão.
-O `DBMS_CRYPTO` como caminho rápido opcional, quando houver o GRANT, fica em
-aberto — cabe se a vazão medida no critério de aceite incomodar.
-
-O hash é escrito no `PL_FPDF_UTIL`, por blocos de 64 bytes, lendo o BLOB em
-pedaços.
-
-- A aritmética é de 32 bits **sem sinal** e estoura `PLS_INTEGER`
-  (`ORA-01426`) — a mesma armadilha do Adler-32 do deflate e do
-  `checkSumAdjustment` da HU-02. Faça em `NUMBER`, com `MOD` 2^32.
-- Binário em RAW, nunca VARCHAR2.
-- HMAC pela RFC 2104, com a chave em RAW.
-- Um `sha256_autoteste`, como o `crypto_autoteste` e o `aes_autoteste`.
-- **Medir a vazão.** SHA-256 em PL/SQL é ordens de grandeza mais lento que o
-  nativo; o critério de aceite fixa quanto tempo leva um PDF de 1 MB, e a
-  documentação diz o número.
-
-**Passo 2 — referência em Python antes da porta**, como no QR Code, no AES e
-na xref em stream: montar a revisão incremental com o carimbo, conferir que o
-MuPDF abre o arquivo e mostra o carimbo na última página, que o `qpdf
---check` não reclama, e que o hash da revisão 1 bate com o `hashlib`.
-
-**Passo 3 — a revisão do carimbo.** Acrescentada depois do `%%EOF` da
-revisão 1, sem alterar nenhum byte anterior:
-
-- um fluxo de conteúdo com o texto do carimbo (e o QR, se pedido);
-- uma nova versão do objeto da **última página**, igual à original com o
-  `/Contents` virando um array e o recurso de fonte do carimbo acrescentado
-  ao `/Resources`. O array é `[q, conteúdo original…, Q, carimbo]`: dois
-  fluxos mínimos, um só com `q` e outro só com `Q`, **embrulham o conteúdo
-  original**. *Corrigido em dezembro/2026:* este item dizia que pôr o carimbo
-  entre `q` e `Q` evitava herdar o estado gráfico da página, e não evita —
-  `q` **guarda** o estado do momento, não o zera. Se o conteúdo original
-  termina com uma transformação (`cm`), um recorte (`W n`) ou uma cor em
-  vigor, o carimbo herdaria tudo. Embrulhando o original, o `Q` final devolve
-  o estado inicial da página, e o carimbo começa dele: define a própria
-  posição, fonte, cor e espessura, sem depender de nada que veio antes;
-- um dicionário com os dados do carimbo legíveis por máquina — algoritmo,
-  nível (A ou B), tamanho da revisão 1 em bytes, hash ou HMAC, data e o texto
-  impresso —, referenciado por uma nova versão do catálogo (`/Root`) pela
-  chave **`/PLFPDF_Carimbo`** (decidido em dez/2026). O prefixo segue a
-  recomendação da ISO 32000 (Anexo E) para chave privada: identifica quem a
-  criou e evita colisão com outra ferramenta que grave um "carimbo" no mesmo
-  catálogo;
-- uma seção xref só com esses objetos, e o trailer com `/Prev` apontando a
-  xref da revisão 1, o mesmo `/Root` (na nova versão), o mesmo `/Info` e o
-  mesmo `/ID`.
-
-A biblioteca gera xref clássica; PDF carregado pode ter xref em stream.
-**Decidido em dez/2026: o PDF com xref em stream é carimbado, não recusado.**
-A revisão do carimbo usa o mesmo tipo de xref da revisão 1 — xref em stream
-depois de xref em stream —, porque a ISO 32000 não garante que leitor siga
-uma xref clássica apontando, por `/Prev`, para uma em stream. A referência do
-passo 2 confere os dois casos no MuPDF e no `qpdf`.
-
-**O que esta escrita é, e o que não é.** É só a **seção de atualização** do
-carimbo: poucos objetos e uma xref pequena. Não é a escrita geral de
-documentos com xref em stream e object streams, que é a iniciativa R-13 e
-continua sem data. Os casos que a primeira entrega define:
-
-| Arquivo de entrada | Comportamento |
+| Termo | O que é |
 |---|---|
-| xref clássica | revisão com xref clássica |
-| xref em stream | revisão com xref em stream (objeto `/Type /XRef`, sem object stream) |
-| Híbrido (`/XRefStm`) | **recusado** na primeira entrega: é o caso em que o leitor desta base já pagou por objetos escondidos, e o risco não compensa |
-| Página com recursos herdados (`/Resources`, `/MediaBox`, `/CropBox` ou `/Rotate` só no nó pai da árvore de páginas) | A nova versão da página leva esses valores **explícitos**, resolvidos pela herança, para o carimbo não depender do nó pai |
-| Carimbo em página nova (opção) | A revisão leva também a página nova e uma nova versão do nó `/Pages` pai, com o `/Kids` e o `/Count` acertados — e de cada ancestral, porque o `/Count` sobe a árvore |
+| **Original** | Os bytes de entrada do `StampPDF`, exatamente como chegaram — inclusive revisões incrementais anteriores, se houver |
+| **Revisão do carimbo** | O que o `StampPDF` acrescenta depois do original |
+| **Hash do original** | SHA-256 do original. É o que o carimbo leva e o que o `VerifyStamp` confere |
+| **Hash do arquivo final** | SHA-256 do arquivo carimbado. Não cabe dentro dele mesmo; sai só pelo `GetStampInfo`, para o sistema do nível C registrar o arquivo que entregou |
+| **Formato** | A versão do desenho do carimbo (`/V` no dicionário), independente da versão da biblioteca |
 
-**Passo 4 — a validação reconstrói, não só compara.** Conferir apenas o hash
-da revisão 1 **não basta**: a revisão 2 também pode mudar a página — um
-retângulo branco por cima de um valor, por exemplo — e o hash da revisão 1
-continuaria batendo. Por isso a validação:
+### Definição técnica
 
-1. lê o dicionário do carimbo na última revisão;
-2. confere que o tamanho declarado cai exatamente no fim do `%%EOF` da
-   revisão 1;
-3. recalcula o hash (nível A) ou o HMAC com a chave recebida (nível B) dos
-   bytes `1..tamanho` e compara;
-4. **gera de novo a revisão do carimbo** a partir da revisão 1 e dos dados do
-   dicionário — a geração é determinística, a data vem do dicionário — e
-   compara **byte a byte** com a revisão 2 do arquivo;
-5. recusa se houver qualquer byte depois do `%%EOF` da revisão do carimbo.
+**1. Por que uma atualização incremental.** O hash não pode estar dentro do
+que ele mede, e "tirar o carimbo" de dentro da página não devolve os bytes
+de antes: a página é reescrita e a xref muda. A **atualização incremental**
+(ISO 32000-1, 7.5.6) resolve: o original fica intacto e a revisão do carimbo
+é **acrescentada ao fim**. Tirar o carimbo é cortar o arquivo no tamanho do
+original, que o carimbo declara.
 
-No nível B, o HMAC cobre a revisão 1 **e** todos os dados que mudam o
-carimbo, na representação canônica do passo 5, para que nenhum deles possa
-ser trocado sem a chave.
+**2. A revisão do carimbo.** Acrescentada ao fim do original sem alterar
+nenhum byte dele — se o original não termina em quebra de linha, a revisão
+começa por uma. Ela contém:
 
-**Passo 5 — a API e o contrato de segurança.** A revisão de dezembro/2026
-achou o contrato incompleto: o `StampPDF` não tinha por onde receber a chave
-do nível B. A API proposta, **a aprovar antes de o R-07 começar**:
+- um fluxo de conteúdo com o carimbo;
+- dois fluxos mínimos, um só com `q` e outro só com `Q`, e uma nova versão da
+  **última página** com `/Contents [q, conteúdo original…, Q, carimbo]` e o
+  recurso de fonte do carimbo no `/Resources`. O `q` guarda o estado gráfico,
+  não o zera: embrulhando o **original**, o `Q` devolve o estado inicial da
+  página, e o carimbo começa dele, sem herdar transformação (`cm`), recorte
+  ou cor que o conteúdo original tenha deixado em vigor;
+- o dicionário do carimbo e uma nova versão do catálogo que o aponta;
+- uma seção xref só com esses objetos, e o trailer com `/Prev` para a xref do
+  original, o mesmo `/Info` e o mesmo `/ID`.
+
+Os casos de arquivo de entrada:
+
+| Entrada | Comportamento |
+|---|---|
+| xref clássica | Revisão com xref clássica |
+| xref em stream | Revisão com xref em stream (`/Type /XRef`, sem object stream), porque a ISO 32000 não garante que um leitor siga uma xref clássica apontando para uma em stream |
+| Híbrida (`/XRefStm`) | **Recusada**: é o caso em que o leitor desta base já pagou por objetos escondidos |
+| Página com valores herdados (`/Resources`, `/MediaBox`, `/CropBox`, `/Rotate` só no nó pai) | A nova versão da página os leva **explícitos**, resolvidos pela herança |
+| Carimbo em página nova (opção) | A revisão leva a página nova e novas versões do nó `/Pages` pai e de cada ancestral, porque o `/Count` sobe a árvore |
+
+Esta escrita é só a **seção de atualização** do carimbo. Não é a escrita
+geral com xref em stream e object streams, que é a iniciativa R-13.
+
+**3. O dicionário `/PLFPDF_Carimbo`**, no catálogo. O nome segue a
+recomendação da ISO 32000 (Anexo E) para chave privada: identifica quem a
+criou e não colide com outra ferramenta.
+
+| Chave | Conteúdo |
+|---|---|
+| `/V` | Versão do formato: `1` |
+| `/Alg` | `/SHA256` (nível A) ou `/HMACSHA256` (nível B) |
+| `/Len` | Tamanho do original, em bytes |
+| `/Hash` | Hash do original (nível A) ou HMAC (nível B), em hexadecimal |
+| `/Date` | Data e hora da emissão, `AAAA-MM-DDTHH:MI:SSZ`, em UTC |
+| `/Params` | Tudo o que mudou o desenho: texto, fonte, corpo, posição, página (última ou nova), QR, URL |
+
+A chave do nível B **nunca** vai para o dicionário.
+
+**4. O carimbo na página.** Por padrão no rodapé da última página, algo
+como `SHA-256 3f2a…9c1d · 18.432 bytes · 2026-12-01 17:03 UTC`. A data sai
+em UTC, como no dicionário, para o texto não depender do fuso da sessão.
+Posição, corpo e texto são configuráveis; a opção de **página nova** serve
+quando a última estiver cheia. A posição é a de como o leitor **vê** a
+página: respeita o `/Rotate` e a caixa visível (`/CropBox`, ou `/MediaBox`
+na falta dela). O texto do nível A diz "hash de integridade", nunca
+"documento autenticado".
+
+O QR Code é opcional e leva o hash do original ou a URL de validação que
+quem chama informar. Como o hash só existe dentro do `StampPDF`, a URL aceita
+o marcador `{hash}`, trocado pelo hash do original em hexadecimal — por
+exemplo, `https://emissor.exemplo/valida?h={hash}`.
+
+**5. Representação canônica e HMAC.** No nível B, o HMAC cobre o original
+**e** tudo o que muda o carimbo, para nenhum dado poder ser trocado sem a
+chave. A mensagem autenticada é: cada campo do carimbo como
+`nome:tamanho:valor` — o tamanho em bytes, em decimal —, em UTF-8 e numa
+ordem fixa (`V`, `Alg`, `Len`, `Date` e cada parâmetro de `/Params`),
+seguidos dos bytes do original. Com o tamanho explícito, nenhum valor pode
+conter um separador que mude a leitura dos outros. Nenhum número ou data
+depende de NLS: ponto decimal e formato fixo, e data em UTC.
+
+**6. A API e o contrato — a aprovar.**
 
 ```
 FUNCTION StampPDF(p_pdf     IN BLOB,
-                  p_options IN JSON_OBJECT_T DEFAULT NULL,  -- texto, posição,
-                                                            -- QR, URL, nova página
+                  p_options IN JSON_OBJECT_T DEFAULT NULL,  -- texto, posição, fonte,
+                                                            -- corpo, QR, URL, nova
+                                                            -- página, data
                   p_key     IN RAW DEFAULT NULL)            -- com chave, nível B
                   RETURN BLOB;
-FUNCTION GetStampInfo RETURN JSON_OBJECT_T;   -- do último StampPDF da sessão:
-                                              -- hash da revisão 1, hash do
-                                              -- arquivo final, tamanho, data,
-                                              -- nível e versão do formato
+FUNCTION GetStampInfo RETURN JSON_OBJECT_T;   -- do último StampPDF da sessão
 FUNCTION VerifyStamp(p_pdf     IN BLOB,
                      p_key     IN RAW DEFAULT NULL,
                      p_require IN VARCHAR2 DEFAULT NULL)    -- 'A' ou 'B'
-                     RETURN JSON_OBJECT_T;    -- valido, nivel, motivo, hash, tamanho
+                     RETURN JSON_OBJECT_T;
 ```
-
-As regras que o contrato fixa:
 
 | Tema | Regra |
 |---|---|
-| A chave | Só por parâmetro, em RAW. **Nunca** guardada no estado do package, escrita no PDF, em mensagem de erro ou em log. Onde ela mora — wallet, tabela cifrada, cofre — é decisão de quem chama |
-| Nível exigido | `VerifyStamp` com `p_require => 'B'` **recusa** carimbo de nível A, com motivo próprio — quem exige autenticação não pode aceitar em silêncio um carimbo que qualquer um recalcula. Sem `p_require`, vale o nível que o carimbo declara, e o retorno diz qual foi |
-| Chave sem nível B | `VerifyStamp` com chave sobre carimbo de nível A recusa, pelo mesmo motivo |
-| Dois hashes, dois papéis | O **hash da revisão 1** é o que o carimbo leva e o que o `VerifyStamp` confere: prova o conteúdo antes do carimbo. O **hash do arquivo final**, carimbado, não cabe dentro dele mesmo, e sai só pelo `GetStampInfo`: é o que o sistema do nível C registra, porque é o arquivo que ele entregou |
-| Metadados autenticados | No nível B, o HMAC cobre uma representação **canônica** de **tudo o que muda o carimbo**: versão do formato, algoritmo, nível, tamanho da revisão 1, data, texto, fonte e corpo, posição, página (última ou nova), QR e URL. Cada campo vai como `nome:tamanho:valor` — o tamanho em bytes, em decimal —, em UTF-8, numa ordem fixa, e a revisão 1 vai por último. Com o tamanho explícito, nenhum valor pode conter um separador que mude a leitura dos outros |
-| Versão do formato | O dicionário `/PLFPDF_Carimbo` traz `/V 1`, a **versão do formato do carimbo**, independente da versão da biblioteca. Mudar o desenho, o texto ou a ordem dos campos é versão nova do formato |
-| Documentos antigos | Uma versão da biblioteca que conhece o formato `n` continua reconstruindo e validando o formato `n` para sempre — o gerador de cada versão de formato é congelado. Formato desconhecido é **recusado** com motivo explícito, nunca "tentado" |
-| Independência de NLS | Número no conteúdo e na representação canônica sai com ponto decimal e formato fixo, sem depender de `NLS_NUMERIC_CHARACTERS`; data sempre em UTC, `AAAA-MM-DDTHH24:MI:SSZ`, sem depender de `NLS_DATE_FORMAT` nem do fuso da sessão. O mesmo carimbo é reconstruído igual em qualquer sessão |
-| Comparação do HMAC | Em tempo constante: percorre todos os bytes acumulando a diferença, sem sair no primeiro byte diferente |
-| Vários carimbos | Na primeira entrega, `StampPDF` **recusa** PDF que já tenha `/PLFPDF_Carimbo` |
-| `GetStampInfo` | Descreve o último `StampPDF` bem-sucedido da sessão. É limpo pelo `Reset` e substituído pelo próximo `StampPDF`; um `StampPDF` que falha o deixa vazio. Nunca contém a chave |
-| Página girada | O carimbo respeita o `/Rotate` e a caixa visível (`/CropBox`, ou `/MediaBox` na falta dela) da última página: sai na posição pedida **como o leitor vê a página**, não no sistema de coordenadas cru |
-| Tamanho e desempenho | Medir com PDFs de 100 KB, 1 MB e 10 MB e documentar o tempo; acima de um teto, também documentado, recusar com erro claro em vez de deixar a sessão presa |
+| A chave | Só por parâmetro, em RAW, com **no mínimo 32 bytes** (o tamanho do SHA-256, como a RFC 2104 recomenda); menor é recusada. Nunca guardada no estado do package, escrita no PDF, em mensagem de erro ou em log |
+| A data | Padrão: o instante da chamada, em UTC. A opção `date` fixa a data — é o que permite reproduzir o mesmo arquivo |
+| `GetStampInfo` | Do último `StampPDF` bem-sucedido da sessão: hash do original, hash do arquivo final, tamanho, data, nível e formato. Limpo pelo `Reset`, substituído pelo próximo `StampPDF`, vazio depois de um que falhou. Nunca contém a chave |
+| `VerifyStamp` não levanta erro por documento inválido | Devolve `valido: false` e o motivo. Levanta erro só por chamada inválida: PDF nulo, `p_require` fora de `'A'`/`'B'` |
+| O retorno | `valido`, `nivel`, `formato`, `motivo`, `hash`, `tamanho`, `data` |
+| Os motivos | `SEM_CARIMBO`, `FORMATO_DESCONHECIDO`, `HASH_NAO_CONFERE` (o original mudou, ou o valor declarado foi editado — o hash não distingue um do outro), `CARIMBO_ALTERADO` (a revisão reconstruída não bate byte a byte com a do arquivo), `REVISAO_POSTERIOR`, `TRUNCADO`, `CHAVE_INCORRETA`, `CHAVE_AUSENTE`, `NIVEL_INSUFICIENTE` |
+| Nível exigido | `p_require => 'B'` com carimbo de nível A dá `NIVEL_INSUFICIENTE`: quem exige autenticação não aceita em silêncio um carimbo que qualquer um recalcula. Chave sobre carimbo de nível A, o mesmo. Sem `p_require`, vale o nível declarado, e o retorno diz qual foi |
+| Comparação | Hash e HMAC comparados em tempo constante: todos os bytes, acumulando a diferença, sem sair no primeiro diferente |
+| Recusas do `StampPDF` | PDF cifrado, já assinado (`/ByteRange` de assinatura), já carimbado (`/PLFPDF_Carimbo`), com xref híbrida ou malformado (sem `%%EOF`, xref que não aponta para objeto, truncado), e acima do teto de tamanho: erro próprio, nunca saída corrompida. Os códigos ficam numa faixa nova, do assunto "carimbo" |
 
-**Passo 6 — o texto na página.** Na última página, por padrão no rodapé,
-algo como `SHA-256 3f2a…9c1d · 18.432 bytes · 01/12/2026 14:03`. Posição,
-corpo e texto configuráveis; opção de **nova página** para quando a última
-estiver cheia; QR Code opcional com o hash ou com a URL de validação que quem
-chama informar.
+**7. A validação reconstrói, não só compara.** Conferir só o hash do
+original não basta: a revisão do carimbo também poderia mudar a página — um
+retângulo branco por cima de um valor — e o hash do original continuaria
+batendo. O `VerifyStamp`:
+
+1. lê o dicionário do carimbo na última revisão; sem ele, `SEM_CARIMBO`;
+2. confere a versão do formato; desconhecida, `FORMATO_DESCONHECIDO`;
+3. confere que o arquivo tem mais que `/Len` bytes e que o original termina
+   em `%%EOF`, seguido ou não de quebra de linha; senão, `TRUNCADO`;
+4. recalcula o hash (nível A) ou o HMAC (nível B) e compara; diferente,
+   `HASH_NAO_CONFERE`;
+5. **gera de novo a revisão do carimbo** a partir do original e do
+   dicionário e a compara byte a byte com a do arquivo; diferente,
+   `CARIMBO_ALTERADO`;
+6. recusa qualquer byte depois do `%%EOF` da revisão do carimbo
+   (`REVISAO_POSTERIOR`).
+
+**Documentos antigos.** O gerador de cada versão de formato é **congelado**:
+uma biblioteca que conhece o formato `n` reconstrói e valida o formato `n`
+para sempre. Mudar desenho, texto ou ordem dos campos é formato novo.
+
+**8. SHA-256 e HMAC-SHA256 em PL/SQL.** O que o Oracle já oferece não
+serve:
+
+| Opção | Por quê |
+|---|---|
+| `STANDARD_HASH(x, 'SHA256')` | Não aceita LOB (`ORA-00902`, que o `check_clob_bytes.py` cobra); o argumento vai até 2.000 bytes em SQL, ou 32.767 com `MAX_STRING_SIZE = EXTENDED`; e não guarda estado entre chamadas — o hash de hashes de pedaços não é o SHA-256 do arquivo |
+| `DBMS_CRYPTO` | Aceita BLOB e é nativo, mas exige `EXECUTE` em `SYS.DBMS_CRYPTO`, que esta base evita desde a 3.3.0 |
+| Implementação própria no `PL_FPDF_UTIL` | Sem GRANT; o caminho do MD5, do RC4 e do AES |
+
+Implementação própria, por blocos de 64 bytes, lendo o BLOB em pedaços: em
+RAW, nunca VARCHAR2; aritmética de 32 bits sem sinal em `NUMBER` com
+`MOD` 2^32, porque estoura `PLS_INTEGER` (`ORA-01426`), como no Adler-32 do
+deflate; HMAC pela RFC 2104. Um autoteste com os vetores do FIPS 180-4 e da
+RFC 4231, chamado pelo `StampPDF` e pelo `VerifyStamp`, como o `EncryptPDF`
+chama o `aes_autoteste`. SHA-256 em PL/SQL é bem mais lento que o nativo: a
+vazão é medida e documentada, e define o teto de tamanho.
+
+**9. Referência antes da porta.** Como no QR Code, no AES e na xref em
+stream: a revisão do carimbo montada em Python, conferida no MuPDF (o
+carimbo aparece na última página), no `qpdf --check` (estrutura) e no
+`hashlib` (o hash), nos dois tipos de xref, antes de qualquer PL/SQL.
 
 ### Limites, que vão escritos na documentação
 
 - **Qualquer regravação invalida o carimbo.** Abrir e salvar de novo,
-  "otimizar" ou imprimir em PDF muda os bytes. É o comportamento esperado de
-  um carimbo de integridade — e vai gerar dúvida de usuário, então a
-  documentação diz isso com todas as letras.
-- **O carimbo é o último passo.** PDF cifrado é recusado na primeira entrega;
-  cifrar depois de carimbar, ou decifrar um PDF carimbado, quebra a
-  validação.
-- **Nível A não autentica.** O texto do carimbo não pode sugerir o
-  contrário: "hash de integridade", não "documento autenticado".
-- **PDF já assinado digitalmente é recusado** na primeira entrega. Acrescentar
-  uma revisão depois de uma assinatura é permitido pelo formato, mas o leitor
-  passa a mostrar a assinatura como "documento alterado depois de assinado".
+  "otimizar" ou imprimir em PDF muda os bytes. É o comportamento esperado — e
+  vai gerar dúvida de usuário, então a documentação diz isso com todas as
+  letras.
+- **O carimbo é o último passo.** Cifrar depois de carimbar, ou decifrar um
+  PDF carimbado, quebra a validação.
+- **Nível A não autentica**, e o texto do carimbo não pode sugerir o
+  contrário.
+- **PDF já assinado é recusado.** Acrescentar uma revisão depois de uma
+  assinatura é permitido pelo formato, mas o leitor passa a mostrá-la como
+  "documento alterado depois de assinado".
 
-### Critério de aceite
+### Critérios de aceite
 
-Agrupado em oito grupos de homologação. A criptografia é validada **pelas
-funções públicas** `StampPDF` e `VerifyStamp`, como o resto da biblioteca: o
-hash que o `StampPDF` devolve é comparado ao `sha256sum` do arquivo de
-entrada, e os vetores do FIPS 180-4 (vazio, `abc`, 448 bits, um milhão de
-`a`) e da RFC 4231 (casos 1 a 7) ficam num autoteste que o `StampPDF` chama,
-como o `EncryptPDF` chama o `aes_autoteste`.
+A criptografia é validada **pelas funções públicas**, como o resto da
+biblioteca: o hash que o `StampPDF` devolve é comparado ao `sha256sum` do
+arquivo de entrada, e os vetores conhecidos ficam no autoteste que o
+`StampPDF` chama.
 
-1. **Emissão SHA-256** — o hash do carimbo é o `sha256sum` da revisão 1; a
-   revisão 1 sai **idêntica**, byte a byte, ao PDF de entrada; o carimbo
-   aparece na última página no MuPDF e no navegador.
-2. **Emissão e verificação HMAC** — válido com a chave certa; inválido com a
-   chave errada e sem chave; a chave não aparece em mensagem de erro nem
-   fica no estado do package; a comparação não sai no primeiro byte
-   diferente.
-3. **Documento alterado** — inválido, com motivo, em cada caso do "Como
-   testar".
-4. **Nível inadequado** — `p_require => 'B'` recusa carimbo de nível A;
-   chave sobre carimbo de nível A é recusada.
-5. **Compatibilidade estrutural** — xref clássica e xref em stream
-   carimbadas e válidas no MuPDF e no `qpdf --check`; recursos herdados
-   resolvidos; híbrido recusado.
-6. **Posicionamento** — carimbo no lugar pedido em página com `/Rotate` 0,
-   90, 180 e 270, e sobre conteúdo que termina com `cm` ou recorte em vigor.
-7. **Documento não suportado** — cifrado, já assinado, malformado ou já
-   carimbado: recusa clara, sem saída corrompida.
-8. **Compatibilidade futura e desempenho** — mesmo PDF e mesma data dão o
-   mesmo arquivo em sessões com NLS diferentes; formato desconhecido é
-   recusado; tempo medido em 100 KB, 1 MB e 10 MB, com o teto documentado.
+1. **Emissão SHA-256** — o hash do carimbo é o `sha256sum` do original; o
+   original sai **idêntico**, byte a byte, no começo do arquivo carimbado; o
+   carimbo aparece na última página no MuPDF e no navegador.
+2. **Emissão e verificação HMAC** — válido com a chave certa;
+   `CHAVE_INCORRETA` e `CHAVE_AUSENTE` nos outros casos; chave com menos de
+   32 bytes recusada; a chave não aparece em erro nem fica no estado do
+   package.
+3. **Documento alterado** — cada caso de "Cenários de teste" dá
+   `valido: false` com o motivo certo.
+4. **Nível inadequado** — `NIVEL_INSUFICIENTE` com `p_require => 'B'` sobre
+   carimbo de nível A, e com chave sobre carimbo de nível A.
+5. **Compatibilidade estrutural** — xref clássica e em stream carimbadas e
+   válidas no MuPDF e no `qpdf --check`; valores herdados resolvidos.
+6. **Posicionamento** — carimbo no lugar pedido com `/Rotate` 0, 90, 180 e
+   270, e sobre conteúdo que termina com `cm` ou recorte em vigor; página
+   nova com o `/Count` certo em toda a árvore.
+7. **Documento não suportado** — cada recusa do contrato com o seu erro, sem
+   saída.
+8. **Reprodutibilidade, compatibilidade e desempenho** — mesmo PDF, mesma
+   opção `date` e mesma chave dão o mesmo arquivo, em sessões com NLS e fuso
+   diferentes; formato desconhecido dá `FORMATO_DESCONHECIDO`; tempo medido
+   em 100 KB, 1 MB e 10 MB, e o teto documentado.
 
 E a documentação: `StampPDF`, `GetStampInfo` e `VerifyStamp` em Javadoc,
-com os limites acima e um exemplo do nível C como código de quem usa a
-biblioteca, fora dela.
+com os limites e um exemplo do nível C como código de quem usa a biblioteca.
 
-### Como testar
+### Cenários de teste essenciais
 
-Cada caso abaixo deve dar **inválido**, com um motivo que diga qual foi:
+**Dão `valido: false`, com o motivo:** um byte trocado no original e o
+hash do dicionário editado (`HASH_NAO_CONFERE`); o texto impresso editado só
+no conteúdo da página, e um objeto a mais na revisão do carimbo, como o
+retângulo branco (`CARIMBO_ALTERADO`); uma revisão acrescentada depois
+(`REVISAO_POSTERIOR`); o arquivo cortado (`TRUNCADO`); chave errada e chave
+ausente no nível B.
 
-- um byte trocado na revisão 1;
-- o hash do dicionário editado;
-- o texto impresso no carimbo editado;
-- um objeto a mais na revisão do carimbo (o retângulo branco do passo 4);
-- uma revisão acrescentada depois da do carimbo;
-- o arquivo cortado antes do fim;
-- nível B com a chave errada, e nível B validado sem chave.
+**O limite do nível A, testado de propósito:** o texto impresso editado no
+conteúdo **e** no `/Params`, com o carimbo regerado de forma coerente,
+**valida no nível A** — qualquer um recalcula — e dá `HASH_NAO_CONFERE` no
+nível B, porque o HMAC cobre o `/Params`. O teste existe para que ninguém
+documente o nível A como mais do que ele é.
 
-E os que o `StampPDF` tem de **recusar**, com erro próprio e não exceção
-genérica:
+**O `StampPDF` recusa:** PDF cifrado, já assinado, já carimbado, com xref
+híbrida, malformado, e acima do teto.
 
-- PDF cifrado;
-- PDF já assinado digitalmente (com `/ByteRange` de assinatura);
-- PDF malformado: sem `%%EOF`, com xref que não aponta para objeto, ou
-  truncado.
+**É aceito:** PDF que chega com revisões incrementais de outra origem — o
+original é o arquivo de entrada inteiro, e a validação continua
+determinística.
 
-E um caso que é **aceito**: PDF que já chega com revisões incrementais de
-outra origem. É carimbado, e a "revisão 1" do carimbo passa a ser o arquivo
-de entrada inteiro; o teste confere que a validação continua determinística.
+**Positivos:** o recém-carimbado valida nos níveis A e B, nos dois tipos de
+xref; o mesmo PDF com a mesma `date` sai byte a byte igual; a URL com
+`{hash}` leva o hash do original.
 
-E os positivos: o recém-carimbado valida; o mesmo PDF carimbado duas vezes
-com a mesma data sai byte a byte igual; o carimbo aparece na última página no
-MuPDF e no navegador; o PDF de entrada com xref em stream é carimbado com
-revisão em xref em stream, e valida.
+### Dependências e decisões pendentes
 
-### Decisões pendentes
-
-- Aprovar o contrato do passo 5 (API e regras) antes de começar.
-- SHA-256 próprio como padrão, e se o `DBMS_CRYPTO` entra como caminho
-  opcional quando houver GRANT (passo 1).
+- **Aprovar o contrato** da seção 6 antes de começar.
+- A faixa dos códigos de erro do assunto "carimbo" (`check_error_codes.py`).
+- Se o `DBMS_CRYPTO` entra como caminho rápido opcional, quando houver o
+  GRANT; o padrão é a implementação própria.
+- Nenhuma dependência de outra iniciativa. A escrita incremental daqui é
+  reaproveitada pelo R-17, se ele for aprovado.
 
 **Estimativa:** 8 a 11 dias — 2 a 3 para SHA-256 e HMAC com os vetores, 4 a
-6 para a revisão incremental, a reconstrução e as duas APIs, 2 para testes e
+6 para a revisão incremental, a reconstrução e as APIs, 2 para testes e
 documentação.
+
+### Histórico desta história
+
+- **dez/2026, registro:** atualização incremental como desenho; validação
+  que reconstrói a revisão do carimbo; níveis A e B na biblioteca, C fora.
+- **dez/2026, decisões do mantenedor:** PDF com xref em stream é carimbado,
+  não recusado; o dicionário se chama `/PLFPDF_Carimbo`.
+- **dez/2026, 1ª revisão do roadmap:** por que não `STANDARD_HASH` nem
+  `DBMS_CRYPTO`; PDF cifrado, já assinado e malformado recusados.
+- **dez/2026, 2ª revisão:** a chave entra no `StampPDF`; `p_require`;
+  representação canônica; comparação em tempo constante; ciclo de vida do
+  `GetStampInfo`; página girada; desempenho em três tamanhos.
+- **dez/2026, revisão das histórias:** hash do original e do arquivo final;
+  canônica com tamanho por campo; versão do formato e documentos antigos;
+  independência de NLS; a correção do `q`/`Q` — que guarda o estado, não o
+  zera; escrita incremental separada do R-13; critérios em oito grupos.
+- **dez/2026, consolidação:** texto reorganizado numa estrutura só, sem
+  mudar decisão; acrescentados o marcador `{hash}` na URL, a opção `date`, o
+  fim do original definido, o retorno e os motivos do `VerifyStamp`, o
+  mínimo de 32 bytes para a chave e o termo "original" no lugar de
+  "revisão 1".
 
 ---
 

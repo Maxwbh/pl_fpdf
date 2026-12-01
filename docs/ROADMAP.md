@@ -337,7 +337,7 @@ enquanto o mantenedor não decidir.
 | Aprovar o plano de versões da seção 5 | Que substitui "v3.5.0 AcroForms (Q1 2027)" e "v4.0.0 PDF 2.0 (2028)" |
 | R-17, preparação para assinatura externa | Manter em análise, aprovar, ou mandar para fora de escopo junto com a assinatura digital |
 | Política de compatibilidade do item 3 da seção 9 | Aprovar a tabela, que decide pela consequência para quem chama |
-| HU-06: contrato de segurança do carimbo | Aprovar a API e as regras da seção "Contrato" da história antes de o R-07 começar |
+| HU-06: contrato do carimbo | Aprovar a API, as regras, o retorno e os motivos do `VerifyStamp` (seção 6 da definição técnica da história) antes de o R-07 começar |
 | R-12: perfil de PDF/A e validador | PDF/A-2b e veraPDF são os candidatos |
 | R-08: escrever a história de anotações e formulários | Antes ou depois de a 3.5.x começar |
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
