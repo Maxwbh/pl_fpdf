@@ -32,8 +32,8 @@ Em português · In Portuguese:
 
 | | |
 |---|---|
-| [MANUTENCAO.md](MANUTENCAO.md) | Como rodar os testes, o que o CI verifica, as referências validadas |
-| [ROADMAP.md](ROADMAP.md) | Planejamento, pendências conhecidas e o que cada verificação pega |
+| [MANUTENCAO.md](MANUTENCAO.md) | Como rodar os testes, o que cada verificação do CI pega, as referências validadas e o histórico técnico |
+| [ROADMAP.md](ROADMAP.md) | Planejamento: o que vem, em que ordem, por quê e com quais dependências |
 | [TRACEABILITY.md](TRACEABILITY.md) | Cada API pública e o teste ou a amostra que a exercita (gerado, PT e EN) |
 | [HISTORIAS.md](HISTORIAS.md) | Uma história por lacuna priorizada: lógica, caso de uso e critério de pronto |
 | [CONTRIBUTING](../CONTRIBUTING.md) | Como contribuir |

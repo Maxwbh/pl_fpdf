@@ -363,8 +363,8 @@ English, by task.
 
 | Document | Description |
 |----------|-------------|
-| [docs/MANUTENCAO.md](docs/MANUTENCAO.md) | How to run the tests, what CI checks, the validated references (PT) |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Planning, known gaps and what each check catches (PT) |
+| [docs/MANUTENCAO.md](docs/MANUTENCAO.md) | How to run the tests, what each CI check catches, the validated references and the technical history (PT) |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Planning: what comes next, in what order, why and with which dependencies (PT) |
 
 ---
 

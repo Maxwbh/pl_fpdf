@@ -363,8 +363,8 @@ inglês, por tarefa.
 
 | Documento | Descrição |
 |-----------|-----------|
-| [docs/MANUTENCAO.md](docs/MANUTENCAO.md) | Como rodar os testes, o que o CI verifica, as referências validadas |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Planejamento, pendências conhecidas e o que cada verificação pega |
+| [docs/MANUTENCAO.md](docs/MANUTENCAO.md) | Como rodar os testes, o que cada verificação do CI pega, as referências validadas e o histórico técnico |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Planejamento: o que vem, em que ordem, por quê e com quais dependências |
 
 ---
 

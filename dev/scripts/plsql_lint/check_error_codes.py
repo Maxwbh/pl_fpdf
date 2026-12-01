@@ -28,7 +28,14 @@ O dono do código é o subprograma que o levanta:
 
     qr_*, AddQRCode        ->  -20870 .. -20879
     bc_*, AddBarcode       ->  -20880 .. -20889
-    qualquer outro         ->  fora dessas duas faixas
+    StampPDF, VerifyStamp, GetStampInfo, carimbo_*, sha256_*, hmac_*
+                           ->  -20900 .. -20909   (carimbo de integridade, HU-06)
+    qualquer outro         ->  fora dessas faixas
+
+A faixa do carimbo foi reservada em dezembro/2026, antes do código: com a
+regra valendo desde o primeiro commit da HU-06, nenhum erro dele nasce fora
+da faixa, e nenhum outro assunto a invade. A distribuição por código está na
+HU-06; código reservado e ainda não usado não é acusado.
 
 Regra 2 — código documentado é código que existe
 ------------------------------------------------
@@ -59,12 +66,18 @@ RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(
 
 CABECALHO = re.compile(r'^[ \t]{0,2}(?:FUNCTION|PROCEDURE)\s+([a-z_][a-z_0-9]*)',
                        re.I | re.M)
-RAISE = re.compile(r'raise_application_error\s*\(\s*(-\d+)\s*,\s*(.{0,60})',
+# A mensagem é lida por lookahead, sem consumir o texto: lida com `.{0,60}`
+# comum, ela engolia uma segunda chamada a menos de 60 caracteres da primeira,
+# e o código dessa segunda nunca era conferido -- achado em dez/2026, ao testar
+# a faixa do carimbo com duas chamadas seguidas.
+RAISE = re.compile(r'raise_application_error\s*\(\s*(-\d+)\s*,(?=\s*(.{0,60}))',
                    re.I | re.S)
 
 FAIXAS = [
     ('QR Code',         (-20879, -20870), ('qr_', 'addqrcode')),
     ('codigo de barras', (-20889, -20880), ('bc_', 'addbarcode')),
+    ('carimbo de integridade', (-20909, -20900),
+     ('stamppdf', 'verifystamp', 'getstampinfo', 'carimbo_', 'sha256_', 'hmac_')),
 ]
 
 
