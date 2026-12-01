@@ -114,6 +114,9 @@ FORA_DA_REFERENCIA = [
     'aes_valores_r6',
     'aes_verificar_r6',
     'aes_autoteste',
+    'sha256_digest',
+    'hmac_sha256',
+    'sha256_autoteste',
 ]
 
 # API -> APIs que se usam junto

@@ -87,6 +87,18 @@ g_qr_gf_ready boolean := false;
 -- Resultado do autoteste de criptografia: null = ainda não verificado.
 -- Ver crypto_autoteste, chamado por EncryptPDF/DecryptPDF.
 g_crypto_ok boolean := false;
+-- SHA-256 do carimbo: ver sha256_blocos, perto do fim do package.
+TYPE t_sha IS TABLE OF SIMPLE_INTEGER INDEX BY PLS_INTEGER;
+g_sha_k    t_sha;                      -- as 64 constantes K
+g_sha_ok   BOOLEAN := FALSE;           -- autoteste já passou nesta sessão
+
+-- Estado de um cálculo em andamento: as oito palavras, os bytes que ainda não
+-- fecharam um bloco de 64 e o total de bytes recebidos.
+TYPE t_sha_ctx IS RECORD (
+  h     t_sha,
+  resto RAW(64),
+  total NUMBER := 0
+);
 -- =============================================================================
 -- AES: tabelas montadas uma vez por sessão
 --
@@ -2754,6 +2766,313 @@ BEGIN
   aes_init;
   RETURN g_aes_hex(p_b);
 END hex_do_byte;
+
+-- =============================================================================
+-- SHA-256 e HMAC-SHA256 (FIPS 180-4, RFC 2104), para o carimbo de integridade
+--
+-- Escritos à mão porque não há outro caminho: o DBMS_CRYPTO foi eliminado
+-- desta base de propósito, e o STANDARD_HASH não aceita LOB (ORA-00902), vai
+-- até 2.000 bytes em SQL e não guarda estado entre chamadas -- o hash de
+-- hashes de pedaços não é o SHA-256 do arquivo.
+--
+-- Cada palavra de 32 bits vive em DUAS metades de 16 bits, em PLS_INTEGER: a
+-- soma de cinco palavras não passa de 5 * 65535 em cada metade, e nada chega
+-- perto do teto de 2^31 que estoura com ORA-01426. Palavra de 32 bits sem
+-- sinal num PLS_INTEGER estouraria na primeira soma (ver check_pls_overflow).
+--
+-- Validado contra os vetores do FIPS 180-4 e da RFC 4231 (sha256_autoteste)
+-- e, nos limites de pedaço (55, 56, 63, 64, 65, 32.703 a 32.705 bytes),
+-- contra o hashlib do Python.
+-- =============================================================================
+PROCEDURE sha256_init(o_ctx OUT NOCOPY t_sha_ctx) IS
+  co_k CONSTANT VARCHAR2(512) :=
+    '428a2f9871374491b5c0fbcfe9b5dba53956c25b59f111f1923f82a4ab1c5ed5'
+ || 'd807aa9812835b01243185be550c7dc372be5d7480deb1fe9bdc06a7c19bf174'
+ || 'e49b69c1efbe47860fc19dc6240ca1cc2de92c6f4a7484aa5cb0a9dc76f988da'
+ || '983e5152a831c66db00327c8bf597fc7c6e00bf3d5a7914706ca635114292967'
+ || '27b70a852e1b21384d2c6dfc53380d13650a7354766a0abb81c2c92e92722c85'
+ || 'a2bfe8a1a81a664bc24b8b70c76c51a3d192e819d6990624f40e3585106aa070'
+ || '19a4c1161e376c082748774c34b0bcb5391c0cb34ed8aa4a5b9cca4f682e6ff3'
+ || '748f82ee78a5636f84c878148cc7020890befffaa4506cebbef9a3f7c67178f2';
+  co_h CONSTANT VARCHAR2(64) :=
+    '6a09e667bb67ae853c6ef372a54ff53a510e527f9b05688c1f83d9ab5be0cd19';
+BEGIN
+  -- CAST_TO_BINARY_INTEGER lê quatro bytes big-endian COM sinal: é exatamente
+  -- a palavra de 32 bits no SIMPLE_INTEGER, sem conta em NUMBER
+  IF g_sha_k.COUNT = 0 THEN
+    FOR i IN 0 .. 63 LOOP
+      g_sha_k(i) := UTL_RAW.CAST_TO_BINARY_INTEGER(HEXTORAW(SUBSTR(co_k, i * 8 + 1, 8)));
+    END LOOP;
+  END IF;
+  FOR i IN 0 .. 7 LOOP
+    o_ctx.h(i) := UTL_RAW.CAST_TO_BINARY_INTEGER(HEXTORAW(SUBSTR(co_h, i * 8 + 1, 8)));
+  END LOOP;
+  o_ctx.resto := NULL;
+  o_ctx.total := 0;
+END sha256_init;
+
+-- p_n blocos de 64 bytes de p_raw, a partir de p_pos.
+--
+-- Palavras de 32 bits em SIMPLE_INTEGER, que é o int32 do PL/SQL: a soma e o
+-- produto dão a volta em 2^32 em vez de levantar ORA-01426, e é essa volta
+-- que o SHA-256 pede. Três cuidados que o resto do código segue:
+--   - nenhum literal no meio da conta: misturar SIMPLE_INTEGER com literal
+--     faz a expressão virar PLS_INTEGER, com verificação de estouro. Por isso
+--     as potências de 2 são variáveis (p2, p3…) e o "2 * x" é "x + x";
+--   - o XOR é a + b - 2 * (a AND b), que vale também com a volta em 2^32;
+--   - o deslocamento à direita é LÓGICO: para palavra negativa (bit 31
+--     ligado), soma-se 2^31 (c_min, que dá a volta) para tirar o bit, divide-
+--     se, e devolve-se o bit na posição nova (q = 2^(31 - r)).
+-- O corpo das rodadas é gerado: são 60 deslocamentos que ninguém deveria
+-- digitar à mão. Rotação = deslocamento lógico à direita + o resto subindo
+-- pela multiplicação, que dá a volta.
+PROCEDURE sha256_blocos(p_ctx IN OUT NOCOPY t_sha_ctx, p_raw IN RAW,
+                        p_pos IN PLS_INTEGER, p_n IN PLS_INTEGER) IS
+  w  t_sha;
+  a  SIMPLE_INTEGER := 0; b SIMPLE_INTEGER := 0; c SIMPLE_INTEGER := 0;
+  d  SIMPLE_INTEGER := 0; e SIMPLE_INTEGER := 0; f SIMPLE_INTEGER := 0;
+  g  SIMPLE_INTEGER := 0; h SIMPLE_INTEGER := 0;
+  x  SIMPLE_INTEGER := 0; z SIMPLE_INTEGER := 0;
+  r1 SIMPLE_INTEGER := 0; r2 SIMPLE_INTEGER := 0; r3 SIMPLE_INTEGER := 0;
+  s0 SIMPLE_INTEGER := 0; s1 SIMPLE_INTEGER := 0;
+  t1 SIMPLE_INTEGER := 0; t2 SIMPLE_INTEGER := 0;
+  c_min    SIMPLE_INTEGER := -2147483648;    -- 2^31, que dá a volta
+  c_um_neg SIMPLE_INTEGER := -1;             -- todos os bits ligados
+  p2  SIMPLE_INTEGER := 4;
+  p3  SIMPLE_INTEGER := 8;
+  p6  SIMPLE_INTEGER := 64;
+  p7  SIMPLE_INTEGER := 128;
+  p10  SIMPLE_INTEGER := 1024;
+  p11  SIMPLE_INTEGER := 2048;
+  p13  SIMPLE_INTEGER := 8192;
+  p14  SIMPLE_INTEGER := 16384;
+  p15  SIMPLE_INTEGER := 32768;
+  p17  SIMPLE_INTEGER := 131072;
+  p18  SIMPLE_INTEGER := 262144;
+  p19  SIMPLE_INTEGER := 524288;
+  p21  SIMPLE_INTEGER := 2097152;
+  p22  SIMPLE_INTEGER := 4194304;
+  p25  SIMPLE_INTEGER := 33554432;
+  p26  SIMPLE_INTEGER := 67108864;
+  p30  SIMPLE_INTEGER := 1073741824;
+  q2  SIMPLE_INTEGER := 536870912;
+  q3  SIMPLE_INTEGER := 268435456;
+  q6  SIMPLE_INTEGER := 33554432;
+  q7  SIMPLE_INTEGER := 16777216;
+  q10  SIMPLE_INTEGER := 2097152;
+  q11  SIMPLE_INTEGER := 1048576;
+  q13  SIMPLE_INTEGER := 262144;
+  q17  SIMPLE_INTEGER := 16384;
+  q18  SIMPLE_INTEGER := 8192;
+  q19  SIMPLE_INTEGER := 4096;
+  q22  SIMPLE_INTEGER := 512;
+  q25  SIMPLE_INTEGER := 64;
+  l_pos PLS_INTEGER;
+BEGIN
+  FOR blk IN 0 .. p_n - 1 LOOP
+    l_pos := p_pos + blk * 64;
+    FOR t IN 0 .. 15 LOOP
+      w(t) := UTL_RAW.CAST_TO_BINARY_INTEGER(UTL_RAW.SUBSTR(p_raw, l_pos + t * 4, 4));
+    END LOOP;
+    FOR t IN 16 .. 63 LOOP
+      x := w(t - 15);
+      IF x >= 0 THEN r1 := TRUNC(x / p7); ELSE r1 := TRUNC((x + c_min) / p7) + q7; END IF;
+      r1 := r1 + x * p25;
+      IF x >= 0 THEN r2 := TRUNC(x / p18); ELSE r2 := TRUNC((x + c_min) / p18) + q18; END IF;
+      r2 := r2 + x * p14;
+      IF x >= 0 THEN r3 := TRUNC(x / p3); ELSE r3 := TRUNC((x + c_min) / p3) + q3; END IF;
+      z := BITAND(r1, r2); s0 := r1 + r2 - z - z;
+      z := BITAND(s0, r3); s0 := s0 + r3 - z - z;
+      x := w(t - 2);
+      IF x >= 0 THEN r1 := TRUNC(x / p17); ELSE r1 := TRUNC((x + c_min) / p17) + q17; END IF;
+      r1 := r1 + x * p15;
+      IF x >= 0 THEN r2 := TRUNC(x / p19); ELSE r2 := TRUNC((x + c_min) / p19) + q19; END IF;
+      r2 := r2 + x * p13;
+      IF x >= 0 THEN r3 := TRUNC(x / p10); ELSE r3 := TRUNC((x + c_min) / p10) + q10; END IF;
+      z := BITAND(r1, r2); s1 := r1 + r2 - z - z;
+      z := BITAND(s1, r3); s1 := s1 + r3 - z - z;
+      w(t) := s1 + w(t - 7) + s0 + w(t - 16);
+    END LOOP;
+    a := p_ctx.h(0); b := p_ctx.h(1); c := p_ctx.h(2); d := p_ctx.h(3);
+    e := p_ctx.h(4); f := p_ctx.h(5); g := p_ctx.h(6); h := p_ctx.h(7);
+    FOR t IN 0 .. 63 LOOP
+      -- T1 = h + S1(e) + Ch(e, f, g) + K(t) + W(t)
+      IF e >= 0 THEN r1 := TRUNC(e / p6); ELSE r1 := TRUNC((e + c_min) / p6) + q6; END IF;
+      r1 := r1 + e * p26;
+      IF e >= 0 THEN r2 := TRUNC(e / p11); ELSE r2 := TRUNC((e + c_min) / p11) + q11; END IF;
+      r2 := r2 + e * p21;
+      IF e >= 0 THEN r3 := TRUNC(e / p25); ELSE r3 := TRUNC((e + c_min) / p25) + q25; END IF;
+      r3 := r3 + e * p7;
+      z := BITAND(r1, r2); s1 := r1 + r2 - z - z;
+      z := BITAND(s1, r3); s1 := s1 + r3 - z - z;
+      -- Ch: as duas metades são disjuntas, o XOR delas é a soma; NOT e = -1 - e
+      r1 := BITAND(e, f); x := c_um_neg - e; r2 := BITAND(x, g);
+      t1 := h + s1 + r1 + r2 + g_sha_k(t) + w(t);
+      -- T2 = S0(a) + Maj(a, b, c); Maj = (a AND b) + (c AND (a XOR b))
+      IF a >= 0 THEN r1 := TRUNC(a / p2); ELSE r1 := TRUNC((a + c_min) / p2) + q2; END IF;
+      r1 := r1 + a * p30;
+      IF a >= 0 THEN r2 := TRUNC(a / p13); ELSE r2 := TRUNC((a + c_min) / p13) + q13; END IF;
+      r2 := r2 + a * p19;
+      IF a >= 0 THEN r3 := TRUNC(a / p22); ELSE r3 := TRUNC((a + c_min) / p22) + q22; END IF;
+      r3 := r3 + a * p10;
+      z := BITAND(r1, r2); s0 := r1 + r2 - z - z;
+      z := BITAND(s0, r3); s0 := s0 + r3 - z - z;
+      z := BITAND(a, b); x := a + b - z - z;
+      r1 := BITAND(a, b); r2 := BITAND(c, x);
+      t2 := s0 + r1 + r2;
+      h := g; g := f; f := e; e := d + t1; d := c; c := b; b := a; a := t1 + t2;
+    END LOOP;
+    p_ctx.h(0) := p_ctx.h(0) + a; p_ctx.h(1) := p_ctx.h(1) + b;
+    p_ctx.h(2) := p_ctx.h(2) + c; p_ctx.h(3) := p_ctx.h(3) + d;
+    p_ctx.h(4) := p_ctx.h(4) + e; p_ctx.h(5) := p_ctx.h(5) + f;
+    p_ctx.h(6) := p_ctx.h(6) + g; p_ctx.h(7) := p_ctx.h(7) + h;
+  END LOOP;
+END sha256_blocos;
+
+-- Acrescenta bytes ao cálculo. Fecha os blocos completos e guarda o resto.
+PROCEDURE sha256_update(p_ctx IN OUT NOCOPY t_sha_ctx, p_dados IN RAW) IS
+  l_buf   RAW(32767);
+  l_len   PLS_INTEGER;
+  l_n     PLS_INTEGER;
+BEGIN
+  l_len := NVL(UTL_RAW.LENGTH(p_dados), 0);
+  IF l_len = 0 THEN
+    RETURN;
+  END IF;
+  p_ctx.total := p_ctx.total + l_len;
+  -- o resto tem menos de 64 bytes; o pedaço, no máximo 32.704 (ver o laço de
+  -- sha256_digest): a soma cabe num RAW
+  l_buf := UTL_RAW.CONCAT(p_ctx.resto, p_dados);
+  l_len := UTL_RAW.LENGTH(l_buf);
+  l_n := TRUNC(l_len / 64);
+  IF l_n > 0 THEN
+    sha256_blocos(p_ctx, l_buf, 1, l_n);
+  END IF;
+  p_ctx.resto := CASE WHEN l_n * 64 < l_len THEN UTL_RAW.SUBSTR(l_buf, l_n * 64 + 1) END;
+END sha256_update;
+
+-- Fecha o cálculo: preenchimento do FIPS 180-4 e as oito palavras em
+-- big-endian. O contexto não serve mais depois disto.
+FUNCTION sha256_final(p_ctx IN OUT NOCOPY t_sha_ctx) RETURN RAW IS
+  l_bits  NUMBER := p_ctx.total * 8;
+  l_resto PLS_INTEGER := NVL(UTL_RAW.LENGTH(p_ctx.resto), 0);
+  l_zeros PLS_INTEGER;
+  l_out   RAW(32);
+BEGIN
+  -- 0x80, zeros até sobrar 8 bytes no bloco, e o tamanho em bits, big-endian
+  l_zeros := MOD(55 - l_resto + 64, 64);
+  sha256_update(p_ctx, HEXTORAW('80' || RPAD('0', l_zeros * 2, '0')
+                                || LPAD(TO_CHAR(l_bits, 'FMXXXXXXXXXXXXXXXX'), 16, '0')));
+  FOR i IN 0 .. 7 LOOP
+    l_out := UTL_RAW.CONCAT(l_out, UTL_RAW.CAST_FROM_BINARY_INTEGER(p_ctx.h(i)));
+  END LOOP;
+  RETURN l_out;
+END sha256_final;
+
+FUNCTION sha256_digest(p_prefixo IN RAW,
+                       p_lob     IN BLOB    DEFAULT NULL,
+                       p_tam     IN INTEGER DEFAULT NULL) RETURN RAW IS
+  co_pedaco CONSTANT PLS_INTEGER := 32704;    -- 511 blocos
+  l_ctx  t_sha_ctx;
+  l_tam  INTEGER;
+  l_pos  INTEGER := 1;
+  l_qtd  INTEGER;
+  l_raw  RAW(32767);
+BEGIN
+  l_tam := CASE WHEN p_lob IS NULL THEN 0
+                ELSE NVL(p_tam, DBMS_LOB.GETLENGTH(p_lob)) END;
+  IF l_tam < 0 OR (p_lob IS NOT NULL AND l_tam > DBMS_LOB.GETLENGTH(p_lob)) THEN
+    RAISE_APPLICATION_ERROR(-20900,
+      'sha256_digest: tamanho fora do conteúdo. / size beyond the content.');
+  END IF;
+  sha256_init(l_ctx);
+  sha256_update(l_ctx, p_prefixo);
+  WHILE l_pos <= l_tam LOOP
+    l_qtd := LEAST(co_pedaco, l_tam - l_pos + 1);
+    DBMS_LOB.READ(p_lob, l_qtd, l_pos, l_raw);
+    sha256_update(l_ctx, l_raw);
+    l_pos := l_pos + l_qtd;
+  END LOOP;
+  RETURN sha256_final(l_ctx);
+END sha256_digest;
+
+FUNCTION hmac_sha256(p_chave IN RAW,
+                     p_msg   IN RAW,
+                     p_lob   IN BLOB    DEFAULT NULL,
+                     p_tam   IN INTEGER DEFAULT NULL) RETURN RAW IS
+  l_k    RAW(64);
+  l_ipad RAW(64);
+  l_opad RAW(64);
+BEGIN
+  IF p_chave IS NULL THEN
+    RAISE_APPLICATION_ERROR(-20902, 'hmac_sha256: chave nula. / null key.');
+  END IF;
+  -- RFC 2104: chave maior que o bloco vira o hash dela; menor, completa com 0
+  l_k := CASE WHEN UTL_RAW.LENGTH(p_chave) > 64 THEN sha256_digest(p_chave)
+              ELSE p_chave END;
+  l_k := UTL_RAW.CONCAT(l_k, HEXTORAW(RPAD('0', (64 - UTL_RAW.LENGTH(l_k)) * 2, '0')));
+  l_ipad := UTL_RAW.BIT_XOR(l_k, HEXTORAW(RPAD('36', 128, '36')));
+  l_opad := UTL_RAW.BIT_XOR(l_k, HEXTORAW(RPAD('5C', 128, '5C')));
+  RETURN sha256_digest(UTL_RAW.CONCAT(l_opad,
+           sha256_digest(UTL_RAW.CONCAT(l_ipad, p_msg), p_lob, p_tam)));
+END hmac_sha256;
+
+PROCEDURE sha256_autoteste IS
+  TYPE t_v IS TABLE OF VARCHAR2(400) INDEX BY PLS_INTEGER;
+  l_msg t_v;  l_esp t_v;  l_chv t_v;
+  l_hex VARCHAR2(64);
+BEGIN
+  IF g_sha_ok THEN
+    RETURN;
+  END IF;
+  -- FIPS 180-4: vazio, "abc" e a mensagem de 448 bits (dois blocos no padding)
+  l_msg(1) := NULL;
+  l_esp(1) := 'E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855';
+  l_msg(2) := RAWTOHEX(UTL_RAW.CAST_TO_RAW('abc'));
+  l_esp(2) := 'BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD';
+  l_msg(3) := RAWTOHEX(UTL_RAW.CAST_TO_RAW(
+                'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'));
+  l_esp(3) := '248D6A61D20638B8E5C026930C3E6039A33CE45964FF2167F6ECEDD419DB06C1';
+  FOR i IN 1 .. 3 LOOP
+    IF RAWTOHEX(sha256_digest(HEXTORAW(l_msg(i)))) != l_esp(i) THEN
+      RAISE_APPLICATION_ERROR(-20909,
+        'SHA-256 diverge do vetor ' || i || ' do FIPS 180-4. / SHA-256 does not '
+        || 'match FIPS 180-4 test vector ' || i || '.');
+    END IF;
+  END LOOP;
+  -- RFC 4231, casos 1 a 4, 6 e 7 (o 5 trunca a saída, e o carimbo não trunca)
+  l_chv(1) := RPAD('0B', 40, '0B');
+  l_msg(1) := RAWTOHEX(UTL_RAW.CAST_TO_RAW('Hi There'));
+  l_esp(1) := 'B0344C61D8DB38535CA8AFCEAF0BF12B881DC200C9833DA726E9376C2E32CFF7';
+  l_chv(2) := RAWTOHEX(UTL_RAW.CAST_TO_RAW('Jefe'));
+  l_msg(2) := RAWTOHEX(UTL_RAW.CAST_TO_RAW('what do ya want for nothing?'));
+  l_esp(2) := '5BDCC146BF60754E6A042426089575C75A003F089D2739839DEC58B964EC3843';
+  l_chv(3) := RPAD('AA', 40, 'AA');
+  l_msg(3) := RPAD('DD', 100, 'DD');
+  l_esp(3) := '773EA91E36800E46854DB8EBD09181A72959098B3EF8C122D9635514CED565FE';
+  l_chv(4) := '0102030405060708090A0B0C0D0E0F10111213141516171819';
+  l_msg(4) := RPAD('CD', 100, 'CD');
+  l_esp(4) := '82558A389A443C0EA4CC819899F2083A85F0FAA3E578F8077A2E3FF46729665B';
+  l_chv(5) := RPAD('AA', 262, 'AA');
+  l_msg(5) := RAWTOHEX(UTL_RAW.CAST_TO_RAW(
+                'Test Using Larger Than Block-Size Key - Hash Key First'));
+  l_esp(5) := '60E431591EE0B67F0D8A26AACBF5B77F8E0BC6213728C5140546040F0EE37F54';
+  l_chv(6) := RPAD('AA', 262, 'AA');
+  l_msg(6) := RAWTOHEX(UTL_RAW.CAST_TO_RAW(
+                'This is a test using a larger than block-size key and a larger '
+                || 'than block-size data. The key needs to be hashed before being '
+                || 'used by the HMAC algorithm.'));
+  l_esp(6) := '9B09FFA71B942FCB27635FBCD5B0E944BFDC63644F0713938A7F51535C3A35E2';
+  FOR i IN 1 .. 6 LOOP
+    l_hex := RAWTOHEX(hmac_sha256(HEXTORAW(l_chv(i)), HEXTORAW(l_msg(i))));
+    IF l_hex != l_esp(i) THEN
+      RAISE_APPLICATION_ERROR(-20909,
+        'HMAC-SHA256 diverge do vetor ' || i || ' da RFC 4231. / HMAC-SHA256 '
+        || 'does not match RFC 4231 test vector ' || i || '.');
+    END IF;
+  END LOOP;
+  g_sha_ok := TRUE;
+END sha256_autoteste;
 
 END PL_FPDF_UTIL;
 /
