@@ -800,8 +800,14 @@ def ct12():
             f = emite_e_confere(orig, {'appearance': {'layout': lay}, 'date': D2},
                                 '%s, nível %s, A4 retrato' % (lay, 'B' if chave else 'A'), chave)
             txt = pymupdf.open(stream=f)[-1].get_text().replace('\n', ' ')
-            check(('SHA-256: ' + h) in txt and '2026-12-01 13:08:45.327 UTC' in txt,
-                  '%s: o texto extraído traz o SHA-256 inteiro e os milissegundos' % lay)
+            check(('SHA-256: ' + h.upper()) in txt and '2026-12-01 13:08:45.327 UTC' in txt,
+                  '%s: o texto extraído traz o SHA-256 inteiro, em maiúsculas, e os milissegundos' % lay)
+            lido = re.search(r'SHA-256: ([0-9A-F]{64})', txt).group(1)
+            check(lido.lower() == h and C.verify_stamp(f, chave)['original_sha256'] == lido.lower(),
+                  '%s: o hash copiado da página confere com o /Hash, sem distinguir caixa' % lay)
+            rev = f[len(orig):]
+            check(b'/BaseFont/Courier/' in rev and b'/Hash (' + h.encode() + b')' in rev,
+                  '%s: hash em Courier na página, em minúsculas no /Hash' % lay)
             check(b'/Hash (' + h.encode() + b')' in f and b'/Date (' + D2.encode() + b')' in f,
                   '%s: /Hash e /Date iguais ao que se lê na página' % lay)
     f, info = C.stamp_pdf(orig, {'appearance': {'layout': 'compact'}, 'date': '2026-12-01T13:08:45Z'})
@@ -829,7 +835,7 @@ def ct12():
     check(recusa(-20901, C.stamp_pdf, orig, {'appearance': {'language': 'en'}}),
           'idioma sem layout (formato 1 não tem idioma): -20901')
     f, _ = C.stamp_pdf(orig, {'appearance': {'layout': 'compact', 'show_full_hash': False}, 'date': D2})
-    check((h[:8] + '\u2026' + h[-8:]) in pymupdf.open(stream=f)[-1].get_text(),
+    check((h[:8] + '\u2026' + h[-8:]).upper() in pymupdf.open(stream=f)[-1].get_text(),
           'show_full_hash false explícito: hash abreviado')
 
 

@@ -973,25 +973,39 @@ def mac(chave, msg, original):
 _LARG = None
 
 
-_LARG_B = None
+_TABS = {}
 
 
-def largura(texto, corpo, negrito=False):
-    global _LARG, _LARG_B
-    if _LARG is None:
+def largura(texto, corpo, negrito=False, fonte=None):
+    """Largura do texto em pt: Helvetica, ou a fonte 'b' (negrito) ou 'c'
+    (Courier) dos segmentos do formato 2."""
+    global _LARG
+    if not _TABS:
         import font_reference
-        _LARG = font_reference.larguras('Helvetica')
-        _LARG_B = font_reference.larguras('Helveticab')
-    tab = _LARG_B if negrito else _LARG
+        _TABS.update({'n': font_reference.larguras('Helvetica'),
+                      'b': font_reference.larguras('Helveticab'),
+                      'c': font_reference.larguras('Courier')})
+        _LARG = _TABS['n']
+    tab = _TABS[fonte or ('b' if negrito else 'n')]
     return D(sum(tab[c] for c in texto.encode('cp1252'))) * corpo / 1000
 
 
+def largura_linha(linha, corpo, negrito=False):
+    if isinstance(linha, str):                       # formato 1
+        return largura(linha, corpo, negrito)
+    return sum((largura(t, corpo, fonte=f) for t, f in linha), D(0))
+
+
 def _linhas_layout(o, nivel, h, tam, data):
-    """Formato 2: o texto de cada nível visual. A data vai com segundos e
-    milissegundos, em UTC; o separador é o ponto de lista (•)."""
+    """Formato 2: cada linha é uma lista de segmentos (texto, fonte), com a
+    fonte 'n' (Helvetica), 'b' (Helvetica-Bold, o título) ou 'c' (Courier, o
+    hash). O hash sai em MAIÚSCULAS e em Courier, inteiro, sem espaço nem
+    quebra: é texto selecionável, num objeto de texto só com o resto da linha.
+    A data vai com milissegundos, em UTC; o separador é o ponto de lista."""
     lay = o['appearance.layout']
     rot = ROTULOS[o['appearance.language']]
     sep = ' \u2022 '
+    H = h.upper()
     quando = []
     if o['appearance.show_date']:
         quando.append(data[:10] + ' ' + data[11:23] + ' UTC')
@@ -1000,14 +1014,18 @@ def _linhas_layout(o, nivel, h, tam, data):
     quando = sep.join(quando)
     alg = 'SHA-256' if nivel == 'A' else 'HMAC-SHA256'
     if lay == 'minimal':
-        lin = ('' if nivel == 'A' else alg + sep) + 'SHA-256: ' + h
-        return [lin + (sep + quando if quando else '')]
+        lin = [(('' if nivel == 'A' else alg + sep) + 'SHA-256: ', 'n'), (H, 'c')]
+        if quando:
+            lin.append((sep + quando, 'n'))
+        return [lin]
     if lay == 'compact':
-        out = [o['appearance.title'] + ('' if nivel == 'A' else sep + alg), 'SHA-256: ' + h]
+        out = [[(o['appearance.title'] + ('' if nivel == 'A' else sep + alg), 'b')],
+               [('SHA-256: ', 'n'), (H, 'c')]]
     else:
-        out = [o['appearance.title'], rot['alg'] + alg, 'SHA-256: ' + h]
+        out = [[(o['appearance.title'], 'b')], [(rot['alg'] + alg, 'n')],
+               [('SHA-256: ', 'n'), (H, 'c')]]
     if quando:
-        out.append((rot['emitido'] if o['appearance.show_date'] else '') + quando)
+        out.append([((rot['emitido'] if o['appearance.show_date'] else '') + quando, 'n')])
     return out
 
 
@@ -1033,14 +1051,14 @@ def linhas(o, nivel, hsh, tam, data):
 
 
 def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONTE,
-            fonte_b=None):
+            fonte_b=None, fonte_c=None):
     """O fluxo de conteúdo do carimbo, no formato 1. Toda conta em Decimal."""
     corpo = dec(o['appearance.font_size'])
     entre = corpo * D('1.25')
     pad = 2 * MM
     ls = linhas(o, nivel, hsh, tam, data)
     neg = titulo_negrito(o)
-    larg_txt = max(largura(t, corpo, neg and i == 0) for i, t in enumerate(ls))
+    larg_txt = max(largura_linha(t, corpo, neg and i == 0) for i, t in enumerate(ls))
     alt_txt = entre * (len(ls) - 1) + corpo
     qr_lado = dec(o['qr.size']) * MM if o['qr.enabled'] else D(0)
     larg = pad + larg_txt + pad + (qr_lado + pad if qr_lado else 0)
@@ -1064,11 +1082,23 @@ def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONT
     if o.get('appearance.layout') is not None:
         # formato 2: texto e QR centrados entre si na altura do quadro
         y -= (alt - 2 * pad - alt_txt) / 2
+    nomes = {'n': fonte, 'b': fonte_b, 'c': fonte_c}
     for i, t in enumerate(ls):
-        f = fonte_b if neg and i == 0 else fonte
-        ops.append(b'BT /' + f + b' ' + num(corpo).encode() + b' Tf ' +
-                   num(s + pad).encode() + b' ' + num(y).encode() + b' Td (' +
-                   winansi(t) + b') Tj ET')
+        if isinstance(t, str):                       # formato 1
+            f = fonte_b if neg and i == 0 else fonte
+            ops.append(b'BT /' + f + b' ' + num(corpo).encode() + b' Tf ' +
+                       num(s + pad).encode() + b' ' + num(y).encode() + b' Td (' +
+                       winansi(t) + b') Tj ET')
+        else:
+            # formato 2: os segmentos num objeto de texto só, trocando a fonte
+            # com Tf; o texto continua de onde o anterior parou
+            op = b'BT'
+            for k, (txt, f) in enumerate(t):
+                op += b' /' + nomes[f] + b' ' + num(corpo).encode() + b' Tf'
+                if k == 0:
+                    op += b' ' + num(s + pad).encode() + b' ' + num(y).encode() + b' Td'
+                op += b' (' + winansi(txt) + b') Tj'
+            ops.append(op + b' ET')
         y -= entre
     if qr_lado:
         conteudo = (o['qr.url'] or '{hash}').replace('{hash}', hsh)
@@ -1131,6 +1161,8 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
     # formato 2, compact e complete: a Helvetica-Bold do título, depois dos
     # objetos do formato 1 -- o formato 1 não aloca nada a mais
     n_fontb = novo() if titulo_negrito(o) else None
+    # formato 2: a Courier do hash, em todos os layouts
+    n_fontc = novo() if formato(o) == 2 else None
     alg = b'/SHA256' if nivel == 'A' else b'/HMAC-SHA256'
     p = params(o)
     dic = [(b'V', str(formato(o)).encode()), (b'Alg', alg), (b'Len', str(tam).encode()),
@@ -1150,7 +1182,8 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
             (b'Type', b'/Page'), (b'Parent', b'%d %d R' % (raiz, doc.gen[raiz])),
             (b'MediaBox', b'[' + b' '.join(num(x).encode() for x in caixa) + b']'),
             (b'Resources', b'<</Font<</' + NOME_FONTE + b' %d 0 R' % n_font +
-             (b'/' + NOME_FONTE + b'B %d 0 R' % n_fontb if n_fontb else b'') + b'>>>>'),
+             (b'/' + NOME_FONTE + b'B %d 0 R' % n_fontb if n_fontb else b'') +
+             (b'/' + NOME_FONTE + b'C %d 0 R' % n_fontc if n_fontc else b'') + b'>>>>'),
             (b'Contents', b'%d 0 R' % n_stamp)])
         r_ents = entradas(doc.obj(raiz))
         # /Kids e /Count podem ser indiretos: a nova versão da raiz os escreve
@@ -1165,6 +1198,7 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
         objs[n_Q] = _stream(b'Q')
         nome_fonte = NOME_FONTE
         nome_b = NOME_FONTE + b'B'
+        nome_c = NOME_FONTE + b'C'
     else:
         oid_pag, ents, h = pags[-1]
         oids_cont = fluxos_conteudo(doc, ents)
@@ -1199,6 +1233,14 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
                 i += 1
                 nome_b = NOME_FONTE + b'B' + str(i).encode()
             f_ents.append((nome_b, b'%d 0 R' % n_fontb))
+        nome_c = None
+        if n_fontc:
+            usados.update({nome_fonte, nome_b})
+            nome_c, i = NOME_FONTE + b'C', 0
+            while nome_c in usados:
+                i += 1
+                nome_c = NOME_FONTE + b'C' + str(i).encode()
+            f_ents.append((nome_c, b'%d 0 R' % n_fontc))
         troca(res, b'Font', dicionario(f_ents))
         troca(ents, b'Resources', dicionario(res))
         # o /Contents é reescrito sempre como array direto dos fluxos, seja ele
@@ -1211,10 +1253,12 @@ def revisao(doc, o, nivel, hsh, mac_hex, data):
         objs[n_Q] = _stream(b'Q')
 
     objs[n_stamp] = _stream(desenho(o, nivel, hsh, tam, data, lv, av, matriz, nome_fonte,
-                                    nome_b))
+                                    nome_b, nome_c))
     objs[n_font] = fonte
     if n_fontb:
         objs[n_fontb] = fonte.replace(b'/Helvetica/', b'/Helvetica-Bold/')
+    if n_fontc:
+        objs[n_fontc] = fonte.replace(b'/Helvetica/', b'/Courier/')
     objs[n_dic] = dicionario(dic)
     troca(cat, b'PLFPDF_Carimbo', b'%d 0 R' % n_dic)
     objs[doc.idx.root] = dicionario(cat)

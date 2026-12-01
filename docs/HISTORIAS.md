@@ -1275,11 +1275,18 @@ com QR Code. As três assinaturas não mudam; entra `appearance.layout` no
 No nível B, o `minimal` começa com `HMAC-SHA256 •`, o título do `compact`
 termina em `• HMAC-SHA256`, e o `complete` diz `Algoritmo: HMAC-SHA256`.
 
-- **Hash completo:** os 64 dígitos hexadecimais, em minúsculas, como texto
-  selecionável — o que se lê na página é o `/Hash`. `show_full_hash` passa a
-  valer `true` no formato 2; `false` só explícito, e então o hash é só uma
-  referência visual. É o hash do **original**: o SHA-256 do arquivo
-  carimbado é outro, porque ele recebeu a revisão.
+- **Hash completo:** os 64 dígitos hexadecimais, em **maiúsculas** e em
+  **Courier** (monoespaçada), sem espaço, separador nem quebra, como texto
+  selecionável no mesmo objeto de texto do rótulo. O resto da linha fica em
+  Helvetica, e a largura do carimbo é calculada com as métricas de cada fonte.
+  `show_full_hash` passa a valer `true` no formato 2; `false` só explícito, e
+  então o hash é só uma referência visual. É o hash do **original**: o
+  SHA-256 do arquivo carimbado é outro, porque ele recebeu a revisão.
+- **Caixa:** a página mostra maiúsculas; o `/Hash`, a canônica, o JSON, o QR
+  e a URL de validação continuam em minúsculas — o contrato não muda. Quem
+  compara o hash lido na página o compara sem distinguir caixa.
+- A revisão do formato 2 leva uma fonte a mais, a Courier, numerada depois da
+  Helvetica-Bold.
 - **Data com milissegundos**, em UTC: `2026-12-01 13:08:45.327 UTC` na
   página e `2026-12-01T13:08:45.327Z` no `/Date`, na canônica, no
   `GetStampInfo` e no `VerifyStamp` — um instante só, capturado uma vez por
@@ -1316,10 +1323,11 @@ layout no `/Params`, ou `/V 2` sem ele, é `INVALID_STAMP`.
 os ajustes acima). Referência em Python implementada e validada: CT-11 (os
 três layouts nos níveis A e B; quadro, QR e negrito conforme o layout;
 contradições recusadas) e CT-12 (hash completo e milissegundos lidos no texto
-da página e iguais ao `/Hash` e ao `/Date`; `.000`; mais de três casas
+da página, com o hash em maiúsculas e em Courier, iguais ao `/Hash` e ao
+`/Date` sem distinguir caixa; `.000`; mais de três casas
 recusadas; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED` no
 nível B; inglês). Os três layouts cabem no A4 retrato nos dois níveis, com o
-hash completo. Os exemplos refeitos aguardam a **segunda aprovação visual**;
+hash completo. Os exemplos refeitos aguardam a **terceira aprovação visual**;
 a porta para o PL/SQL vem depois dela.
 
 ### Dependências e decisões pendentes

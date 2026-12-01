@@ -54,7 +54,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
 python dev/scripts/carimbo_reference/validate.py
 ```
 
-237 verificações, em quatro camadas:
+249 verificações, em quatro camadas:
 
 1. **Vetores oficiais**:
    - SHA-256 do FIPS 180-4: vazio, `abc`, 448 bits e um milhão de `a`;
