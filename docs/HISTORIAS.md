@@ -45,6 +45,7 @@ HU-06  carimbo de integridade; independente, pedido do mantenedor
 HU-07  tabela com paginacao automatica; independente
 HU-08  homologacao APEX; independente, validacao e nao codigo
 HU-09  codificacao das strings de metadados (/Info); correcao, independente
+HU-10  leitura hierarquica dos dicionarios PDF; correcao, a investigar
 ```
 
 HU-00 vinha antes porque podia **mudar o tamanho** da HU-01: se a tabela de
@@ -815,10 +816,10 @@ decisão, não implementação.
 
 ## HU-06 — Carimbo de integridade: hash do arquivo na última página
 
-**Estado:** **implementada** em dezembro/2026 na branch de desenvolvimento,
-sem release: referência em Python aprovada em duas homologações, porta em
-PL/SQL conferida byte a byte contra ela no Oracle 26ai; faltam a medição no
-19c e a decisão do limite operacional · **Iniciativa:**
+**Estado:** **implementada e homologada funcionalmente no Oracle 26ai**
+(formatos 1 e 2), na branch de desenvolvimento, sem release; **aguardando a
+homologação no Oracle 19c**, o limite definitivo e a aprovação da versão
+(proposta: 3.5.0) · **Iniciativa:**
 R-07 · **Prioridade:** P1 (proposta) · **Origem:** pedido do mantenedor, não
 a medição de demanda de setembro.
 
@@ -1248,6 +1249,36 @@ orienta o uso (síncrono até alguns MB, job da aplicação acima disso, ver o
 guia), não um limite menor. **O 19c não foi medido** nem homologado: não há
 19c neste ambiente.
 
+**Formato 2 contra o formato 1**, na mesma rodada e no mesmo banco, layout
+`complete` (o mais pesado, com o QR):
+
+| PDF | Formato | StampPDF A | VerifyStamp A | StampPDF B | VerifyStamp B |
+|-----|---------|-----------:|--------------:|-----------:|--------------:|
+| 1 MB | 1 | 2,87 s | 2,80 s | 5,62 s | 6,02 s |
+| 1 MB | 2 | 3,20 s | 2,95 s | 5,68 s | 6,19 s |
+| 10 MB | 1 | 28,5 s | 31,1 s | 59,3 s | 58,8 s |
+| 10 MB | 2 | 28,6 s | 28,3 s | 57,7 s | 57,7 s |
+
+A diferença fica dentro da variação entre rodadas: o desenho custa
+milissegundos, e o tempo continua sendo o do SHA-256. PGA máxima igual, até
+18,7 MB.
+
+**Suíte completa do projeto no commit `f235711`** (26ai): 422 verificações
+passaram, nenhuma falhou, 2 puladas — as do `test_compat_legado`, sem relação
+com o carimbo; os exemplos do guia, inclusive o dos níveis visuais, rodaram.
+
+**Evidência por critério (Oracle 26ai):**
+
+| Critério | Onde |
+|----------|------|
+| CA-01, CA-02 | amostras de nível A e B produzidas byte a byte pelo Oracle; a chave ausente do PDF e do JSON (`test_carimbo.sql`, seções 2 e 5) |
+| CA-03 | `HASH_MISMATCH`, `STAMP_MODIFIED` (texto e retângulo branco), `LATER_REVISION` (`test_carimbo.sql` seção 3; `homologa_oracle.py`) |
+| CA-04 | `KEY_REQUIRED`, `AUTHENTICATION_FAILED`, `INSUFFICIENT_LEVEL`, -20902 (idem) |
+| CA-05 | xref clássica e em stream, herança, revisão anterior, object streams, indiretos, filtros do próprio PL_FPDF (`homologa_oracle.py`, 111 cenários) |
+| CA-06 | rotações, posição, QR lido pelo zxing-cpp; os três layouts do formato 2, o hash copiável igual ao `/Hash` (`homologa_oracle.py`; CT-11 e CT-12 da referência) |
+| CA-07 | cada código de -20900 a -20907, inclusive um byte acima do limite (`test_carimbo.sql` seção 4) |
+| CA-08 | NLS e fuso diferentes, mesmo arquivo (seção 6); `UNSUPPORTED_FORMAT`; onze amostras dos dois formatos; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED`; medidas acima. **Falta o 19c** |
+
 O que a porta mostrou e voltou para a referência, sem mudar um byte das
 amostras: fluxo de conteúdo com `/Length` indireto; PDF cifrado com object
 streams, que dava -20903 e passou a dar -20904; string hexadecimal no fim de um
@@ -1624,3 +1655,76 @@ na HU-03B.
       alguém mudar de forma visível
 
 **Estimativa:** 1 dia.
+
+---
+
+## HU-10 — Leitura hierárquica dos dicionários PDF
+
+**Estado:** a investigar; dois defeitos já reproduzidos · **Iniciativa:**
+R-19 · **Prioridade:** P1 (proposta) · **Tipo:** correção estrutural.
+
+**Origem:** investigação durante a HU-06, em dezembro/2026. A referência do
+carimbo esbarrou num `/Encrypt` direto no trailer de uma xref em stream: a
+leitura da xref pegava o `/Filter` e o `/Length` da cifra, não os do fluxo.
+O carimbo passou a ler os dicionários pelas entradas de topo e não depende
+mais disso; o resto da leitura de PDF, sim.
+
+**Como** quem carrega, extrai, mescla ou decifra um PDF que a biblioteca não
+gerou,
+**quero** que cada chave seja lida no nível do dicionário a que pertence,
+**para** não ter a página, a cifra ou a xref interpretadas pelo valor de uma
+chave homônima que mora num dicionário aninhado.
+
+### O defeito
+
+`pdf_dict_value` (PL/SQL) e `dict_value` (referências em Python) devolvem a
+**primeira ocorrência** da chave no texto, em qualquer nível. Usos no
+`PL_FPDF.pkb`, fora do carimbo:
+
+| Rotina | Chaves lidas | Funções públicas que passam por ela |
+|--------|--------------|-------------------------------------|
+| `pdf_walk_pages`, `pdf_page_body` | `/Kids`, `/MediaBox`, `/CropBox`, `/Resources`, `/Rotate` | `LoadPDF`, `ExtractPages`, `SplitPDF`, `MergePDFs`, overlays, `OutputModifiedPDF` |
+| `pdf_stream_data`, `pdf_xref_stream`, `pdf_objstm_load` | `/Filter`, `/Length`, `/DecodeParms`, `/W`, `/Index`, `/Size`, `/Type`, `/N`, `/First` | a carga de todo PDF 1.5+ |
+| leitura do trailer (`pdf_src_load`) | `/Root`, `/Info`, `/Prev`, `/XRefStm` | todas as acima |
+| `pdf_assemble` | `/Contents`, `/Resources` | `MergePDFs`, `ExtractPages`, `SplitPDF` |
+
+### Reproduzido no Oracle 26ai, pelas funções públicas
+
+1. **`ExtractPages` perde o `/CropBox` herdado.** Página sem `/CropBox`
+   próprio, herdando `[0 0 300 400]` do `/Pages`, com
+   `/BoxColorInfo<</CropBox<</C[1 0 0]/W 1>>>>` — dicionário de estilo que o
+   próprio padrão define. O `pdf_dict_value` acha o `/CropBox` aninhado, a
+   herança conclui que a página já tem o dela, e a página extraída sai com a
+   página inteira (`0 0 595 842`). Sem o `/BoxColorInfo`, sai certa.
+2. **`DecryptPDF` recusa PDF com `/Encrypt` direto no trailer**
+   (`ORA-20861: Dicionario /Encrypt nao encontrado`), com xref clássica ou em
+   stream — é como o MuPDF grava. `IsEncrypted` e `GetSecurityInfo` leem o
+   mesmo arquivo corretamente. A causa é vizinha, não a mesma: o
+   `sec_encrypt_dict` só aceita `/Encrypt` como referência e procura o objeto
+   pelo texto `n 0 obj`. Fica nesta história porque é a mesma classe de
+   problema — ler o dicionário pelo texto, e não pela estrutura.
+
+### O que falta investigar
+
+- O `/Filter` e o `/Length` de um `/Encrypt` direto no trailer de uma xref em
+  stream: com o item 2 corrigido, conferir se a carga do PDF cifrado lê a
+  xref certa — foi o caso da referência do carimbo.
+- Os demais usos da tabela, um a um, com um PDF que tenha a chave homônima
+  aninhada.
+
+### Critérios de aceite (propostos)
+
+- Os dois defeitos acima reproduzidos em teste pelas funções públicas, e
+  corrigidos: o `/CropBox` herdado preservado no `ExtractPages`; o
+  `DecryptPDF` abrindo o PDF do MuPDF com a senha certa.
+- A leitura de dicionário por entradas de topo — a que o carimbo já usa —
+  como a única do código de leitura, ou uma justificativa para cada exceção.
+- Nenhuma mudança em PDF que hoje sai certo: as amostras e a suíte inteira
+  passando.
+- Testes focados nas funções públicas; sem suíte própria para rotina
+  auxiliar.
+
+### Dependências
+
+Nenhuma. Não muda a HU-06: o carimbo não depende do `pdf_dict_value` para
+ler dicionários.

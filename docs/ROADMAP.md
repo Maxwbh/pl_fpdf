@@ -114,6 +114,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-15 | Conformidade com o PDF 2.0 | `SetPDFVersion('2.0')` existe, mas mudar o cabeçalho não é conformidade | P3 | Alta | — | Proposto | — |
 | R-16 | ZUGFeRD / Factur-X | Documento fiscal híbrido europeu | Backlog | Alta | R-12, R-09 | Proposto | — |
 | R-17 | Preparação para assinatura externa | Deixar o PDF pronto para um componente externo assinar, sem certificado nem chave aqui | — | Média | R-07 | Em análise: decisão do mantenedor | — |
+| R-19 | Leitura hierárquica dos dicionários PDF | Correção: chave homônima aninhada lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | P1 | Média | — | A investigar | [HU-10](HISTORIAS.md#hu-10--leitura-hierárquica-dos-dicionários-pdf) |
 | R-18 | Codificação dos metadados do documento (`/Info`) | Correção: título com "—" ou "€" sai trocado nas propriedades do PDF | — | Baixa | — | Proposto | [HU-09](HISTORIAS.md#hu-09--metadados-do-documento-com-a-codificação-certa) |
 
 **Sobre cada uma, o que a tabela não comporta:**
@@ -348,6 +349,8 @@ enquanto o mantenedor não decidir.
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
 | R-18 / HU-09: prioridade da correção do `/Info` | É pequena e independente; pode entrar em qualquer versão |
+| R-19 / HU-10: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
+| Versão da HU-06 | Proposta: 3.5.0 (a spec já diz `@since 3.5.0`); o roadmap ainda a põe na 3.6.x |
 
 ---
 
