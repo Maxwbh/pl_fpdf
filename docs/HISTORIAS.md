@@ -620,15 +620,21 @@ revisão 1, sem alterar nenhum byte anterior:
   fonte do carimbo acrescentado ao `/Resources`;
 - um dicionário com os dados do carimbo legíveis por máquina — algoritmo,
   nível (A ou B), tamanho da revisão 1 em bytes, hash ou HMAC, data e o texto
-  impresso —, referenciado por uma nova versão do catálogo (`/Root`); o nome
-  da chave fica decidido na referência do passo 2;
+  impresso —, referenciado por uma nova versão do catálogo (`/Root`) pela
+  chave **`/PLFPDF_Carimbo`** (decidido em dez/2026). O prefixo segue a
+  recomendação da ISO 32000 (Anexo E) para chave privada: identifica quem a
+  criou e evita colisão com outra ferramenta que grave um "carimbo" no mesmo
+  catálogo;
 - uma seção xref só com esses objetos, e o trailer com `/Prev` apontando a
   xref da revisão 1, o mesmo `/Root` (na nova versão), o mesmo `/Info` e o
   mesmo `/ID`.
 
-A biblioteca gera xref clássica; PDF carregado pode ter xref em stream. Na
-primeira entrega, a revisão usa o mesmo tipo de xref da revisão 1 **ou**
-recusa a xref em stream com erro claro — decidir na referência, pelo custo.
+A biblioteca gera xref clássica; PDF carregado pode ter xref em stream.
+**Decidido em dez/2026: o PDF com xref em stream é carimbado, não recusado.**
+A revisão do carimbo usa o mesmo tipo de xref da revisão 1 — xref em stream
+depois de xref em stream —, porque a ISO 32000 não garante que leitor siga
+uma xref clássica apontando, por `/Prev`, para uma em stream. A referência do
+passo 2 confere os dois casos no MuPDF e no `qpdf`.
 
 **Passo 4 — a validação reconstrói, não só compara.** Conferir apenas o hash
 da revisão 1 **não basta**: a revisão 2 também pode mudar a página — um
@@ -693,7 +699,8 @@ chama informar.
       sem erro, hash igual ao do `hashlib`
 - [ ] O PDF carimbado tem a revisão 1 **idêntica**, byte a byte, ao PDF de
       entrada
-- [ ] `VerifyStamp` válido no arquivo recém-carimbado, nos níveis A e B
+- [ ] `VerifyStamp` válido no arquivo recém-carimbado, nos níveis A e B,
+      com a revisão 1 em xref clássica **e** em xref em stream
 - [ ] `VerifyStamp` inválido, com motivo, em cada caso do "Como testar"
 - [ ] A chave do nível B não aparece em nenhuma mensagem de erro
 - [ ] `StampPDF`, `GetStampInfo` e `VerifyStamp` documentados em Javadoc,
@@ -714,8 +721,8 @@ Cada caso abaixo deve dar **inválido**, com um motivo que diga qual foi:
 
 E os positivos: o recém-carimbado valida; o mesmo PDF carimbado duas vezes
 com a mesma data sai byte a byte igual; o carimbo aparece na última página no
-MuPDF e no navegador; o PDF de entrada com xref em stream é carimbado ou
-recusado conforme a decisão do passo 3.
+MuPDF e no navegador; o PDF de entrada com xref em stream é carimbado com
+revisão em xref em stream, e valida.
 
 **Estimativa:** 8 a 11 dias — 2 a 3 para SHA-256 e HMAC com os vetores, 4 a
 6 para a revisão incremental, a reconstrução e as duas APIs, 2 para testes e

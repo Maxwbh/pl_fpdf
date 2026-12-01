@@ -338,7 +338,7 @@ alteração da página.
 | Feature | Status |
 |---------|--------|
 | SHA-256 e HMAC-SHA256 em PL/SQL sobre BLOB, sem `DBMS_CRYPTO` | Pendente |
-| Revisão incremental com o carimbo na última página (texto e QR opcional) | Pendente |
+| Revisão incremental com o carimbo na última página (texto e QR opcional), também sobre PDF com xref em stream; dados no catálogo sob `/PLFPDF_Carimbo` | Pendente |
 | `StampPDF` — nível A (hash) e nível B (HMAC com chave de quem chama) | Pendente |
 | `VerifyStamp` — confere hash ou HMAC e reconstrói a revisão do carimbo | Pendente |
 | Nível C (registro de emissão e página de validação) | **Fora da biblioteca**: sistema de quem usa; a biblioteca só devolve os dados e imprime a URL recebida |
