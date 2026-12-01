@@ -212,6 +212,11 @@ def _fim_valor(t, i):
                 continue
             if t[i:i + 1] == b'(':
                 i = _fim_valor(t, i); continue
+            if t[i:i + 1] == b'<':
+                # string hexadecimal: sem pular, o '>' dela somado ao '>>' do
+                # fim do dicionário fechava o aninhamento um nível cedo
+                # (<</O <AB…ED>>>, o /Encrypt direto num trailer)
+                i = _fim_valor(t, i); continue
             i += 1
         return n
     if c == b'[':
@@ -220,7 +225,7 @@ def _fim_valor(t, i):
             ch = t[i:i + 1]
             if ch == b'(':
                 i = _fim_valor(t, i); continue
-            if t[i:i + 2] == b'<<':
+            if t[i:i + 2] == b'<<' or ch == b'<':
                 i = _fim_valor(t, i); continue
             if ch == b'[':
                 nivel += 1
@@ -317,6 +322,18 @@ class Doc(object):
 
     def __init__(self, dados):
         self.dados = dados
+        # A xref primeiro, sem abrir os object streams: num PDF cifrado eles
+        # vêm cifrados, e abri-los antes de olhar o /Encrypt transformava
+        # "cifrado" (-20904) em "malformado" (-20903).
+        # Os trailers são lidos por entradas(), que respeita o aninhamento: a
+        # leitura da xref pega o PRIMEIRO /Filter do dicionário, e num trailer
+        # com /Encrypt direto esse é o /Filter /Standard da cifra.
+        try:
+            trailers = [t for _, _, t, _ in cadeia(dados)]
+        except Exception as e:                                      # noqa: BLE001
+            erro(-20903, 'PDF malformado: %s' % e)
+        if any(valor(t, b'Encrypt') is not None for t in trailers):
+            erro(-20904, 'PDF cifrado')
         try:
             self.idx = X.indexar(dados)
         except Exception as e:                                      # noqa: BLE001
@@ -334,7 +351,24 @@ class Doc(object):
         return entradas(dic[dic.index(b'<<'):])
 
     def obj(self, oid):
-        return X.corpo(self.dados, self.idx, oid)
+        """Texto do objeto, sem o cabeçalho; num fluxo, só o dicionário.
+
+        Não passa pelo /Length: o dicionário termina no 'stream', e exigir o
+        tamanho do payload para lê-lo recusava /Length indireto.
+        """
+        if oid in self.idx.corpos:
+            return self.idx.corpos[oid]
+        e = self.idx.xref.get(oid)
+        if e is None or e.tipo != 1:
+            raise X.ErroXref('objeto %d ausente da xref' % oid)
+        cab = self.dados[e.a:e.a + 65536]
+        ps, pe = cab.find(b'stream'), cab.find(b'endobj')
+        if pe < 0 and ps < 0:
+            raise X.ErroXref('endobj nao encontrado no objeto %d' % oid)
+        fim = ps if ps >= 0 and (pe < 0 or ps < pe) else pe
+        dic = cab[:fim]
+        i = dic.find(b'obj')
+        return dic[i + 3:].strip() if i >= 0 else dic.strip()
 
     def resolve(self, v):
         """O valor, ou o objeto apontado se o valor for SÓ uma referência.
@@ -444,17 +478,42 @@ def fluxos_conteudo(doc, ents):
             erro(-20903, '/Contents aponta objeto %d inexistente' % oid)
         if e.tipo != 1:                     # dentro de object stream: não é fluxo
             erro(-20903, '/Contents aponta objeto %d que não é fluxo' % oid)
-        dic, _ = X.corpo_do_objeto(doc.dados, e.a)
-        if not doc.dados[e.a + len(dic):].startswith(b'stream'):
-            erro(-20903, '/Contents aponta objeto %d que não é fluxo' % oid)
+        fluxo(doc, oid)                     # recusa o que não é fluxo
     return oids
+
+
+def fluxo(doc, oid):
+    """(dicionário, payload cru) do fluxo `oid`, com /Length direto ou indireto.
+
+    A leitura da xref (X.corpo_do_objeto) recusa /Length indireto, e com
+    razão: lá a xref ainda não existe. Num fluxo de conteúdo ela existe, e
+    /Length indireto é comum (pdfTeX, Word) -- recusá-lo recusava a página.
+    """
+    d = doc.dados
+    e = doc.idx.xref[oid]
+    cab = d[e.a:e.a + 65536]
+    ps, pe = cab.find(b'stream'), cab.find(b'endobj')
+    if ps < 0 or 0 <= pe < ps:
+        erro(-20903, '/Contents aponta objeto %d que não é fluxo' % oid)
+    dic = cab[:ps]
+    v = X.dict_value(dic, b'/Length')
+    if v is None:
+        erro(-20903, 'fluxo %d sem /Length' % oid)
+    n = numero(doc, v)
+    if n < 0 or n != int(n):
+        erro(-20903, '/Length inválido no fluxo %d' % oid)
+    ini = e.a + ps + 6
+    ini += 2 if d[ini:ini + 2] == b'\r\n' else (1 if d[ini:ini + 1] in (b'\r', b'\n') else 0)
+    if ini + int(n) > len(d):
+        erro(-20903, 'fluxo %d passa do fim do arquivo' % oid)
+    return dic, d[ini:ini + int(n)]
 
 
 def _conteudo(doc, oids):
     """Bytes decodificados dos fluxos de conteúdo, concatenados."""
     out = b''
     for oid in oids:
-        dic, dados = X.corpo_do_objeto(doc.dados, doc.idx.xref[oid].a)
+        dic, dados = fluxo(doc, oid)
         try:
             out += X.descomprimir(dic, dados) + b'\n'
         except Exception:                                          # noqa: BLE001
@@ -1086,9 +1145,7 @@ def stamp_pdf(pdf, options=None, key=None):
     if len(pdf) > LIMITE:
         erro(-20907, 'PDF acima do limite operacional')
     o = opcoes(options)
-    doc = Doc(pdf)
-    if doc.idx.encrypt is not None:
-        erro(-20904, 'PDF cifrado')
+    doc = Doc(pdf)                                  # -20904 se cifrado
     try:
         assinado = tem_assinatura(doc)
     except ErroCarimbo:
@@ -1129,13 +1186,14 @@ def stamp_pdf(pdf, options=None, key=None):
 _FECHO = rb'startxref[ \t\r\n\x0c\x00]+(\d+)[ \t\r\n\x0c\x00]+%%EOF(?:\r\n|\r|\n)?'
 
 
-def fins_de_revisao(d):
-    """Onde termina cada revisão, da mais antiga para a mais nova.
+def cadeia(d):
+    """As revisões do arquivo pela cadeia de /Prev, da mais nova para a mais
+    antiga: [(offset da xref, 'tabela'|'stream', trailer, fim da revisão)].
 
-    Não é toda ocorrência de `%%EOF`: esses bytes aparecem dentro de fluxos e
-    strings. Uma revisão é uma seção de xref da cadeia de `/Prev`, e termina
-    no `startxref <offset dela> %%EOF` que vem depois dela. A cadeia começa no
-    ÚLTIMO fecho completo do arquivo; o que vier depois dele não é revisão.
+    Começa no ÚLTIMO fecho completo `startxref <n> %%EOF` do arquivo; o que
+    vier depois dele não é revisão. Cada revisão termina no fecho que vem
+    depois da seção dela e aponta para ela -- não em qualquer %%EOF, que pode
+    estar dentro de um fluxo ou de uma string.
 
     Levanta ValueError se a cadeia não se lê.
     """
@@ -1143,12 +1201,13 @@ def fins_de_revisao(d):
     if not fechos:
         raise ValueError('nenhum startxref … %%EOF')
     off = int(fechos[-1].group(1))
-    fins, vistos = [], set()
+    out, vistos = [], set()
     while off is not None:
         if off in vistos or len(vistos) >= X.MAX_SECOES or off >= len(d):
             raise ValueError('cadeia de /Prev inválida')
         vistos.add(off)
         if d[off:off + 4] == b'xref':
+            tipo = 'tabela'
             t = d.find(b'trailer', off)
             if t < 0:
                 raise ValueError('xref sem trailer em %d' % off)
@@ -1157,21 +1216,37 @@ def fins_de_revisao(d):
             trailer = entradas(tr[:_fim_valor(tr, 0)])
             depois = ini_tr + _fim_valor(tr, 0)
         else:
-            dic, dados = X.corpo_do_objeto(d, off)
-            if X.dict_value(dic, b'/Type') != b'/XRef':
-                raise ValueError('objeto em %d não é /Type /XRef' % off)
+            # o dicionário pelas entradas de topo: a leitura da xref pega o
+            # primeiro /Length que aparece, e num /Encrypt direto ele é o
+            # tamanho da chave, não o do fluxo
+            tipo = 'stream'
+            cab = d[off:off + 65536]
+            ps = cab.find(b'stream')
+            if ps < 0:
+                raise ValueError('xref em stream sem stream em %d' % off)
+            dic = cab[:ps]
             trailer = entradas(dic[dic.index(b'<<'):])
-            ini = off + len(dic) + 6                    # depois de 'stream'
+            if valor(trailer, b'Type') != b'/XRef':
+                raise ValueError('objeto em %d não é /Type /XRef' % off)
+            tam = valor(trailer, b'Length')
+            if tam is None or not re.fullmatch(rb'\d+', tam):
+                raise ValueError('xref em stream sem /Length direto em %d' % off)
+            ini = off + ps + 6                          # depois de 'stream'
             ini += 2 if d[ini:ini + 2] == b'\r\n' else (1 if d[ini:ini + 1] in b'\r\n' else 0)
-            depois = ini + len(dados)
+            depois = ini + int(tam)
         fecho = next((m for m in fechos if m.start() >= depois and int(m.group(1)) == off),
                      None)
         if fecho is None:
             raise ValueError('revisão em %d sem startxref … %%EOF' % off)
-        fins.append(fecho.end())
+        out.append((off, tipo, trailer, fecho.end()))
         prev = valor(trailer, b'Prev')
         off = int(prev) if prev is not None else None
-    return sorted(set(fins))
+    return out
+
+
+def fins_de_revisao(d):
+    """Onde termina cada revisão, da mais antiga para a mais nova."""
+    return sorted(set(f for _, _, _, f in cadeia(d)))
 
 
 def _so_espaco(b):

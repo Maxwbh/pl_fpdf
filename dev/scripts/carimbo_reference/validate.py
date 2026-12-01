@@ -710,10 +710,28 @@ def ct08():
         check(r == 'INVALID_STAMP', '%s: INVALID_STAMP (deu %s)' % (rotulo, r))
 
 
+def ct09():
+    print('CT-09 — /Length indireto no conteúdo; cifrado com object streams')
+    texto = b'BT /F1 14 Tf 72 742 Td (Length indireto) Tj ET\n'
+    p = pagina_unica(b'', extra={5: b'<</Length 6 0 R>>stream\n' + texto + b'\nendstream',
+                                 6: b'%d' % len(texto)})
+    emite_e_confere(p, {}, 'fluxo da página com /Length indireto (pdfTeX, Word)')
+    cif = pymupdf.open(stream=pdf_classico()).tobytes(
+        use_objstms=1, garbage=1, encryption=pymupdf.PDF_ENCRYPT_AES_256,
+        user_pw='u', owner_pw='o')
+    check(b'/ObjStm' in cif and b'/Encrypt<<' in cif,
+          'o arquivo tem object streams e o /Encrypt direto no trailer')
+    ents = C.entradas(b'<</A <</O <AB>>>/B 1>>')
+    check(ents == [(b'A', b'<</O <AB>>>'), (b'B', b'1')],
+          'hexadecimal no fim de dicionário aninhado não fecha o nível cedo')
+    check(recusa(-20904, C.stamp_pdf, cif, {'date': DATA}),
+          'cifrado com object streams: -20904, não -20903')
+
+
 def main():
     vetores()
     ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
-    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08()
+    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09()
     print()
     if FALHAS:
         print('%d falha(s)' % len(FALHAS))

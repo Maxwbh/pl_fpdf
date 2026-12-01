@@ -54,7 +54,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
 python dev/scripts/carimbo_reference/validate.py
 ```
 
-159 verificações, em quatro camadas:
+163 verificações, em quatro camadas:
 
 1. **Vetores oficiais**:
    - SHA-256 do FIPS 180-4: vazio, `abc`, 448 bits e um milhão de `a`;
@@ -75,7 +75,7 @@ python dev/scripts/carimbo_reference/validate.py
    - o limite do nível A, deixado explícito: quem recalcula o hash e reescreve
      o dicionário passa, que é o que o nível A promete;
    - cada recusa de `stamp_pdf`, inclusive o arquivo um byte acima do limite.
-4. **Os ajustes das homologações (CT-01 a CT-08)**. Rodados contra o código
+4. **Os ajustes das homologações (CT-01 a CT-09)**. Rodados contra o código
    anterior a cada ajuste, todos falham, menos o CT-03, que passava por
    acaso e fica como guarda da leitura pela cadeia:
    - números fracionários (8.125, 20.555) emitidos e verificados;
@@ -91,7 +91,9 @@ python dev/scripts/carimbo_reference/validate.py
    - imagem inline com `EI` dentro dos dados, ASCIIHex, `/L`, e as ambíguas
      recusadas; assinatura dentro de object stream comprimido, e a palavra
      `/ByteRange` num texto, que não é assinatura; cada campo do dicionário
-     fora do domínio dando `INVALID_STAMP`, sem exceção.
+     fora do domínio dando `INVALID_STAMP`, sem exceção;
+   - fluxo de conteúdo com `/Length` indireto; PDF cifrado com object streams
+     e `/Encrypt` direto no trailer, recusado com -20904.
 
 Dependências: `pymupdf`, `zxing-cpp`, `pillow` e os executáveis `qpdf` e
 `openssl`.
@@ -176,4 +178,10 @@ memória e o tempo nos quatro tamanhos do CA-08; o valor definitivo do
   positivo; `/Date` que existe no calendário; `/Params` com as opções que o
   `StampPDF` escreveria, no domínio delas e na forma arredondada. Fora disso,
   `INVALID_STAMP`, nunca exceção.
+- **Dicionário lido pelas entradas de topo**: string literal, string
+  hexadecimal e dicionário aninhado são pulados inteiros. Um `<AB>` no fim de
+  um dicionário aninhado fecha só a string, não o nível — e o `/Filter` ou o
+  `/Length` de um `/Encrypt` direto no trailer não são os do fluxo.
+- **`/Length` do fluxo de conteúdo** pode ser indireto; o do `/Encrypt` é
+  conferido nos trailers antes de qualquer object stream ser aberto (-20904).
 - **Comparação de hash e MAC em tempo constante**.
