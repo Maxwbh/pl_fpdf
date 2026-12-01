@@ -424,7 +424,7 @@ def ca08():
 # ─────────────────── ajustes da homologação (REF-01 a REF-06) ──────────────────
 def emite_e_confere(orig, op, rotulo, chave=None):
     """Carimba, confere no qpdf e no VerifyStamp. Devolve o arquivo final."""
-    final, _ = C.stamp_pdf(orig, dict(op, date=DATA), chave)
+    final, _ = C.stamp_pdf(orig, dict({'date': DATA}, **op), chave)
     r = C.verify_stamp(final, chave)['reason']
     check(qpdf_ok(final) and r == 'OK', '%s: qpdf e OK (deu %s)' % (rotulo, r))
     return final
@@ -790,6 +790,49 @@ def ct11():
                            'qr': {'enabled': True, 'size': 25}}, 'complete com quadro e QR explícitos, coerentes')
 
 
+def ct12():
+    print('CT-12 — formato 2: milissegundos, hash completo e idioma')
+    orig = pdf_classico()
+    h = hashlib.sha256(orig).hexdigest()
+    D2 = '2026-12-01T13:08:45.327Z'
+    for lay in ('minimal', 'compact', 'complete'):
+        for chave in (None, CHAVE):
+            f = emite_e_confere(orig, {'appearance': {'layout': lay}, 'date': D2},
+                                '%s, nível %s, A4 retrato' % (lay, 'B' if chave else 'A'), chave)
+            txt = pymupdf.open(stream=f)[-1].get_text().replace('\n', ' ')
+            check(('SHA-256: ' + h) in txt and '2026-12-01 13:08:45.327 UTC' in txt,
+                  '%s: o texto extraído traz o SHA-256 inteiro e os milissegundos' % lay)
+            check(b'/Hash (' + h.encode() + b')' in f and b'/Date (' + D2.encode() + b')' in f,
+                  '%s: /Hash e /Date iguais ao que se lê na página' % lay)
+    f, info = C.stamp_pdf(orig, {'appearance': {'layout': 'compact'}, 'date': '2026-12-01T13:08:45Z'})
+    check(info['issued_at'] == '2026-12-01T13:08:45.000Z', 'date sem milissegundos vira .000')
+    check(recusa(-20901, C.stamp_pdf, orig, {'appearance': {'layout': 'compact'},
+                                             'date': '2026-12-01T13:08:45.3271Z'}),
+          'date com mais de três casas: -20901, sem arredondar')
+    f, info = C.stamp_pdf(orig, {'appearance': {'layout': 'compact'}})
+    check(re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z', info['issued_at']) is not None,
+          'sem date: o instante da chamada, com milissegundos')
+    a1, info1 = C.stamp_pdf(orig, {'date': DATA})
+    check(info1['issued_at'] == DATA, 'formato 1: a data continua sem milissegundos')
+    b, _ = C.stamp_pdf(orig, {'appearance': {'layout': 'complete'}, 'date': D2}, CHAVE)
+    r = C.verify_stamp(b.replace(b'/Date (2026-12-01T13:08:45.327Z)',
+                                 b'/Date (2026-12-01T13:08:45.328Z)', 1), CHAVE)['reason']
+    check(r == 'AUTHENTICATION_FAILED', 'nível B: um milissegundo a mais no /Date é pego (%s)' % r)
+    f = emite_e_confere(orig, {'appearance': {'layout': 'complete', 'language': 'en'}, 'date': D2},
+                        'complete em inglês, nível B', CHAVE)
+    txt = pymupdf.open(stream=f)[-1].get_text()
+    check('Integrity stamp' in txt and 'Algorithm: HMAC-SHA256' in txt and 'Issued at:' in txt,
+          'inglês: título, algoritmo e emissão')
+    check(b'/appearance.language (en)' in f, 'o idioma vai no /Params')
+    check(recusa(-20901, C.stamp_pdf, orig, {'appearance': {'layout': 'compact', 'language': 'es'}}),
+          'idioma fora de pt-BR e en: -20901')
+    check(recusa(-20901, C.stamp_pdf, orig, {'appearance': {'language': 'en'}}),
+          'idioma sem layout (formato 1 não tem idioma): -20901')
+    f, _ = C.stamp_pdf(orig, {'appearance': {'layout': 'compact', 'show_full_hash': False}, 'date': D2})
+    check((h[:8] + '\u2026' + h[-8:]) in pymupdf.open(stream=f)[-1].get_text(),
+          'show_full_hash false explícito: hash abreviado')
+
+
 def V_pagina(conteudo, extra):
     return pagina_unica(conteudo, extra=extra)
 
@@ -797,7 +840,7 @@ def V_pagina(conteudo, extra):
 def main():
     vetores()
     ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
-    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09(); ct10(); ct11()
+    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09(); ct10(); ct11(); ct12()
     print()
     if FALHAS:
         print('%d falha(s)' % len(FALHAS))

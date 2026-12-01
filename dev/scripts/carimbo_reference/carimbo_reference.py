@@ -59,6 +59,13 @@ from qr_reference import make_qr                                   # noqa: E402
 FORMATO = 1                    # sem appearance.layout: o formato 1, congelado
 FORMATOS = (1, 2)              # com appearance.layout: o formato 2 (níveis visuais)
 LAYOUTS = ('minimal', 'compact', 'complete')
+# formato 2: os rótulos fixos, por idioma; o título é configurável
+ROTULOS = {
+    'pt-BR': {'titulo': 'Carimbo de integridade', 'alg': 'Algoritmo: ',
+              'emitido': 'Emitido em: '},
+    'en':    {'titulo': 'Integrity stamp', 'alg': 'Algorithm: ',
+              'emitido': 'Issued at: '},
+}
 # Decimal com folga: as contas são frações de denominador pequeno (mm -> pt,
 # módulos do QR), e com 50 dígitos nenhuma delas cai perto o bastante de uma
 # meia-unidade para o arredondamento final divergir do NUMBER do Oracle.
@@ -742,6 +749,7 @@ PADRAO = {
     'placement': 'last_page',
     'position': None,
     'appearance.layout': None,
+    'appearance.language': None,
     'appearance.title': 'Carimbo de integridade',
     'appearance.font': 'Helvetica',
     'appearance.font_size': D(8),
@@ -755,7 +763,7 @@ PADRAO = {
 }
 NUMERO = (int, float, decimal.Decimal)
 TIPOS = {
-    'placement': str, 'appearance.layout': str, 'appearance.title': str,
+    'placement': str, 'appearance.layout': str, 'appearance.language': str, 'appearance.title': str,
     'appearance.font': str,
     'appearance.font_size': NUMERO, 'appearance.show_date': bool,
     'appearance.show_size': bool, 'appearance.show_full_hash': bool,
@@ -766,9 +774,11 @@ TIPOS = {
 GRUPOS = ('appearance', 'qr', 'position')
 
 
-def data_valida(s):
-    """AAAA-MM-DDTHH:MI:SSZ com componentes que existem no calendário."""
-    m = re.fullmatch(r'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)Z', s)
+def data_valida(s, ms=False):
+    """AAAA-MM-DDTHH:MI:SSZ (formato 1) ou AAAA-MM-DDTHH:MI:SS.sssZ (formato
+    2, milissegundos), com componentes que existem no calendário."""
+    m = re.fullmatch(r'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)'
+                     + (r'\.\d{3}Z' if ms else 'Z'), s)
     if m is None:
         return False
     try:
@@ -821,6 +831,8 @@ def opcoes(op):
         erro(-20901, 'placement deve ser last_page ou new_page')
     if o['appearance.layout'] is not None:
         _layout(o, plano)
+    elif 'appearance.language' in plano:
+        erro(-20901, 'appearance.language só existe com appearance.layout')
     for k in ('appearance.title',):
         winansi(o[k])                          # recusa com -20901 o que não é WinAnsi
     if o['appearance.font'] != 'Helvetica':
@@ -838,9 +850,17 @@ def opcoes(op):
         if o['position'][0] < 0 or o['position'][1] < 0:
             erro(-20901, 'position fora da página')
     if 'date' in plano:
-        if not data_valida(plano['date']):
+        d = plano['date']
+        if o['appearance.layout'] is not None:
+            # formato 2: milissegundos; sem eles, .000; mais casas, recusa --
+            # nunca arredondar em silêncio
+            if re.fullmatch(r'.{19}Z', d):
+                d = d[:19] + '.000Z'
+            if not data_valida(d, ms=True):
+                erro(-20901, 'date deve ser AAAA-MM-DDTHH:MI:SSZ ou AAAA-MM-DDTHH:MI:SS.sssZ')
+        elif not data_valida(d):
             erro(-20901, 'date deve ser uma data válida AAAA-MM-DDTHH:MI:SSZ')
-        o['date'] = plano['date']
+        o['date'] = d
     return o
 
 
@@ -860,6 +880,14 @@ def _layout(o, plano):
     if lay == 'minimal' and 'appearance.title' in plano:
         erro(-20901, 'o layout minimal não tem título')
     o['appearance.border'], o['qr.enabled'] = quadro, qr
+    lang = o['appearance.language'] = plano.get('appearance.language', 'pt-BR')
+    if lang not in ROTULOS:
+        erro(-20901, 'appearance.language deve ser pt-BR ou en')
+    if 'appearance.title' not in plano:
+        o['appearance.title'] = ROTULOS[lang]['titulo']
+    # formato 2: o SHA-256 inteiro, que é o que se confere; abreviado só pedido
+    if 'appearance.show_full_hash' not in plano:
+        o['appearance.show_full_hash'] = True
     # nos layouts o tamanho só aparece se pedido: o padrão é a data
     if 'appearance.show_size' not in plano:
         o['appearance.show_size'] = False
@@ -959,27 +987,27 @@ def largura(texto, corpo, negrito=False):
 
 
 def _linhas_layout(o, nivel, h, tam, data):
-    """Formato 2: o texto de cada nível visual. A geometria é a do formato 1;
-    o separador é o ponto de lista (•), e a data, ISO em UTC."""
+    """Formato 2: o texto de cada nível visual. A data vai com segundos e
+    milissegundos, em UTC; o separador é o ponto de lista (•)."""
     lay = o['appearance.layout']
+    rot = ROTULOS[o['appearance.language']]
     sep = ' \u2022 '
     quando = []
     if o['appearance.show_date']:
-        quando.append(data[:10] + ' ' + data[11:16] + ' UTC')
+        quando.append(data[:10] + ' ' + data[11:23] + ' UTC')
     if o['appearance.show_size']:
         quando.append('%d bytes' % tam)
     quando = sep.join(quando)
-    emitido = (('Emitido em: ' if o['appearance.show_date'] else '') + quando) if quando else None
+    alg = 'SHA-256' if nivel == 'A' else 'HMAC-SHA256'
     if lay == 'minimal':
-        lin = 'Integridade: ' + ('SHA-256 ' if nivel == 'A' else 'HMAC-SHA256' + sep + 'SHA-256 ') + h
+        lin = ('' if nivel == 'A' else alg + sep) + 'SHA-256: ' + h
         return [lin + (sep + quando if quando else '')]
-    out = [o['appearance.title']]
     if lay == 'compact':
-        out.append(('SHA-256: ' if nivel == 'A' else 'HMAC-SHA256' + sep + 'SHA-256: ') + h)
+        out = [o['appearance.title'] + ('' if nivel == 'A' else sep + alg), 'SHA-256: ' + h]
     else:
-        out += ['Algoritmo: ' + ('SHA-256' if nivel == 'A' else 'HMAC-SHA256'), 'Hash: ' + h]
-    if emitido:
-        out.append(emitido)
+        out = [o['appearance.title'], rot['alg'] + alg, 'SHA-256: ' + h]
+    if quando:
+        out.append((rot['emitido'] if o['appearance.show_date'] else '') + quando)
     return out
 
 
@@ -1033,6 +1061,9 @@ def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONT
     if o['appearance.border']:
         ops.append(b'0.5 w ' + b' '.join(num(x).encode() for x in (s, base, larg, alt)) + b' re S')
     y = topo - pad - corpo
+    if o.get('appearance.layout') is not None:
+        # formato 2: texto e QR centrados entre si na altura do quadro
+        y -= (alt - 2 * pad - alt_txt) / 2
     for i, t in enumerate(ls):
         f = fonte_b if neg and i == 0 else fonte
         ops.append(b'BT /' + f + b' ' + num(corpo).encode() + b' Tf ' +
@@ -1046,6 +1077,8 @@ def desenho(o, nivel, hsh, tam, data, larg_vis, alt_vis, matriz, fonte=NOME_FONT
         mod = qr_lado / (n + 8)
         x0 = s + larg - pad - qr_lado + 4 * mod
         y0 = base + pad + 4 * mod
+        if o.get('appearance.layout') is not None:
+            y0 += (alt - 2 * pad - qr_lado) / 2
         for r in range(n):
             c = 0
             while c < n:
@@ -1282,8 +1315,11 @@ def _faixas(oids):
 
 
 # ─────────────────────────────── API ──────────────────────────────────────────
-def agora():
-    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+def agora(ms=False):
+    t = datetime.datetime.now(datetime.timezone.utc)
+    if ms:
+        return t.strftime('%Y-%m-%dT%H:%M:%S.') + '%03dZ' % (t.microsecond // 1000)
+    return t.strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
 def stamp_pdf(pdf, options=None, key=None):
@@ -1310,7 +1346,7 @@ def stamp_pdf(pdf, options=None, key=None):
     if valor(cat, b'PLFPDF_Carimbo') is not None:
         erro(-20905, 'PDF já carimbado')
     nivel = 'B' if key is not None else 'A'
-    data = o.pop('date', None) or agora()
+    data = o.pop('date', None) or agora(formato(o) == 2)
     hsh = hashlib.sha256(pdf).hexdigest()
     p = params(o)
     m = mac(key, canonica(formato(o), 'HMAC-SHA256', len(pdf), hsh, data, p), pdf) \
@@ -1432,7 +1468,7 @@ def dicionario_do_carimbo(dic, ver=FORMATO):
     if not _HEX64.fullmatch(hsh):
         raise ValueError('/Hash não é SHA-256 em hexadecimal minúsculo')
     data = ler_literal(valor(dic, b'Date'))
-    if not data_valida(data):
+    if not data_valida(data, ms=(ver == 2)):
         raise ValueError('/Date inválida')
     m_decl = None
     if nivel == 'B':

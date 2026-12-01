@@ -1270,12 +1270,28 @@ com QR Code. As três assinaturas não mudam; entra `appearance.layout` no
 | Quadro | não | sim | sim |
 | QR Code | não | não | sim, à direita |
 | Título | não | sim, em negrito | sim, em negrito |
-| Texto | `Integridade: SHA-256 <hash> • <data>` | título; `SHA-256: <hash>`; `Emitido em: <data>` | título; `Algoritmo: …`; `Hash: <hash>`; `Emitido em: <data>` |
+| Texto | `SHA-256: <hash> • <data>` | título; `SHA-256: <hash>`; `Emitido em: <data>` | título; `Algoritmo: …`; `SHA-256: <hash>`; `Emitido em: <data>` |
 
-No nível B, o algoritmo aparece como `HMAC-SHA256 • SHA-256` nas linhas do
-`minimal` e do `compact`, e como `Algoritmo: HMAC-SHA256` no `complete`. A
-data é ISO, em UTC (`2026-12-01 13:08 UTC`); o tamanho só aparece com
-`show_size`.
+No nível B, o `minimal` começa com `HMAC-SHA256 •`, o título do `compact`
+termina em `• HMAC-SHA256`, e o `complete` diz `Algoritmo: HMAC-SHA256`.
+
+- **Hash completo:** os 64 dígitos hexadecimais, em minúsculas, como texto
+  selecionável — o que se lê na página é o `/Hash`. `show_full_hash` passa a
+  valer `true` no formato 2; `false` só explícito, e então o hash é só uma
+  referência visual. É o hash do **original**: o SHA-256 do arquivo
+  carimbado é outro, porque ele recebeu a revisão.
+- **Data com milissegundos**, em UTC: `2026-12-01 13:08:45.327 UTC` na
+  página e `2026-12-01T13:08:45.327Z` no `/Date`, na canônica, no
+  `GetStampInfo` e no `VerifyStamp` — um instante só, capturado uma vez por
+  emissão. `date` sem milissegundos vira `.000`; com mais de três casas é
+  recusada (-20901), sem arredondar.
+- **Idioma:** `appearance.language`, `pt-BR` (padrão) ou `en`; vai no
+  `/Params` e na canônica. Rótulos e título padrão no idioma (`Carimbo de
+  integridade`/`Integrity stamp`, `Algoritmo`/`Algorithm`,
+  `Emitido em`/`Issued at`). Sem layout não há idioma: o formato 1 não muda.
+- No `complete`, o texto e o QR ficam centrados entre si na altura do quadro;
+  o quadro tem a largura do conteúdo, alinhado à esquerda; fonte de 8 pt.
+- O tamanho do arquivo só aparece com `show_size`.
 
 **Compatibilidade.** O formato 1 está congelado e não muda: chamada sem
 `appearance.layout` emite o formato 1, com os mesmos bytes, e as amostras
@@ -1296,22 +1312,15 @@ layout no `/Params`, ou `/V 2` sem ele, é `INVALID_STAMP`.
 - geometria, posição, rotação, página adicional e a recusa do que não cabe
   são as do formato 1, sem mudança.
 
-**Estado:** referência em Python implementada e validada (cenário CT-11:
-os três layouts nos níveis A e B, quadro, QR e negrito conforme o layout, QR
-lido pelo zxing-cpp, contradições recusadas). Três exemplos em PDF, do mesmo
-original, mesma data e nível B, aguardam a **aprovação visual do
-mantenedor**. A porta para o PL/SQL só começa depois dela.
-
-**Pontos para a aprovação visual:**
-
-1. O hash sai em minúsculas e com reticências (`2041635d…b50894e4`), como no
-   `/Hash` e no QR; o exemplo do pedido mostrava maiúsculas.
-2. O quadro tem a largura do texto, à esquerda; no exemplo do pedido ele
-   ocupava a largura da página.
-3. No `complete`, o QR de 20 mm é mais alto que as quatro linhas, e sobra
-   espaço embaixo do texto.
-4. Os rótulos (`Integridade`, `Emitido em`, `Algoritmo`) são em português,
-   fixos; só o título é configurável.
+**Estado:** estrutura visual aprovada pelo mantenedor (primeira rodada, com
+os ajustes acima). Referência em Python implementada e validada: CT-11 (os
+três layouts nos níveis A e B; quadro, QR e negrito conforme o layout;
+contradições recusadas) e CT-12 (hash completo e milissegundos lidos no texto
+da página e iguais ao `/Hash` e ao `/Date`; `.000`; mais de três casas
+recusadas; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED` no
+nível B; inglês). Os três layouts cabem no A4 retrato nos dois níveis, com o
+hash completo. Os exemplos refeitos aguardam a **segunda aprovação visual**;
+a porta para o PL/SQL vem depois dela.
 
 ### Dependências e decisões pendentes
 

@@ -54,7 +54,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
 python dev/scripts/carimbo_reference/validate.py
 ```
 
-208 verificações, em quatro camadas:
+237 verificações, em quatro camadas:
 
 1. **Vetores oficiais**:
    - SHA-256 do FIPS 180-4: vazio, `abc`, 448 bits e um milhão de `a`;
@@ -75,7 +75,7 @@ python dev/scripts/carimbo_reference/validate.py
    - o limite do nível A, deixado explícito: quem recalcula o hash e reescreve
      o dicionário passa, que é o que o nível A promete;
    - cada recusa de `stamp_pdf`, inclusive o arquivo um byte acima do limite.
-4. **Os ajustes das homologações e os níveis visuais (CT-01 a CT-11)**. Rodados contra o código
+4. **Os ajustes das homologações e os níveis visuais (CT-01 a CT-12)**. Rodados contra o código
    anterior a cada ajuste, todos falham, menos o CT-03, que passava por
    acaso e fica como guarda da leitura pela cadeia:
    - números fracionários (8.125, 20.555) emitidos e verificados;
