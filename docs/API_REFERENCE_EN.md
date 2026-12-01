@@ -27,6 +27,7 @@ return, errors raised and an example.
 **Overlays** — [ClearOverlays](#clearoverlays) · [GetOverlays](#getoverlays) · [OverlayImage](#overlayimage) · [OverlayText](#overlaytext) · [RemoveOverlay](#removeoverlay)  
 **Multi-PDF (merge, split, extract)** — [ExtractPages](#extractpages) · [GetLoadedPDFs](#getloadedpdfs) · [LoadPDFWithID](#loadpdfwithid) · [MergePDFs](#mergepdfs) · [SplitPDF](#splitpdf) · [UnloadPDF](#unloadpdf)  
 **Security and encryption** — [DecryptPDF](#decryptpdf) · [EncryptPDF](#encryptpdf) · [GetPDFVersion](#getpdfversion) · [GetSecurityInfo](#getsecurityinfo) · [IsEncrypted](#isencrypted) · [SetEncryption](#setencryption) · [SetPDFVersion](#setpdfversion) · [SetPermissions](#setpermissions)  
+**Integrity stamp** — [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)  
 **Diagnostics and utilities** — [DebugDisabled](#debugdisabled) · [DebugEnabled](#debugenabled) · [Error](#error) · [GetLogLevel](#getloglevel) · [GetScaleFactor](#getscalefactor) · [SetLogLevel](#setloglevel)  
 
 ---
@@ -4351,6 +4352,135 @@ PL_FPDF.SetPermissions(p_print => TRUE, p_copy => FALSE, p_modify => FALSE);
 ```
 
 **See also:** [SetEncryption](#setencryption) · [EncryptPDF](#encryptpdf)
+
+---
+
+## Integrity stamp
+
+### StampPDF
+
+Integrity stamp: appends to the PDF an incremental update with a visible stamp and the /PLFPDF_Carimbo dictionary, without changing a single byte of the original. Without a key, level A: the stamp declares the size and the SHA-256 of the original, which anyone can recompute. With a key, level B: an HMAC-SHA256 covers the original and everything that shapes the stamp. The key never goes into the PDF and is never kept in the package state.
+
+*Since version 3.5.0* — **only in 3.5.0, still a candidate — not in 3.4.0, the stable one**
+
+#### Syntax
+
+```sql
+FUNCTION PL_FPDF.StampPDF(
+    p_pdf     BLOB,
+    p_options JSON_OBJECT_T DEFAULT NULL,
+    p_key     RAW DEFAULT NULL) RETURN BLOB;
+```
+
+#### Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|--------|-----------|
+| `p_pdf` | BLOB | — | The original PDF |
+| `p_options` | JSON_OBJECT_T | `NULL` | Appearance and position, as JSON; NULL for the defaults. Keys: placement ('last_page' or 'new_page'), position {x, y, unit 'mm'}, appearance {title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url with {hash}}, date 'YYYY-MM-DDTHH:MI:SSZ' |
+| `p_key` | RAW | `NULL` | The level B key, at least 32 bytes; NULL for level A |
+
+#### Returns
+
+BLOB — the stamped PDF: the original followed by the stamp revision.
+
+#### Errors
+
+| Code | When |
+|--------|--------|
+| `ORA-20900` | p_pdf null or empty |
+| `ORA-20901` | invalid p_options, or a stamp outside the visible area |
+| `ORA-20902` | key shorter than 32 bytes |
+| `ORA-20903` | malformed PDF |
+| `ORA-20904` | encrypted or digitally signed PDF |
+| `ORA-20905` | PDF already stamped |
+| `ORA-20906` | unsupported structure: hybrid xref, no pages, unbalanced q/Q |
+| `ORA-20907` | PDF above the operational limit |
+| `ORA-20909` | SHA-256 or HMAC diverges from the test vectors |
+
+#### Example
+
+```sql
+l_carimbado := PL_FPDF.StampPDF(l_pdf,
+                 JSON_OBJECT_T('{"qr": {"enabled": true}}'));
+```
+
+**See also:** [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)
+
+---
+
+### VerifyStamp
+
+Checks the integrity stamp of a PDF. It finds the stamp revision through the /Prev chain, checks the dictionary, the required level, the size and the SHA-256 of the original, the HMAC at level B, and rebuilds the stamp revision, comparing byte by byte only its own extent. A document that does not match does NOT raise an error: it returns valid false and the reason. The reasons: OK, NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL, KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED, STAMP_MODIFIED and LATER_REVISION.
+
+*Since version 3.5.0* — **only in 3.5.0, still a candidate — not in 3.4.0, the stable one**
+
+#### Syntax
+
+```sql
+FUNCTION PL_FPDF.VerifyStamp(
+    p_pdf     BLOB,
+    p_key     RAW DEFAULT NULL,
+    p_require VARCHAR2 DEFAULT NULL) RETURN JSON_OBJECT_T;
+```
+
+#### Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|--------|-----------|
+| `p_pdf` | BLOB | — | The stamped PDF |
+| `p_key` | RAW | `NULL` | The level B key; with a key, a level A stamp gives INSUFFICIENT_LEVEL |
+| `p_require` | VARCHAR2 | `NULL` | 'B' to require authentication; NULL accepts the declared level |
+
+#### Returns
+
+JSON_OBJECT_T — valid, reason and, once the dictionary is read, format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size and issued_at.
+
+#### Errors
+
+| Code | When |
+|--------|--------|
+| `ORA-20900` | p_pdf null or empty, or p_require other than 'A' and 'B' |
+| `ORA-20902` | key shorter than 32 bytes |
+| `ORA-20909` | SHA-256 or HMAC diverges from the test vectors |
+
+#### Example
+
+```sql
+l_res := PL_FPDF.VerifyStamp(l_carimbado);
+IF NOT l_res.get_boolean('valid') THEN
+  DBMS_OUTPUT.PUT_LINE('does not match: ' || l_res.get_string('reason'));
+END IF;
+```
+
+**See also:** [StampPDF](#stamppdf) · [GetStampInfo](#getstampinfo)
+
+---
+
+### GetStampInfo
+
+The last successful StampPDF of the session: format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size, issued_at and, at level B, authentication_tag. An empty object after a StampPDF that failed and after Reset. It never contains the key.
+
+*Since version 3.5.0* — **only in 3.5.0, still a candidate — not in 3.4.0, the stable one**
+
+#### Syntax
+
+```sql
+FUNCTION PL_FPDF.GetStampInfo RETURN JSON_OBJECT_T;
+```
+
+#### Returns
+
+JSON_OBJECT_T — the stamp details.
+
+#### Example
+
+```sql
+l_carimbado := PL_FPDF.StampPDF(l_pdf);
+DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string('original_sha256'));
+```
+
+**See also:** [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp)
 
 ---
 

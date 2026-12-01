@@ -47,6 +47,7 @@ import hmac
 import os
 import re
 import sys
+import zlib
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(AQUI, '..', 'pdfxref_reference'))
@@ -509,13 +510,71 @@ def fluxo(doc, oid):
     return dic, d[ini:ini + int(n)]
 
 
+_FILTROS = {b'FlateDecode': 'flate', b'ASCIIHexDecode': 'ahx'}
+
+
+def ascii_hex(dados):
+    """ASCIIHexDecode: pares hexadecimais, espaço ignorado, '>' encerra, e um
+    dígito sobrando vale como se seguido de 0."""
+    hexa = bytearray()
+    for c in dados:
+        if c == 0x3E:                                    # '>'
+            break
+        if c in b' \t\r\n\x0c\x00':
+            continue
+        if not (0x30 <= c <= 0x39 or 0x41 <= c <= 0x46 or 0x61 <= c <= 0x66):
+            raise ValueError('ASCIIHexDecode com caractere inválido')
+        hexa.append(c)
+    if len(hexa) % 2:
+        hexa.append(0x30)
+    return bytes.fromhex(hexa.decode('ascii'))
+
+
+def _predictor(parms, dados):
+    """O /DecodeParms de um filtro só: o predictor, se houver."""
+    if parms is None or parms == b'null':
+        return dados
+    if parms.startswith(b'['):                   # array de um elemento só
+        i = parms.find(b'<<')
+        parms = X.dict_value(parms, b'/DecodeParms') if i < 0 else parms[i:-1]
+    pred = X.dict_value(parms, b'/Predictor')
+    if pred is None:
+        return dados
+    return X.desfazer_predictor(
+        dados, int(pred),
+        int(X.dict_value(parms, b'/Colors') or 1),
+        int(X.dict_value(parms, b'/BitsPerComponent') or 8),
+        int(X.dict_value(parms, b'/Columns') or 1))
+
+
+def decodifica(dic, dados):
+    """Os filtros do fluxo, na ordem: FlateDecode e ASCIIHexDecode, sozinhos
+    ou em cadeia -- a cadeia [/ASCIIHexDecode /FlateDecode] é como o próprio
+    PL_FPDF grava o conteúdo comprimido, porque monta o documento em texto.
+    Outro filtro, ou parâmetro de decodificação numa cadeia, é recusa. As
+    abreviações (/Fl, /AHx) só valem em imagem inline, não aqui."""
+    v = X.dict_value(dic, b'/Filter')
+    nomes = [] if v is None else re.findall(rb'/([^\s/\[\]<>()]+)', v)
+    if v is not None and (not nomes or re.sub(rb'/[^\s/\[\]<>()]+', b'', v)
+                          .strip(b' \t\r\n\x0c\x00[]')):
+        raise ValueError('/Filter ilegível')
+    if any(n not in _FILTROS for n in nomes):
+        raise ValueError('filtro não suportado')
+    parms = X.dict_value(dic, b'/DecodeParms')
+    if len(nomes) > 1 and parms is not None and re.sub(rb'[\[\]\s]|null', b'', parms):
+        raise ValueError('parâmetro de decodificação numa cadeia de filtros')
+    for n in nomes:
+        dados = ascii_hex(dados) if _FILTROS[n] == 'ahx' else zlib.decompress(dados)
+    return _predictor(parms, dados) if len(nomes) <= 1 else dados
+
+
 def _conteudo(doc, oids):
     """Bytes decodificados dos fluxos de conteúdo, concatenados."""
     out = b''
     for oid in oids:
         dic, dados = fluxo(doc, oid)
         try:
-            out += X.descomprimir(dic, dados) + b'\n'
+            out += decodifica(dic, dados) + b'\n'
         except Exception:                                          # noqa: BLE001
             erro(-20906, 'fluxo de conteúdo %d com filtro não suportado' % oid)
     return out

@@ -251,6 +251,7 @@ todo o restante da API estão na documentação:
 - **Códigos**: QR Code (TEXT, URL, PIX, VCARD, WIFI, EMAIL) e barras (CODE128, CODE39, EAN13, EAN8, ITF, ITF14 — o ITF cobre o código de barras de boleto)
 - **Manipulação**: carregar PDF existente, rotacionar/remover páginas, marca d'água, overlays, merge e split — inclusive em PDF 1.5+, com xref em stream e object streams
 - **Segurança**: AES-256, AES-128 e RC4 40/128 bits, senhas de usuário/proprietário, controle de permissões
+- **Carimbo de integridade**: SHA-256 do original (nível A) ou HMAC-SHA256 com chave (nível B), numa revisão incremental que não muda um byte do original; a conferência gera a revisão de novo e compara byte a byte
 - **Extensão BR** (opcional): [PIX e Boleto Bancário](extensions/brazilian-payments/README_PT_BR.md)
 - **Arquitetura**: PL/SQL puro, package-only, Oracle 19c+, compilação nativa
 

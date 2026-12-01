@@ -23,9 +23,10 @@
 13. [Overlays (texto/imagem sobre PDF existente)](#13-overlays)
 14. [Multi-PDF: merge, split e extração](#14-multi-pdf-merge-split-e-extração)
 15. [Segurança e criptografia](#15-segurança-e-criptografia)
-16. [Diagnóstico e utilidades](#16-diagnóstico-e-utilidades)
-17. [Migração entre versões](#17-migração-entre-versões)
-18. [Códigos de erro](#18-códigos-de-erro)
+16. [Carimbo de integridade](#16-carimbo-de-integridade)
+17. [Diagnóstico e utilidades](#17-diagnóstico-e-utilidades)
+18. [Migração entre versões](#18-migração-entre-versões)
+19. [Códigos de erro](#19-códigos-de-erro)
 
 ---
 
@@ -779,12 +780,82 @@ END;
 > **Senha não é assinatura.** A criptografia acima protege o arquivo — quem
 > abre, quem imprime, quem copia. Ela não atesta autoria nem detecta
 > adulteração. Assinatura digital está **fora do escopo** da biblioteca; a
-> preparação do arquivo para um assinador externo e um carimbo de integridade
-> estão em análise no [roadmap](ROADMAP.md).
+> preparação do arquivo para um assinador externo está em análise no
+> [roadmap](ROADMAP.md). Para detectar adulteração há o
+> [carimbo de integridade](#16-carimbo-de-integridade).
 
 ---
 
-## 16. Diagnóstico e utilidades
+## 16. Carimbo de integridade
+
+O carimbo prova que o PDF entregue é o que foi emitido. `StampPDF` acrescenta
+ao fim do arquivo uma **revisão incremental** com o carimbo visível — título,
+algoritmo, hash, tamanho, data e, se pedido, um QR Code — e um dicionário com o
+tamanho e o SHA-256 do original. **Nenhum byte do original muda.**
+`VerifyStamp` acha essa revisão, confere o hash e **gera a revisão de novo**,
+comparando byte a byte: um retângulo branco por cima de um valor, escondido na
+revisão do carimbo, é pego.
+
+| Nível | Como | O que garante |
+|-------|------|---------------|
+| A | sem chave | o arquivo não mudou desde o carimbo — mas qualquer um recalcula o hash e regera o carimbo |
+| B | chave de 32 bytes ou mais | só quem tem a chave produz um carimbo que confere: HMAC-SHA256 sobre o original e tudo que muda o carimbo |
+| C | sistema de quem emite | o registro do hash do arquivo entregue, num banco seu; a biblioteca não grava nada |
+
+```sql
+DECLARE
+  l_pdf   BLOB;
+  l_doc   BLOB;
+  -- em produção a chave vem de um cofre ou wallet, nunca escrita no código
+  l_chave RAW(32) := HEXTORAW('000102030405060708090A0B0C0D0E0F'
+                              || '101112131415161718191A1B1C1D1E1F');
+  l_res   JSON_OBJECT_T;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Contrato 2026/0042');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  -- nível B, com QR do hash do original no rodapé da última página
+  l_doc := PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T('{"qr": {"enabled": true}}'), l_chave);
+  DBMS_OUTPUT.PUT_LINE('original: '
+    || PL_FPDF.GetStampInfo().get_string('original_sha256'));
+
+  -- conferência, exigindo o nível B
+  l_res := PL_FPDF.VerifyStamp(l_doc, l_chave, 'B');
+  DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));                 -- OK
+END;
+/
+```
+
+As opções (`p_options`, em JSON) são validadas uma a uma — chave desconhecida,
+tipo errado ou valor fora do domínio é `-20901`:
+
+| Opção | Padrão |
+|-------|--------|
+| `placement` | `last_page`, o rodapé da última página; `new_page` acrescenta uma página só para o carimbo |
+| `position` | `{x, y}` em mm, do canto superior esquerdo da página como o leitor a vê; sem ela, 10 mm da borda de baixo e da esquerda |
+| `appearance` | `title`, `font_size` (4 a 24), `show_date`, `show_size`, `show_full_hash`, `border` |
+| `qr` | `{"enabled": true}` leva o SHA-256 do original; `url` com `{hash}` leva o endereço de conferência de quem emite |
+| `date` | o instante da chamada, em UTC; fixar a data reproduz o mesmo arquivo, byte a byte |
+
+O espaço do carimbo é de quem gera o documento: a biblioteca não procura área
+livre, e um carimbo que não cabe na área visível é recusado. PDF cifrado ou
+assinado (`-20904`) e já carimbado (`-20905`) também são recusados — e
+documento que não confere **não** levanta erro no `VerifyStamp`: volta
+`valid: false` com o motivo (`HASH_MISMATCH`, `STAMP_MODIFIED`,
+`AUTHENTICATION_FAILED`, `LATER_REVISION`…).
+
+> **Carimbo não é assinatura.** O nível B detecta adulteração por quem não tem
+> a chave, mas não atesta autoria perante terceiros. Assinatura com certificado
+> (PAdES, ICP-Brasil) é outra coisa, e o carimbo recusa PDF já assinado:
+> acrescentar uma revisão depois da assinatura a invalidaria.
+
+---
+
+## 17. Diagnóstico e utilidades
 
 ```sql
 PL_FPDF.SetLogLevel(3);              -- 0=off … níveis de verbosidade
@@ -794,7 +865,7 @@ PL_FPDF.DebugDisabled;
 
 ---
 
-## 17. Migração entre versões
+## 18. Migração entre versões
 
 O que muda de uma versão para outra — o que deixa de compilar, o que passa a
 levantar erro e o que muda no PDF sem erro nenhum, da 0.9.4 até a 3.4.0 — está
@@ -802,7 +873,7 @@ em [MIGRATION.md](MIGRATION.md).
 
 ---
 
-## 18. Códigos de erro
+## 19. Códigos de erro
 
 | Faixa | Área | Exemplos |
 |-------|------|----------|
@@ -818,6 +889,7 @@ em [MIGRATION.md](MIGRATION.md).
 | -20870…-20879 | QR Code | conteúdo vazio, tamanho, nível de correção, capacidade |
 | -20880…-20889 | Código de barras | código vazio, dimensões, simbologia, dígitos |
 | -20890…-20894 | `FlateDecode` | stream inválido ou saída acima do teto |
+| -20900…-20909 | Carimbo de integridade | opções inválidas, chave curta, PDF cifrado, assinado ou já carimbado, estrutura não suportada, limite operacional |
 
 A lista completa, erro a erro e por API, está em
 [API_REFERENCE.md](API_REFERENCE.md).

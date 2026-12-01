@@ -339,6 +339,11 @@
 <li><a href="#setpdfversion">SetPDFVersion</a></li>
 <li><a href="#setpermissions">SetPermissions</a></li>
 </ul></div>
+<div class="side-group"><h4>Carimbo de integridade</h4><ul>
+<li><a href="#stamppdf">StampPDF</a></li>
+<li><a href="#verifystamp">VerifyStamp</a></li>
+<li><a href="#getstampinfo">GetStampInfo</a></li>
+</ul></div>
 <div class="side-group"><h4>Diagnóstico e utilidades</h4><ul>
 <li><a href="#debugdisabled">DebugDisabled</a></li>
 <li><a href="#debugenabled">DebugEnabled</a></li>
@@ -2573,6 +2578,74 @@ l_pdf := PL_FPDF.OutputBlob;</pre></div>
 <h4>Exemplo</h4><div class="code"><pre>PL_FPDF.SetEncryption(<span class="s">&#x27;AES-128&#x27;</span>, <span class="s">&#x27;user&#x27;</span>, <span class="s">&#x27;owner&#x27;</span>);
 PL_FPDF.SetPermissions(p_print => <span class="k">TRUE</span>, p_copy => <span class="k">FALSE</span>, p_modify => <span class="k">FALSE</span>);</pre></div>
 <p class="see"><b>Veja também:</b> <a href="#setencryption">SetEncryption</a>, <a href="#encryptpdf">EncryptPDF</a></p>
+</article>
+<h2 class="grp" id="grp-stamp">Carimbo de integridade</h2>
+<article class="api" id="stamppdf">
+<h3>StampPDF <span class="kind">Function</span><a class="anchor" href="#stamppdf" aria-label="Link permanente para StampPDF">#</a></h3>
+<p class="d">Carimbo de integridade: acrescenta ao fim do PDF uma atualização incremental com um carimbo visível e o dicionário /PLFPDF_Carimbo, sem mudar um byte do original. Sem chave, nível A: o carimbo declara o tamanho e o SHA-256 do original, e qualquer um recalcula. Com chave, nível B: um HMAC-SHA256 cobre o original e tudo o que muda o carimbo. A chave nunca vai para o PDF nem fica no estado do package.</p>
+<p class="since">Desde a versão <b>3.5.0</b> <span class="novo">— só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável</span></p>
+<h4>Sintaxe</h4>
+<div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.StampPDF(
+    p_pdf     <span class="k">BLOB</span>,
+    p_options JSON_OBJECT_T <span class="k">DEFAULT</span> <span class="k">NULL</span>,
+    p_key     <span class="k">RAW</span> <span class="k">DEFAULT</span> <span class="k">NULL</span>) <span class="k">RETURN</span> <span class="k">BLOB</span>;</pre></div>
+<h4>Parâmetros</h4><div class="tbl"><table><thead><tr><th>Parâmetro</th><th>Tipo</th><th>Padrão</th><th>Descrição</th></tr></thead><tbody>
+<tr><td class="pname">p_pdf</td><td class="ptype">BLOB</td><td>—</td><td>o PDF original</td></tr>
+<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>aparência e posição, em JSON; NULL para os padrões. Chaves: placement (&#x27;last_page&#x27; ou &#x27;new_page&#x27;), position {x, y, unit &#x27;mm&#x27;}, appearance {title, font &#x27;Helvetica&#x27;, font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date &#x27;AAAA-MM-DDTHH:MI:SSZ&#x27;</td></tr>
+<tr><td class="pname">p_key</td><td class="ptype">RAW</td><td><code>NULL</code></td><td>a chave do nível B, com no mínimo 32 bytes; NULL para o nível A</td></tr>
+</tbody></table></div>
+<h4>Retorno</h4><p class="d">BLOB - o PDF carimbado: o original seguido da revisão do carimbo</p>
+<h4>Erros</h4><div class="tbl"><table><thead><tr><th>Código</th><th>Quando</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20900</td><td>p_pdf nulo ou vazio</td></tr>
+<tr><td class="pname">ORA-20901</td><td>p_options inválido, ou carimbo fora da área visível</td></tr>
+<tr><td class="pname">ORA-20902</td><td>chave com menos de 32 bytes</td></tr>
+<tr><td class="pname">ORA-20903</td><td>PDF malformado</td></tr>
+<tr><td class="pname">ORA-20904</td><td>PDF cifrado ou assinado digitalmente</td></tr>
+<tr><td class="pname">ORA-20905</td><td>PDF já carimbado</td></tr>
+<tr><td class="pname">ORA-20906</td><td>estrutura não suportada: xref híbrida, sem páginas, q/Q desequilibrado</td></tr>
+<tr><td class="pname">ORA-20907</td><td>PDF acima do limite operacional</td></tr>
+<tr><td class="pname">ORA-20909</td><td>SHA-256 ou HMAC divergente dos vetores de teste</td></tr>
+</tbody></table></div>
+<h4>Exemplo</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf,
+                 JSON_OBJECT_T(<span class="s">&#x27;{&quot;qr&quot;: {&quot;enabled&quot;: true}}&#x27;</span>));</pre></div>
+<p class="see"><b>Veja também:</b> <a href="#verifystamp">VerifyStamp</a>, <a href="#getstampinfo">GetStampInfo</a></p>
+</article>
+<article class="api" id="verifystamp">
+<h3>VerifyStamp <span class="kind">Function</span><a class="anchor" href="#verifystamp" aria-label="Link permanente para VerifyStamp">#</a></h3>
+<p class="d">Confere o carimbo de integridade de um PDF. Acha a revisão do carimbo pela cadeia de /Prev, confere o dicionário, o nível exigido, o tamanho e o SHA-256 do original, o HMAC no nível B, e gera de novo a revisão do carimbo, comparando byte a byte só a extensão dela. Documento que não confere NÃO levanta erro: devolve valid false e o motivo. Os motivos: OK, NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL, KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED, STAMP_MODIFIED e LATER_REVISION.</p>
+<p class="since">Desde a versão <b>3.5.0</b> <span class="novo">— só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável</span></p>
+<h4>Sintaxe</h4>
+<div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.VerifyStamp(
+    p_pdf     <span class="k">BLOB</span>,
+    p_key     <span class="k">RAW</span> <span class="k">DEFAULT</span> <span class="k">NULL</span>,
+    p_require <span class="k">VARCHAR2</span> <span class="k">DEFAULT</span> <span class="k">NULL</span>) <span class="k">RETURN</span> JSON_OBJECT_T;</pre></div>
+<h4>Parâmetros</h4><div class="tbl"><table><thead><tr><th>Parâmetro</th><th>Tipo</th><th>Padrão</th><th>Descrição</th></tr></thead><tbody>
+<tr><td class="pname">p_pdf</td><td class="ptype">BLOB</td><td>—</td><td>o PDF carimbado</td></tr>
+<tr><td class="pname">p_key</td><td class="ptype">RAW</td><td><code>NULL</code></td><td>a chave do nível B; com chave, carimbo de nível A dá INSUFFICIENT_LEVEL</td></tr>
+<tr><td class="pname">p_require</td><td class="ptype">VARCHAR2</td><td><code>NULL</code></td><td>&#x27;B&#x27; para exigir autenticação; NULL aceita o nível declarado</td></tr>
+</tbody></table></div>
+<h4>Retorno</h4><p class="d">JSON_OBJECT_T - valid, reason e, lido o dicionário, format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size e issued_at</p>
+<h4>Erros</h4><div class="tbl"><table><thead><tr><th>Código</th><th>Quando</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20900</td><td>p_pdf nulo ou vazio, ou p_require fora de &#x27;A&#x27; e &#x27;B&#x27;</td></tr>
+<tr><td class="pname">ORA-20902</td><td>chave com menos de 32 bytes</td></tr>
+<tr><td class="pname">ORA-20909</td><td>SHA-256 ou HMAC divergente dos vetores de teste</td></tr>
+</tbody></table></div>
+<h4>Exemplo</h4><div class="code"><pre>l_res := PL_FPDF.VerifyStamp(l_carimbado);
+<span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
+  DBMS_OUTPUT.PUT_LINE(<span class="s">&#x27;não confere: &#x27;</span> || l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
+<span class="k">END</span> <span class="k">IF</span>;</pre></div>
+<p class="see"><b>Veja também:</b> <a href="#stamppdf">StampPDF</a>, <a href="#getstampinfo">GetStampInfo</a></p>
+</article>
+<article class="api" id="getstampinfo">
+<h3>GetStampInfo <span class="kind">Function</span><a class="anchor" href="#getstampinfo" aria-label="Link permanente para GetStampInfo">#</a></h3>
+<p class="d">O último StampPDF bem-sucedido da sessão: format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size, issued_at e, no nível B, authentication_tag. Objeto vazio depois de um StampPDF que falhou e depois do Reset. Nunca contém a chave.</p>
+<p class="since">Desde a versão <b>3.5.0</b> <span class="novo">— só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável</span></p>
+<h4>Sintaxe</h4>
+<div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.GetStampInfo <span class="k">RETURN</span> JSON_OBJECT_T;</pre></div>
+<h4>Retorno</h4><p class="d">JSON_OBJECT_T - as informações do carimbo</p>
+<h4>Exemplo</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf);
+DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string(<span class="s">&#x27;original_sha256&#x27;</span>));</pre></div>
+<p class="see"><b>Veja também:</b> <a href="#stamppdf">StampPDF</a>, <a href="#verifystamp">VerifyStamp</a></p>
 </article>
 <h2 class="grp" id="grp-diag">Diagnóstico e utilidades</h2>
 <article class="api" id="debugdisabled">

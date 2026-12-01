@@ -5860,7 +5860,7 @@ PROCEDURE SetPermissions(
   p_print_high IN BOOLEAN DEFAULT TRUE
 );
 /**
- * Carimbo de integridade (HU-06): acrescenta ao fim do PDF uma atualização
+ * Carimbo de integridade: acrescenta ao fim do PDF uma atualização
  * incremental com um carimbo visível e o dicionário /PLFPDF_Carimbo, sem
  * mudar um byte do original. Sem chave, nível A: o carimbo declara o tamanho
  * e o SHA-256 do original, e qualquer um recalcula. Com chave, nível B: um
@@ -19209,16 +19209,96 @@ BEGIN
   RETURN l_oids;
 END carimbo_fluxos_conteudo;
 
+-- carimbo_ahx: ASCIIHexDecode -- pares hexadecimais, espaço ignorado, '>'
+-- encerra, um dígito sobrando vale como seguido de 0. Por blocos: TRANSLATE
+-- tira o espaço e acha caractere inválido sem laço por caractere.
+FUNCTION carimbo_ahx(p IN BLOB) RETURN BLOB IS
+  co_ws  CONSTANT VARCHAR2(6) := ' ' || CHR(9) || CHR(13) || CHR(10) || CHR(12) || CHR(0);
+  l_out  BLOB;
+  l_tam  NUMBER := NVL(DBMS_LOB.GETLENGTH(p), 0);
+  l_pos  NUMBER := 1;
+  l_s    VARCHAR2(32767);
+  l_h    VARCHAR2(32767);
+  l_fim  PLS_INTEGER;
+  l_par  VARCHAR2(1);                          -- dígito sobrando do bloco anterior
+BEGIN
+  DBMS_LOB.CREATETEMPORARY(l_out, TRUE);
+  WHILE l_pos <= l_tam LOOP
+    l_s := carimbo_sombra(DBMS_LOB.SUBSTR(p, 16000, l_pos));
+    l_pos := l_pos + 16000;
+    l_fim := INSTR(l_s, '>');
+    IF l_fim > 0 THEN
+      l_s := SUBSTR(l_s, 1, l_fim - 1);
+    END IF;
+    l_h := l_par || TRANSLATE(l_s, 'x' || co_ws, 'x');
+    IF TRANSLATE(l_h, 'x0123456789ABCDEFabcdef', 'x') IS NOT NULL THEN
+      RAISE_APPLICATION_ERROR(-20906, 'ASCIIHexDecode com caractere inválido');
+    END IF;
+    IF l_fim > 0 AND MOD(LENGTH(l_h), 2) = 1 THEN
+      l_h := l_h || '0';
+    END IF;
+    l_par := CASE WHEN MOD(NVL(LENGTH(l_h), 0), 2) = 1 THEN SUBSTR(l_h, -1) END;
+    IF l_par IS NOT NULL THEN
+      l_h := SUBSTR(l_h, 1, LENGTH(l_h) - 1);
+    END IF;
+    IF l_h IS NOT NULL THEN
+      DBMS_LOB.WRITEAPPEND(l_out, LENGTH(l_h) / 2, HEXTORAW(l_h));
+    END IF;
+    EXIT WHEN l_fim > 0;
+  END LOOP;
+  IF l_par IS NOT NULL THEN
+    DBMS_LOB.WRITEAPPEND(l_out, 1, HEXTORAW(l_par || '0'));
+  END IF;
+  RETURN l_out;
+END carimbo_ahx;
+
+-- carimbo_filtros: os nomes do /Filter, na ordem. Recusa o que não for uma
+-- lista de nomes.
+FUNCTION carimbo_filtros(p IN VARCHAR2) RETURN tv32k IS
+  l_o  tv32k;
+  i    PLS_INTEGER := 1;
+  j    PLS_INTEGER;
+  n    PLS_INTEGER := NVL(LENGTH(p), 0);
+  c    VARCHAR2(1);
+BEGIN
+  WHILE i <= n LOOP
+    c := SUBSTR(p, i, 1);
+    IF c = '/' THEN
+      j := i + 1;
+      WHILE j <= n AND NOT carimbo_pyws(SUBSTR(p, j, 1))
+            AND INSTR('/[]<>()', SUBSTR(p, j, 1)) = 0 LOOP
+        j := j + 1;
+      END LOOP;
+      IF j = i + 1 THEN
+        RAISE_APPLICATION_ERROR(-20906, '/Filter ilegível');
+      END IF;
+      l_o(l_o.COUNT + 1) := SUBSTR(p, i + 1, j - i - 1);
+      i := j;
+    ELSIF c IN ('[', ']', ' ', CHR(9), CHR(13), CHR(10), CHR(12), CHR(0)) THEN
+      i := i + 1;
+    ELSE
+      RAISE_APPLICATION_ERROR(-20906, '/Filter ilegível');
+    END IF;
+  END LOOP;
+  IF p IS NOT NULL AND l_o.COUNT = 0 THEN
+    RAISE_APPLICATION_ERROR(-20906, '/Filter ilegível');
+  END IF;
+  RETURN l_o;
+END carimbo_filtros;
+
 -- _conteudo: os fluxos decodificados, cada um seguido de uma quebra de linha.
--- Só FlateDecode (ou nenhum filtro), como a referência: outro filtro é -20906.
+-- FlateDecode e ASCIIHexDecode, sozinhos ou em cadeia -- a cadeia
+-- [/ASCIIHexDecode /FlateDecode] é como o próprio PL_FPDF grava o conteúdo
+-- comprimido, porque monta o documento em texto. Outro filtro, ou parâmetro
+-- de decodificação numa cadeia, é -20906.
 FUNCTION carimbo_conteudo(d IN t_cb_doc, p_oids IN tpi) RETURN BLOB IS
   l_out  BLOB;
-  l_cru  BLOB;
-  l_dec  BLOB;
+  l_dado BLOB;
+  l_novo BLOB;
   l_dic  VARCHAR2(32767);
   l_ini  NUMBER;
   l_n    NUMBER;
-  l_filt VARCHAR2(32767);
+  l_fs   tv32k;
   l_parm VARCHAR2(32767);
   l_pred VARCHAR2(200);
   l_i    PLS_INTEGER;
@@ -19226,22 +19306,34 @@ BEGIN
   DBMS_LOB.CREATETEMPORARY(l_out, TRUE);
   FOR k IN 1 .. p_oids.COUNT LOOP
     carimbo_fluxo(d, p_oids(k), l_dic, l_ini, l_n);
-    DBMS_LOB.CREATETEMPORARY(l_cru, TRUE);
+    DBMS_LOB.CREATETEMPORARY(l_dado, TRUE);
     IF l_n > 0 THEN
-      DBMS_LOB.COPY(l_cru, d.src.doc, l_n, 1, l_ini + 1);
+      DBMS_LOB.COPY(l_dado, d.src.doc, l_n, 1, l_ini + 1);
     END IF;
     BEGIN
-      l_filt := pdf_dict_value(l_dic, '/Filter');
-      IF l_filt IS NULL THEN
-        l_dec := l_cru;
-      ELSIF l_filt IN ('/FlateDecode', '[/FlateDecode]', '[ /FlateDecode ]') THEN
-        DBMS_LOB.CREATETEMPORARY(l_dec, TRUE);
-        PL_FPDF_UTIL.inflate(l_cru, l_dec);
-      ELSE
-        RAISE_APPLICATION_ERROR(-20906, 'filtro');
-      END IF;
+      l_fs := carimbo_filtros(pdf_dict_value(l_dic, '/Filter'));
+      FOR f IN 1 .. l_fs.COUNT LOOP
+        IF l_fs(f) NOT IN ('FlateDecode', 'ASCIIHexDecode') THEN
+          RAISE_APPLICATION_ERROR(-20906, 'filtro não suportado');
+        END IF;
+      END LOOP;
       l_parm := pdf_dict_value(l_dic, '/DecodeParms');
-      IF l_parm IS NOT NULL AND l_parm != 'null' THEN
+      IF l_fs.COUNT > 1 AND l_parm IS NOT NULL
+         AND REGEXP_REPLACE(l_parm, '[][[:space:]]|null', '') IS NOT NULL THEN
+        RAISE_APPLICATION_ERROR(-20906, 'parâmetro de decodificação numa cadeia de filtros');
+      END IF;
+      FOR f IN 1 .. l_fs.COUNT LOOP
+        IF l_fs(f) = 'ASCIIHexDecode' THEN
+          l_novo := carimbo_ahx(l_dado);
+        ELSE
+          DBMS_LOB.CREATETEMPORARY(l_novo, TRUE);
+          PL_FPDF_UTIL.inflate(l_dado, l_novo);
+        END IF;
+        DBMS_LOB.FREETEMPORARY(l_dado);
+        l_dado := l_novo;
+      END LOOP;
+      -- um filtro só: o predictor do /DecodeParms, como no resto da leitura
+      IF l_fs.COUNT <= 1 AND l_parm IS NOT NULL AND l_parm != 'null' THEN
         IF SUBSTR(l_parm, 1, 1) = '[' THEN
           l_i := INSTR(l_parm, '<<');
           l_parm := CASE WHEN l_i = 0 THEN pdf_dict_value(l_parm, '/DecodeParms')
@@ -19249,7 +19341,7 @@ BEGIN
         END IF;
         l_pred := pdf_dict_value(l_parm, '/Predictor');
         IF l_pred IS NOT NULL THEN
-          pdf_undo_pred(l_dec, TO_NUMBER(TRIM(l_pred)),
+          pdf_undo_pred(l_dado, TO_NUMBER(TRIM(l_pred)),
             NVL(TO_NUMBER(TRIM(pdf_dict_value(l_parm, '/Colors'))), 1),
             NVL(TO_NUMBER(TRIM(pdf_dict_value(l_parm, '/BitsPerComponent'))), 8),
             NVL(TO_NUMBER(TRIM(pdf_dict_value(l_parm, '/Columns'))), 1));
@@ -19260,9 +19352,10 @@ BEGIN
         RAISE_APPLICATION_ERROR(-20906, 'Fluxo de conteúdo ' || p_oids(k)
           || ' com filtro não suportado. / Content stream with unsupported filter.');
     END;
-    IF NVL(DBMS_LOB.GETLENGTH(l_dec), 0) > 0 THEN
-      DBMS_LOB.APPEND(l_out, l_dec);
+    IF NVL(DBMS_LOB.GETLENGTH(l_dado), 0) > 0 THEN
+      DBMS_LOB.APPEND(l_out, l_dado);
     END IF;
+    DBMS_LOB.FREETEMPORARY(l_dado);
     DBMS_LOB.WRITEAPPEND(l_out, 1, HEXTORAW('0A'));
   END LOOP;
   RETURN l_out;

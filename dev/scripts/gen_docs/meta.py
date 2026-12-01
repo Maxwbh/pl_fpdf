@@ -54,6 +54,8 @@ CATEGORIAS = [
      ['ExtractPages', 'GetLoadedPDFs', 'LoadPDFWithID', 'MergePDFs', 'SplitPDF', 'UnloadPDF']),
     ('Segurança e criptografia',
      ['DecryptPDF', 'EncryptPDF', 'GetPDFVersion', 'GetSecurityInfo', 'IsEncrypted', 'SetEncryption', 'SetPDFVersion', 'SetPermissions']),
+    ('Carimbo de integridade',
+     ['StampPDF', 'VerifyStamp', 'GetStampInfo']),
     ('Diagnóstico e utilidades',
      ['DebugDisabled', 'DebugEnabled', 'Error', 'GetLogLevel', 'GetScaleFactor', 'SetLogLevel']),
 ]
@@ -79,6 +81,7 @@ SLUG_GRUPO = {
     'Overlays': 'grp-overlay',
     'Multi-PDF (merge, split, extract)': 'grp-multi',
     'Segurança e criptografia': 'grp-security',
+    'Carimbo de integridade': 'grp-stamp',
     'Diagnóstico e utilidades': 'grp-diag',
 }
 
@@ -118,12 +121,6 @@ FORA_DA_REFERENCIA = [
     'sha256_continua',
     'hmac_sha256',
     'sha256_autoteste',
-    # PL_FPDF, carimbo de integridade (HU-06): fora da referência só até a
-    # etapa de documentação da história, que escreve a versão em inglês e o
-    # grupo próprio. Sai daqui nessa etapa -- não é omissão definitiva.
-    'StampPDF',
-    'GetStampInfo',
-    'VerifyStamp',
 ]
 
 # API -> APIs que se usam junto
@@ -149,6 +146,9 @@ VEJA_TAMBEM = {
     'DebugDisabled': ['SetLogLevel'],
     'DebugEnabled': ['SetLogLevel'],
     'DecryptPDF': ['EncryptPDF', 'IsEncrypted'],
+    'StampPDF': ['VerifyStamp', 'GetStampInfo'],
+    'VerifyStamp': ['StampPDF', 'GetStampInfo'],
+    'GetStampInfo': ['StampPDF', 'VerifyStamp'],
     'EncryptPDF': ['DecryptPDF', 'IsEncrypted', 'SetEncryption', 'SetPermissions'],
     'ExtractPages': ['SplitPDF', 'MergePDFs'],
     'FlateDecode': ['LoadPDF'],

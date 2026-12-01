@@ -729,10 +729,39 @@ def ct09():
           'cifrado com object streams: -20904, não -20903')
 
 
+def ct10():
+    print('CT-10 — filtros do conteúdo: o que o próprio PL_FPDF grava')
+    import zlib
+    texto = b'q BT /F1 14 Tf 72 742 Td (comprimido) Tj ET Q\n'
+    hexa = zlib.compress(texto).hex().upper().encode() + b'>'
+    def com(filtro, dados, extra=b''):
+        return V_pagina(b'', {5: b'<</Filter ' + filtro + extra + b'/Length %d>>stream\n' % len(dados)
+                              + dados + b'\nendstream'})
+    emite_e_confere(com(b'[/ASCIIHexDecode /FlateDecode]', hexa), {},
+                    '[/ASCIIHexDecode /FlateDecode], como o PL_FPDF grava comprimido')
+    emite_e_confere(com(b'/ASCIIHexDecode', texto.hex().encode() + b'>'), {}, 'só ASCIIHexDecode')
+    emite_e_confere(com(b'[/FlateDecode]', zlib.compress(texto)), {}, '[/FlateDecode] em array')
+    check(recusa(-20906, C.stamp_pdf, com(b'/ASCII85Decode', b'<~~>'), {'date': DATA}),
+          'filtro fora da lista (ASCII85): -20906')
+    check(recusa(-20906, C.stamp_pdf, com(b'[/ASCIIHexDecode /FlateDecode]', hexa,
+                                          b'/DecodeParms[null<</Predictor 12>>]'), {'date': DATA}),
+          'parâmetro de decodificação numa cadeia: -20906')
+    check(recusa(-20906, C.stamp_pdf, com(b'/ASCIIHexDecode', b'zz>'), {'date': DATA}),
+          'ASCIIHex com caractere inválido: -20906')
+    # q sem Q escondido atrás da cadeia: a leitura decodifica antes de contar
+    mau = zlib.compress(b'q 1 0 0 1 5 5 cm\n').hex().encode() + b'>'
+    check(recusa(-20906, C.stamp_pdf, com(b'[/ASCIIHexDecode /FlateDecode]', mau), {'date': DATA}),
+          'q sem Q dentro da cadeia: -20906')
+
+
+def V_pagina(conteudo, extra):
+    return pagina_unica(conteudo, extra=extra)
+
+
 def main():
     vetores()
     ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
-    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09()
+    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09(); ct10()
     print()
     if FALHAS:
         print('%d falha(s)' % len(FALHAS))

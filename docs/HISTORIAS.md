@@ -815,9 +815,10 @@ decisão, não implementação.
 
 ## HU-06 — Carimbo de integridade: hash do arquivo na última página
 
-**Estado:** especificação **encerrada** em dezembro/2026, com o contrato
-aprovado; autorizada a referência em Python (passo 9). O PL/SQL só começa
-depois de a referência ser validada · **Iniciativa:**
+**Estado:** **implementada** em dezembro/2026 na branch de desenvolvimento,
+sem release: referência em Python aprovada em duas homologações, porta em
+PL/SQL conferida byte a byte contra ela no Oracle 26ai; faltam a medição no
+19c e a decisão do limite operacional · **Iniciativa:**
 R-07 · **Prioridade:** P1 (proposta) · **Origem:** pedido do mantenedor, não
 a medição de demanda de setembro.
 
@@ -1211,9 +1212,35 @@ quem usa a biblioteca.
 - **Positivos:** o recém-carimbado valida nos níveis A e B, nos dois tipos
   de xref; o mesmo PDF com a mesma `date` sai byte a byte igual.
 
+### Implementação, por etapa
+
+Na branch de desenvolvimento, sem release. Cada etapa conferida no Oracle 26ai
+antes da seguinte.
+
+| Etapa | O que entrou | Como foi conferido |
+|-------|--------------|--------------------|
+| 1 | Cuidados finais da referência; amostras determinísticas do formato 1; CI na branch | 159 verificações; amostras reproduzidas byte a byte no CI |
+| 2 | `sha256_digest` e `hmac_sha256` no `PL_FPDF_UTIL`, sem `DBMS_CRYPTO` | vetores do FIPS 180-4 e da RFC 4231 no autoteste; hashlib nos limites de bloco e de pedaço |
+| 3 | `StampPDF` e `GetStampInfo` | as amostras produzidas byte a byte pelo Oracle |
+| 4 e 5 | `VerifyStamp` e o nível B | 50 variantes adulteradas com o JSON igual ao da referência; `dev/tests/test_carimbo.sql` |
+| 6 | Homologação cruzada | `homologa_oracle.py`: 56 emissões com os mesmos bytes ou a mesma recusa, conferidas por qpdf, MuPDF e zxing-cpp; 29 verificações com o mesmo JSON |
+| 7 | Medidas | `mede_oracle.py` no 26ai; o 19c fica com o mantenedor |
+| 8 | Documentação | Javadoc, referência da API e guia em português e inglês, rastreabilidade |
+
+O que a porta mostrou e voltou para a referência, sem mudar um byte das
+amostras: fluxo de conteúdo com `/Length` indireto; PDF cifrado com object
+streams, que dava -20903 e passou a dar -20904; string hexadecimal no fim de um
+dicionário aninhado; parâmetro repetido no `/Params`; e o conteúdo em
+`[/ASCIIHexDecode /FlateDecode]`, que é como o **próprio PL_FPDF** grava uma
+página comprimida — sem ele, a biblioteca recusava carimbar um documento que
+ela mesma gerou.
+
 ### Dependências e decisões pendentes
 
-- Nenhuma decisão em aberto: a especificação está encerrada.
+- **Limite operacional:** 50 MB é provisório. As medidas estão na seção acima
+  e na referência; o número é decisão do mantenedor, com a medição no 19c.
+- **Versão:** a spec diz `@since 3.5.0`; o roadmap propõe o R-07 para a 3.6.x.
+  É decisão da seção 10 do roadmap.
 - Nenhuma dependência de outra iniciativa. A escrita incremental daqui é
   reaproveitada pelo R-17, se ele for aprovado.
 

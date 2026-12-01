@@ -48,6 +48,10 @@ CASOS = [
     ('incremental_a_titulo_winansi', 'pdf_incremental',
      {'appearance': {'title': 'Emissão às 13h — ação nº 7 (cópia)',
                      'show_size': False, 'border': False}}, False),
+    # gerado pelo próprio PL_FPDF no Oracle (paisagem, três páginas com QR,
+    # SetCompression): o conteúdo vem em [/ASCIIHexDecode /FlateDecode]. O
+    # original é o arquivo gravado -- não há construtor em Python para ele.
+    ('pl_fpdf_comprimido_b', None, {'qr': {'enabled': True}}, True),
 ]
 
 
@@ -58,7 +62,14 @@ def originais():
                                                   os.path.join(AQUI, 'validate.py'))
     V = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(V)
-    return {nome: getattr(V, f)() for nome, f, _, _ in CASOS}
+    # original já gravado não é refeito: o MuPDF não gera os mesmos bytes duas
+    # vezes, e trocar o original trocaria a amostra inteira
+    out = {}
+    for nome, f, _, _ in CASOS:
+        caminho = os.path.join(DIR, nome + '.pdf')
+        out[nome] = (open(caminho, 'rb').read() if os.path.exists(caminho) or not f
+                     else getattr(V, f)())
+    return out
 
 
 def carimba(original, op, com_chave):

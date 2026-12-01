@@ -105,6 +105,26 @@
         "final_size": 3159,
         "issued_at": "2026-12-01T13:08:00Z"
       }
+    },
+    {
+      "name": "pl_fpdf_comprimido_b",
+      "options": {
+        "qr": {
+          "enabled": true
+        }
+      },
+      "key": true,
+      "info": {
+        "format_version": 1,
+        "level": "B",
+        "algorithm": "HMAC-SHA256",
+        "original_sha256": "b1090aff0f52b681b2889b27dd508af210333144d28dd3998891cc6d8c007996",
+        "original_size": 12027,
+        "final_sha256": "987af19d7282bf8b89744c157d21fe45615e1ff4449b613bd4e1d2170b146730",
+        "final_size": 22774,
+        "issued_at": "2026-12-01T13:08:00Z",
+        "authentication_tag": "aad3f321e144306aab44c728a46e4525ff54b88dc3d0ba6df3a2577c76c5e402"
+      }
     }
   ]
 }

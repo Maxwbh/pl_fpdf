@@ -339,6 +339,11 @@
 <li><a href="#setpdfversion">SetPDFVersion</a></li>
 <li><a href="#setpermissions">SetPermissions</a></li>
 </ul></div>
+<div class="side-group"><h4>Integrity stamp</h4><ul>
+<li><a href="#stamppdf">StampPDF</a></li>
+<li><a href="#verifystamp">VerifyStamp</a></li>
+<li><a href="#getstampinfo">GetStampInfo</a></li>
+</ul></div>
 <div class="side-group"><h4>Diagnostics and utilities</h4><ul>
 <li><a href="#debugdisabled">DebugDisabled</a></li>
 <li><a href="#debugenabled">DebugEnabled</a></li>
@@ -2573,6 +2578,74 @@ l_pdf := PL_FPDF.OutputBlob;</pre></div>
 <h4>Example</h4><div class="code"><pre>PL_FPDF.SetEncryption(<span class="s">&#x27;AES-128&#x27;</span>, <span class="s">&#x27;user&#x27;</span>, <span class="s">&#x27;owner&#x27;</span>);
 PL_FPDF.SetPermissions(p_print => <span class="k">TRUE</span>, p_copy => <span class="k">FALSE</span>, p_modify => <span class="k">FALSE</span>);</pre></div>
 <p class="see"><b>See also:</b> <a href="#setencryption">SetEncryption</a>, <a href="#encryptpdf">EncryptPDF</a></p>
+</article>
+<h2 class="grp" id="grp-stamp">Integrity stamp</h2>
+<article class="api" id="stamppdf">
+<h3>StampPDF <span class="kind">Function</span><a class="anchor" href="#stamppdf" aria-label="Permanent link to StampPDF">#</a></h3>
+<p class="d">Integrity stamp: appends to the PDF an incremental update with a visible stamp and the /PLFPDF_Carimbo dictionary, without changing a single byte of the original. Without a key, level A: the stamp declares the size and the SHA-256 of the original, which anyone can recompute. With a key, level B: an HMAC-SHA256 covers the original and everything that shapes the stamp. The key never goes into the PDF and is never kept in the package state.</p>
+<p class="since">Since version <b>3.5.0</b> <span class="novo">— only in 3.5.0, still a candidate — not in 3.4.0, the stable one</span></p>
+<h4>Syntax</h4>
+<div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.StampPDF(
+    p_pdf     <span class="k">BLOB</span>,
+    p_options JSON_OBJECT_T <span class="k">DEFAULT</span> <span class="k">NULL</span>,
+    p_key     <span class="k">RAW</span> <span class="k">DEFAULT</span> <span class="k">NULL</span>) <span class="k">RETURN</span> <span class="k">BLOB</span>;</pre></div>
+<h4>Parameters</h4><div class="tbl"><table><thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead><tbody>
+<tr><td class="pname">p_pdf</td><td class="ptype">BLOB</td><td>—</td><td>The original PDF</td></tr>
+<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>Appearance and position, as JSON; NULL for the defaults. Keys: placement (&#x27;last_page&#x27; or &#x27;new_page&#x27;), position {x, y, unit &#x27;mm&#x27;}, appearance {title, font &#x27;Helvetica&#x27;, font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url with {hash}}, date &#x27;YYYY-MM-DDTHH:MI:SSZ&#x27;</td></tr>
+<tr><td class="pname">p_key</td><td class="ptype">RAW</td><td><code>NULL</code></td><td>The level B key, at least 32 bytes; NULL for level A</td></tr>
+</tbody></table></div>
+<h4>Returns</h4><p class="d">BLOB — the stamped PDF: the original followed by the stamp revision.</p>
+<h4>Errors</h4><div class="tbl"><table><thead><tr><th>Code</th><th>When</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20900</td><td>p_pdf null or empty</td></tr>
+<tr><td class="pname">ORA-20901</td><td>invalid p_options, or a stamp outside the visible area</td></tr>
+<tr><td class="pname">ORA-20902</td><td>key shorter than 32 bytes</td></tr>
+<tr><td class="pname">ORA-20903</td><td>malformed PDF</td></tr>
+<tr><td class="pname">ORA-20904</td><td>encrypted or digitally signed PDF</td></tr>
+<tr><td class="pname">ORA-20905</td><td>PDF already stamped</td></tr>
+<tr><td class="pname">ORA-20906</td><td>unsupported structure: hybrid xref, no pages, unbalanced q/Q</td></tr>
+<tr><td class="pname">ORA-20907</td><td>PDF above the operational limit</td></tr>
+<tr><td class="pname">ORA-20909</td><td>SHA-256 or HMAC diverges from the test vectors</td></tr>
+</tbody></table></div>
+<h4>Example</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf,
+                 JSON_OBJECT_T(<span class="s">&#x27;{&quot;qr&quot;: {&quot;enabled&quot;: true}}&#x27;</span>));</pre></div>
+<p class="see"><b>See also:</b> <a href="#verifystamp">VerifyStamp</a>, <a href="#getstampinfo">GetStampInfo</a></p>
+</article>
+<article class="api" id="verifystamp">
+<h3>VerifyStamp <span class="kind">Function</span><a class="anchor" href="#verifystamp" aria-label="Permanent link to VerifyStamp">#</a></h3>
+<p class="d">Checks the integrity stamp of a PDF. It finds the stamp revision through the /Prev chain, checks the dictionary, the required level, the size and the SHA-256 of the original, the HMAC at level B, and rebuilds the stamp revision, comparing byte by byte only its own extent. A document that does not match does NOT raise an error: it returns valid false and the reason. The reasons: OK, NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL, KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED, STAMP_MODIFIED and LATER_REVISION.</p>
+<p class="since">Since version <b>3.5.0</b> <span class="novo">— only in 3.5.0, still a candidate — not in 3.4.0, the stable one</span></p>
+<h4>Syntax</h4>
+<div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.VerifyStamp(
+    p_pdf     <span class="k">BLOB</span>,
+    p_key     <span class="k">RAW</span> <span class="k">DEFAULT</span> <span class="k">NULL</span>,
+    p_require <span class="k">VARCHAR2</span> <span class="k">DEFAULT</span> <span class="k">NULL</span>) <span class="k">RETURN</span> JSON_OBJECT_T;</pre></div>
+<h4>Parameters</h4><div class="tbl"><table><thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead><tbody>
+<tr><td class="pname">p_pdf</td><td class="ptype">BLOB</td><td>—</td><td>The stamped PDF</td></tr>
+<tr><td class="pname">p_key</td><td class="ptype">RAW</td><td><code>NULL</code></td><td>The level B key; with a key, a level A stamp gives INSUFFICIENT_LEVEL</td></tr>
+<tr><td class="pname">p_require</td><td class="ptype">VARCHAR2</td><td><code>NULL</code></td><td>&#x27;B&#x27; to require authentication; NULL accepts the declared level</td></tr>
+</tbody></table></div>
+<h4>Returns</h4><p class="d">JSON_OBJECT_T — valid, reason and, once the dictionary is read, format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size and issued_at.</p>
+<h4>Errors</h4><div class="tbl"><table><thead><tr><th>Code</th><th>When</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20900</td><td>p_pdf null or empty, or p_require other than &#x27;A&#x27; and &#x27;B&#x27;</td></tr>
+<tr><td class="pname">ORA-20902</td><td>key shorter than 32 bytes</td></tr>
+<tr><td class="pname">ORA-20909</td><td>SHA-256 or HMAC diverges from the test vectors</td></tr>
+</tbody></table></div>
+<h4>Example</h4><div class="code"><pre>l_res := PL_FPDF.VerifyStamp(l_carimbado);
+<span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
+  DBMS_OUTPUT.PUT_LINE(<span class="s">&#x27;does not match: &#x27;</span> || l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
+<span class="k">END</span> <span class="k">IF</span>;</pre></div>
+<p class="see"><b>See also:</b> <a href="#stamppdf">StampPDF</a>, <a href="#getstampinfo">GetStampInfo</a></p>
+</article>
+<article class="api" id="getstampinfo">
+<h3>GetStampInfo <span class="kind">Function</span><a class="anchor" href="#getstampinfo" aria-label="Permanent link to GetStampInfo">#</a></h3>
+<p class="d">The last successful StampPDF of the session: format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size, issued_at and, at level B, authentication_tag. An empty object after a StampPDF that failed and after Reset. It never contains the key.</p>
+<p class="since">Since version <b>3.5.0</b> <span class="novo">— only in 3.5.0, still a candidate — not in 3.4.0, the stable one</span></p>
+<h4>Syntax</h4>
+<div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.GetStampInfo <span class="k">RETURN</span> JSON_OBJECT_T;</pre></div>
+<h4>Returns</h4><p class="d">JSON_OBJECT_T — the stamp details.</p>
+<h4>Example</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf);
+DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string(<span class="s">&#x27;original_sha256&#x27;</span>));</pre></div>
+<p class="see"><b>See also:</b> <a href="#stamppdf">StampPDF</a>, <a href="#verifystamp">VerifyStamp</a></p>
 </article>
 <h2 class="grp" id="grp-diag">Diagnostics and utilities</h2>
 <article class="api" id="debugdisabled">

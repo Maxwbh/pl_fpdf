@@ -41,7 +41,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
   - PDF cifrado ou assinado: -20904;
   - xref híbrida, PDF sem páginas, conteúdo com `q`/`Q` desequilibrado ou que
     a leitura não interpreta (imagem inline de tamanho ambíguo incluída),
-    fluxo com filtro não suportado: -20906;
+    fluxo com filtro fora de FlateDecode e ASCIIHexDecode: -20906;
   - referência a objeto inexistente, `/Contents` que não é fluxo nem array:
     -20903;
   - opção desconhecida, de tipo errado, número não finito, data impossível,
@@ -54,7 +54,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
 python dev/scripts/carimbo_reference/validate.py
 ```
 
-163 verificações, em quatro camadas:
+171 verificações, em quatro camadas:
 
 1. **Vetores oficiais**:
    - SHA-256 do FIPS 180-4: vazio, `abc`, 448 bits e um milhão de `a`;
@@ -75,7 +75,7 @@ python dev/scripts/carimbo_reference/validate.py
    - o limite do nível A, deixado explícito: quem recalcula o hash e reescreve
      o dicionário passa, que é o que o nível A promete;
    - cada recusa de `stamp_pdf`, inclusive o arquivo um byte acima do limite.
-4. **Os ajustes das homologações (CT-01 a CT-09)**. Rodados contra o código
+4. **Os ajustes das homologações (CT-01 a CT-10)**. Rodados contra o código
    anterior a cada ajuste, todos falham, menos o CT-03, que passava por
    acaso e fica como guarda da leitura pela cadeia:
    - números fracionários (8.125, 20.555) emitidos e verificados;
@@ -93,16 +93,20 @@ python dev/scripts/carimbo_reference/validate.py
      `/ByteRange` num texto, que não é assinatura; cada campo do dicionário
      fora do domínio dando `INVALID_STAMP`, sem exceção;
    - fluxo de conteúdo com `/Length` indireto; PDF cifrado com object streams
-     e `/Encrypt` direto no trailer, recusado com -20904.
+     e `/Encrypt` direto no trailer, recusado com -20904;
+   - conteúdo em `[/ASCIIHexDecode /FlateDecode]`, como o próprio PL_FPDF
+     grava uma página comprimida; filtro fora da lista e parâmetro numa cadeia
+     recusados.
 
 Dependências: `pymupdf`, `zxing-cpp`, `pillow` e os executáveis `qpdf` e
 `openssl`.
 
 ## Amostras para a homologação cruzada
 
-`homologacao/` guarda cinco casos — xref clássica e em stream, níveis A e B,
+`homologacao/` guarda seis casos — xref clássica e em stream, níveis A e B,
 QR, números fracionários, `/Rotate` herdado, `new_page`, revisão anterior,
-título com acentos e travessão —, cada um com o original, o carimbado e, no
+título com acentos e travessão, e um documento gerado pelo próprio PL_FPDF
+no Oracle, comprimido —, cada um com o original, o carimbado e, no
 `manifesto.json`, as opções, a data, a chave e o `GetStampInfo` esperado.
 
 ```
@@ -113,8 +117,31 @@ O CI refaz cada carimbado a partir do original gravado e exige o mesmo
 arquivo, byte a byte: é a trava do formato congelado. A porta em PL/SQL é
 conferida contra os mesmos arquivos, nos dois sentidos — o Oracle tem de
 produzir o carimbado a partir do original, e o `VerifyStamp` dele tem de dar
-`OK` para cada carimbado daqui. Os originais ficam gravados porque o de xref
-em stream sai do MuPDF, e uma versão nova dele mudaria os bytes.
+`OK` para cada carimbado daqui. Os originais ficam gravados, e o
+`gen_amostras.py` nunca refaz um que já existe: o MuPDF não gera os mesmos
+bytes duas vezes, e o do PL_FPDF não tem construtor em Python.
+
+`dev/tests/test_carimbo.sql` embute as amostras e confere a porta no banco,
+pelas três funções públicas; é gerado por `gen_teste.py`, e o CI acusa quando
+ele fica atrás das amostras.
+
+## No banco: homologação cruzada e medidas
+
+Duas ferramentas para quem tem um Oracle com o PL_FPDF instalado (a senha vem
+de `PLFPDF_PASSWORD` ou é perguntada, nunca pela linha de comando):
+
+```
+python dev/scripts/carimbo_reference/homologa_oracle.py --dsn HOST:1521/SERVICO --user USUARIO
+python dev/scripts/carimbo_reference/mede_oracle.py     --dsn HOST:1521/SERVICO --user USUARIO
+```
+
+- `homologa_oracle.py` roda nos dois sentidos todos os cenários dos testes da
+  referência: o Oracle emite e o resultado tem de ser igual ao da referência,
+  byte a byte, ou a mesma recusa — e o que ele emite passa pelo
+  `verify_stamp`, pelo qpdf, pelo MuPDF e pelo zxing-cpp; a referência emite
+  as variantes adulteradas, e o `VerifyStamp` tem de devolver o mesmo JSON.
+- `mede_oracle.py` mede tempo e memória do `StampPDF` e do `VerifyStamp` em
+  100 KB, 1 MB, 10 MB e 50 MB, e confere cada resultado pela referência.
 
 **O que esta validação não prova** e fica para o Oracle: a independência de
 NLS e de fuso na porta (aqui, só o fuso do processo muda); o consumo de

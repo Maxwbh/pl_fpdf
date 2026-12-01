@@ -2354,7 +2354,7 @@ PROCEDURE SetPermissions(
   p_print_high IN BOOLEAN DEFAULT TRUE
 );
 /**
- * Carimbo de integridade (HU-06): acrescenta ao fim do PDF uma atualização
+ * Carimbo de integridade: acrescenta ao fim do PDF uma atualização
  * incremental com um carimbo visível e o dicionário /PLFPDF_Carimbo, sem
  * mudar um byte do original. Sem chave, nível A: o carimbo declara o tamanho
  * e o SHA-256 do original, e qualquer um recalcula. Com chave, nível B: um

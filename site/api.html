@@ -195,6 +195,7 @@
     <a href="#overlay"><span class="n">12</span> Overlays</a>
     <a href="#multi"><span class="n">13</span> Merge / Split</a>
     <a href="#seguranca"><span class="n">14</span> Segurança</a>
+    <a href="#carimbo"><span class="n">15</span> Carimbo</a>
   </div>
 
   <p class="note"><b>Como passar parâmetros:</b> toda API aceita notação posicional
@@ -482,6 +483,34 @@ l_seguro := PL_FPDF.EncryptPDF(
   <p class="note"><b>Senha não é assinatura.</b> A criptografia acima protege o arquivo
   (quem abre, quem imprime, quem copia) — ela não atesta autoria nem detecta adulteração.
   <b>Assinatura digital</b> (PAdES, certificado ICP-Brasil) ainda não existe na biblioteca.</p>
+</section>
+
+<section id="carimbo">
+  <h2><span class="n">15</span> Carimbo de integridade</h2>
+  <div class="tbl"><table><thead><tr><th>API</th><th>O que faz</th></tr></thead><tbody>
+    <tr><td><a href="reference.html#stamppdf">StampPDF</a>(pdf, opções, chave) → BLOB</td><td>Acrescenta ao fim do PDF uma revisão com o carimbo visível e o dicionário dele, sem mudar um byte do original. Sem chave, <b>nível A</b>: SHA-256 do original, que qualquer um recalcula. Com chave de 32 bytes ou mais, <b>nível B</b>: HMAC-SHA256</td></tr>
+    <tr><td><a href="reference.html#verifystamp">VerifyStamp</a>(pdf, chave, exigir) → JSON</td><td>Confere e devolve <code>valid</code> e o motivo — <code>OK</code>, <code>HASH_MISMATCH</code>, <code>STAMP_MODIFIED</code>, <code>LATER_REVISION</code>… Documento que não confere não levanta erro</td></tr>
+    <tr><td><a href="reference.html#getstampinfo">GetStampInfo</a> → JSON</td><td>Os hashes, tamanhos, data e, no nível B, a tag do último StampPDF da sessão</td></tr>
+  </tbody></table></div>
+<div class="window"><div class="win-bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="win-t">carimbar.sql</span></div>
+<pre><span class="c">-- emissão, nível B: a chave fica fora do documento (cofre, wallet)</span>
+l_doc := PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;qr&quot;: {&quot;enabled&quot;: true, &quot;url&quot;: &quot;https://emissor.exemplo/v?h={hash}&quot;}}&#x27;</span>),
+  l_chave);
+
+<span class="c">-- nível C é de quem emite: registrar o hash do arquivo entregue</span>
+INSERT <span class="k">INTO</span> stamp_log (final_sha256, issued_at)
+VALUES (PL_FPDF.GetStampInfo().get_string(<span class="s">&#x27;final_sha256&#x27;</span>), SYSTIMESTAMP);
+
+<span class="c">-- conferência: exige o nível B</span>
+l_res := PL_FPDF.VerifyStamp(l_recebido, l_chave, <span class="s">&#x27;B&#x27;</span>);
+<span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
+  raise_application_error(-<span class="n">20000</span>, l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
+<span class="k">END</span> <span class="k">IF</span>;</pre></div>
+  <p class="note"><b>Carimbo não é assinatura.</b> O nível A diz "hash de integridade": qualquer um
+  recalcula e regera o carimbo. O nível B detecta adulteração por quem não tem a chave, mas não
+  atesta autoria perante terceiros. Assinatura com certificado (PAdES, ICP-Brasil) é outra coisa,
+  e o carimbo recusa PDF já assinado — acrescentar uma revisão depois da assinatura a invalidaria.</p>
 </section>
 
 
