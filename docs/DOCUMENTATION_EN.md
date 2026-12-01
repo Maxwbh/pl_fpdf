@@ -779,8 +779,9 @@ END;
 
 > **A password is not a signature.** The encryption above protects the file — who
 > opens it, who prints it, who copies from it. It does not attest authorship and
-> it does not detect tampering. Digital signatures are on the
-> [roadmap](ROADMAP.md).
+> it does not detect tampering. Digital signatures are **out of scope** for the
+> library; preparing the file for an external signer and an integrity stamp
+> are under analysis on the [roadmap](ROADMAP.md).
 
 ---
 

@@ -6,8 +6,10 @@ em `docs/DOCUMENTATION.md`.
 
 Aqui está o **como**: uma história por lacuna, com a lógica definida, o caso
 de uso que a justifica e o critério que diz quando acabou. O **o que** e o
-**em que ordem** ficam em `docs/ROADMAP.md`, seção "Lacunas priorizadas por
-uso medido" — inclusive o peso de cada item e a medição que o sustenta.
+**em que ordem** ficam em `docs/ROADMAP.md`, nas seções de iniciativas e de
+prioridades — cada iniciativa (R-01, R-02…) aponta a sua história. A medição
+de demanda de setembro/2026, que deu origem às primeiras histórias, está no
+histórico técnico do `docs/MANUTENCAO.md`.
 
 Cada história se pretende auto-suficiente: quem pegar uma não deveria precisar
 reconstruir o raciocínio, só ler e executar.
@@ -28,6 +30,8 @@ HU-04  fora da fila — reavaliar so com norma citavel
 HU-05  levantamento; nao bloqueia ninguem
 HU-06  carimbo de integridade; independente, pedido do mantenedor
        (nao vem da medicao)
+HU-07  tabela com paginacao automatica; independente
+HU-08  homologacao APEX; independente, validacao e nao codigo
 ```
 
 HU-00 vinha antes porque podia **mudar o tamanho** da HU-01: se a tabela de
@@ -309,6 +313,10 @@ fato usam:
 Um boleto desta base tem 14 KB; um ingresso, 22 KB. Embutir DejaVuSans hoje
 soma **382 KB** — a fonte vira 95% do arquivo. Com subset, 14 KB.
 
+A redução de cerca de 27 vezes é a do **componente da fonte** dentro do PDF
+(381.835 -> 14.343 bytes), não a do arquivo inteiro. Ela só se aproxima da do
+arquivo quando a fonte é quase tudo nele, como no boleto acima.
+
 ### Casos de uso
 
 1. **Boleto com a fonte da instituição.** Emissão em lote de milhares por dia:
@@ -359,6 +367,21 @@ isso e o tipo de API que ninguém usa certo.
 alguém precisar da fonte inteira (formulário preenchivel por outro programa,
 por exemplo). Padrão ligado.
 
+**Passo 7 — o que a poda não pode quebrar.** Revisão de dezembro/2026:
+
+- **Extração de texto.** Hoje a biblioteca não emite `/ToUnicode`: a fonte
+  sai com `/Encoding /WinAnsiEncoding`, e é a codificação que diz ao leitor
+  qual caractere cada código é. O subset tem de **manter os códigos** do texto
+  e remapear só os glifos; se precisar renumerar códigos, passa a dever um
+  `/ToUnicode`.
+- **Direito de incorporação.** O campo `fsType` da tabela `OS/2` diz se a
+  fonte pode ser embutida, e se pode ser embutida só como subset. A biblioteca
+  hoje não o lê. Fonte com incorporação proibida é recusada com erro claro; a
+  que só permite subset não pode sair inteira.
+- **Fallback explícito.** O que o subset não suportar — tabela que a poda não
+  sabe tratar, fonte com `CFF` em vez de `glyf` — sai **inteiro e avisado**,
+  ou é recusado. Nunca podado errado em silêncio.
+
 ### Critério de aceite
 
 - [ ] Referência Python validada contra MuPDF
@@ -368,6 +391,10 @@ por exemplo). Padrão ligado.
 - [ ] Texto extraído do PDF com subset **idêntico** ao sem subset
 - [ ] Redução na ordem medida acima, verificada no teste
 - [ ] `SetFontSubset` documentado
+- [ ] Códigos do texto preservados, ou `/ToUnicode` emitido; extração igual
+      à da fonte inteira em pelo menos dois leitores
+- [ ] `fsType` lido: incorporação proibida recusada, "só subset" respeitado
+- [ ] Fonte que a poda não suporta sai inteira com aviso, ou é recusada
 
 ### Como testar
 
@@ -390,6 +417,23 @@ PDF resolve com dicionário simples — sem binário, sem codificação.
 **Como** leitor de um relatório de oitenta páginas,
 **quero** o painel de marcadores do leitor de PDF preenchido,
 **para** ir direto ao capítulo em vez de rolar procurando.
+
+### Três entregas, não uma
+
+Revisão de dezembro/2026: esta história junta três coisas relacionadas que
+saem em ordem, cada uma com o seu critério:
+
+| Entrega | Iniciativa no ROADMAP | O que resolve |
+|---|---|---|
+| 1. Link interno | R-03 | Navegar de um ponto do documento para uma página — o que `AddLink`/`SetLink` prometem e hoje recusam com `ORA-20601` |
+| 2. Marcadores | R-04 | O painel lateral do leitor |
+| 3. Sumário automático | R-05 | A página de índice, com número e link |
+
+O link interno vem primeiro porque escreve o mesmo `/Dest` (página e posição)
+de que o marcador precisa; feito antes, o marcador só o reaproveita. O
+sumário visível vem por último e não equivale a ter `/Outlines`: exige saber
+o número da página de cada capítulo, que só existe depois de paginar tudo —
+ver o Passo 5.
 
 ### Casos de uso
 
@@ -535,9 +579,9 @@ decisão, não implementação.
 
 ## HU-06 — Carimbo de integridade: hash do arquivo na última página
 
-**Origem:** pedido do mantenedor, em dezembro/2026. **Não vem da medição** da
-seção "Lacunas priorizadas por uso medido" do ROADMAP, e por isso não tem peso
-calculado. **Sem versão definida**: a 3.5.0 está reservada para AcroForms.
+**Origem:** pedido do mantenedor, em dezembro/2026. **Não vem da medição** de
+demanda de setembro, e por isso não tem peso calculado. No ROADMAP é a
+iniciativa **R-07**, proposta para a 3.6.x.
 
 **Como** quem emite documento pelo banco (boleto, contrato, laudo, certidão),
 **quero** que o PDF saia com um carimbo que permita conferir se o arquivo é o
@@ -590,10 +634,21 @@ emissão, que já seriam outro domínio, ficam com quem chama.
 
 ### Definição da lógica
 
-**Passo 1 — SHA-256 e HMAC-SHA256 em PL/SQL, sobre BLOB.** O `STANDARD_HASH`
-não aceita BLOB e não permite calcular por partes; o `DBMS_CRYPTO` exige
-GRANT, e esta base o evita de propósito. Então o hash é escrito no
-`PL_FPDF_UTIL`, por blocos de 64 bytes, lendo o BLOB em pedaços.
+**Passo 1 — SHA-256 e HMAC-SHA256 em PL/SQL, sobre BLOB.** Antes de escrever
+criptografia própria, o que o Oracle já oferece:
+
+| Opção | Atende? | Por quê |
+|---|---|---|
+| `STANDARD_HASH(x, 'SHA256')` | Só para RAW pequeno | Não aceita LOB (`ORA-00902`, que o `check_clob_bytes.py` já cobra); o argumento é limitado a 2.000 bytes em SQL, ou 32.767 com `MAX_STRING_SIZE = EXTENDED`; e não guarda estado entre chamadas, então não calcula um arquivo **por partes**. O hash de um hash de pedaços não é o SHA-256 do arquivo, e não bateria com o `sha256sum` |
+| `DBMS_CRYPTO.HASH(blob, HASH_SH256)` e `MAC(..., HMAC_SH256)` | Sim, tecnicamente | Aceita BLOB e é nativo, mas exige `EXECUTE` em `SYS.DBMS_CRYPTO`, que esta base evita de propósito desde a 3.3.0 (ver o cabeçalho do `PL_FPDF.pkb`) |
+| Implementação própria no `PL_FPDF_UTIL` | Sim | Sem GRANT; é o caminho do MD5, do RC4 e do AES |
+
+**Decisão a confirmar com o mantenedor:** implementação própria como padrão.
+O `DBMS_CRYPTO` como caminho rápido opcional, quando houver o GRANT, fica em
+aberto — cabe se a vazão medida no critério de aceite incomodar.
+
+O hash é escrito no `PL_FPDF_UTIL`, por blocos de 64 bytes, lendo o BLOB em
+pedaços.
 
 - A aritmética é de 32 bits **sem sinal** e estoura `PLS_INTEGER`
   (`ORA-01426`) — a mesma armadilha do Adler-32 do deflate e do
@@ -688,6 +743,9 @@ chama informar.
   validação.
 - **Nível A não autentica.** O texto do carimbo não pode sugerir o
   contrário: "hash de integridade", não "documento autenticado".
+- **PDF já assinado digitalmente é recusado** na primeira entrega. Acrescentar
+  uma revisão depois de uma assinatura é permitido pelo formato, mas o leitor
+  passa a mostrar a assinatura como "documento alterado depois de assinado".
 
 ### Critério de aceite
 
@@ -719,6 +777,18 @@ Cada caso abaixo deve dar **inválido**, com um motivo que diga qual foi:
 - o arquivo cortado antes do fim;
 - nível B com a chave errada, e nível B validado sem chave.
 
+E os que o `StampPDF` tem de **recusar**, com erro próprio e não exceção
+genérica:
+
+- PDF cifrado;
+- PDF já assinado digitalmente (com `/ByteRange` de assinatura);
+- PDF malformado: sem `%%EOF`, com xref que não aponta para objeto, ou
+  truncado.
+
+E um caso que é **aceito**: PDF que já chega com revisões incrementais de
+outra origem. É carimbado, e a "revisão 1" do carimbo passa a ser o arquivo
+de entrada inteiro; o teste confere que a validação continua determinística.
+
 E os positivos: o recém-carimbado valida; o mesmo PDF carimbado duas vezes
 com a mesma data sai byte a byte igual; o carimbo aparece na última página no
 MuPDF e no navegador; o PDF de entrada com xref em stream é carimbado com
@@ -727,3 +797,106 @@ revisão em xref em stream, e valida.
 **Estimativa:** 8 a 11 dias — 2 a 3 para SHA-256 e HMAC com os vetores, 4 a
 6 para a revisão incremental, a reconstrução e as duas APIs, 2 para testes e
 documentação.
+
+---
+
+## HU-07 — Tabela com paginação automática
+
+**Origem:** revisão de dezembro/2026. No ROADMAP é a iniciativa **R-01**,
+proposta como P1.
+
+**Como** quem monta relatório no banco (ERP, Forms, APEX),
+**quero** passar as linhas e a definição das colunas e receber a tabela
+paginada,
+**para** não escrever à mão, em cada relatório, a conta de quando a linha não
+cabe e o cabeçalho tem de se repetir.
+
+### O sinal, e o que ele não diz
+
+O tema mais frequente do levantamento de setembro/2026 é célula, linha e
+tabela: **31 casos em 174**, mais que o dobro do segundo. Isso **não** são 31
+pedidos de paginação automática: é o catálogo de exemplos de uma ferramenta
+comercial do mesmo nicho. Mas é a única superfície muito usada em que esta
+base é parcial, e não ausente: há `Cell` e `MultiCell`, e o resto fica com
+quem chama.
+
+### Fronteira
+
+A biblioteca cuida da **apresentação**: largura, quebra, paginação, cabeçalho,
+alinhamento, borda e estilo. **Total e subtotal vêm calculados** de quem
+chama, como os 44 dígitos do boleto: somar valor é regra de negócio.
+
+### Definição da lógica
+
+**Passo 1 — a definição das colunas**, uma vez por tabela: título, largura
+(em unidade do documento ou em proporção da largura útil), alinhamento,
+fonte e cor.
+
+**Passo 2 — a linha.** Cada célula pode quebrar em várias linhas de texto; a
+altura da linha é a da célula mais alta. A medida já existe: é a mesma conta
+do `MultiCell`, que tem de ser feita **antes** de desenhar, para decidir se a
+linha cabe na página.
+
+**Passo 3 — a quebra de página.** Se a linha não cabe, quebra **antes** dela,
+repete o cabeçalho na página nova e só então desenha. Linha mais alta que uma
+página inteira é o caso de borda: quebrar dentro da célula ou recusar com
+erro claro — decidir na referência.
+
+**Passo 4 — linhas de total e subtotal** que quem chama marca como tais,
+com estilo próprio, e a opção de não deixá-las sozinhas no topo de uma página.
+
+**Passo 5 — a API**, no estilo da base, com as colunas e o estilo num
+`JSON_OBJECT_T`. Uma chamada por linha, para não exigir que quem chama
+carregue o relatório inteiro na memória.
+
+### Critério de aceite
+
+- [ ] Coluna com texto longo quebra e a linha cresce, sem invadir a vizinha
+- [ ] Nenhuma linha cortada entre páginas; cabeçalho repetido em toda página
+- [ ] Alinhamento por coluna, borda e preenchimento como definidos
+- [ ] Linha mais alta que a página: comportamento definido e testado
+- [ ] Mil linhas sem estourar memória, com o tempo medido
+- [ ] Régua de geometria, como a do boleto: posição de cada célula conferida
+      no PDF lido pelo MuPDF
+
+**Estimativa:** a fazer na referência. A complexidade proposta é média/alta.
+
+---
+
+## HU-08 — Homologação Oracle APEX numa instância real
+
+**Origem:** revisão de dezembro/2026. No ROADMAP é a iniciativa **R-06**.
+É validação, não código novo: os packages não ganham dependência do APEX.
+
+**Como** quem usa a biblioteca dentro de uma aplicação APEX,
+**quero** saber que os exemplos de integração da documentação funcionam numa
+instância de verdade,
+**para** não descobrir em produção o que um stub não reproduz.
+
+### Por quê
+
+Os exemplos do guia (`DOCUMENTATION.md`, seção de integração com APEX)
+rodaram contra **stubs** do `apex_*` e do OWA, não contra um APEX instalado.
+O próprio guia avisa isso no topo da seção.
+
+### O que validar
+
+| Cenário | O que confere |
+|---|---|
+| Download do PDF | O BLOB chega inteiro ao navegador |
+| Visualização no navegador | `Content-Type` e `Content-Disposition: inline` |
+| `APEX_MAIL` | O PDF sai como anexo e abre |
+| Armazenamento | Gravar o BLOB em tabela e recuperar igual, byte a byte |
+| Geração num processo APEX | O estado do package começa limpo e é limpo no fim |
+| Sessões concorrentes | Dois usuários gerando ao mesmo tempo não misturam documentos |
+| PDF protegido | O cifrado pela biblioteca abre num leitor independente com a senha |
+
+### Critério de aceite
+
+- [ ] Cada cenário acima rodado numa instância APEX real, com a versão do
+      APEX e do banco registradas
+- [ ] O que falhar vira correção na documentação ou defeito registrado
+- [ ] O aviso de "conferido contra stubs" sai do guia só depois disto
+- [ ] Nenhuma dependência do APEX nos packages
+
+**Estimativa:** 1 a 2 dias, com uma instância disponível.

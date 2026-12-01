@@ -778,7 +778,9 @@ END;
 
 > **Senha não é assinatura.** A criptografia acima protege o arquivo — quem
 > abre, quem imprime, quem copia. Ela não atesta autoria nem detecta
-> adulteração. Assinatura digital está no [roadmap](ROADMAP.md).
+> adulteração. Assinatura digital está **fora do escopo** da biblioteca; a
+> preparação do arquivo para um assinador externo e um carimbo de integridade
+> estão em análise no [roadmap](ROADMAP.md).
 
 ---
 
