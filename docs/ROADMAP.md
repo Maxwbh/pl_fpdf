@@ -90,23 +90,25 @@ números não são comparáveis entre si.
 validação · Publicado · Fora de escopo.
 
 **Prioridade:** P1, P2, P3 ou Backlog — proposta da revisão de dezembro/2026,
-pendente de aprovação. **Complexidade:** estimativa qualitativa, não medição
-de horas.
+pendente de aprovação; por isso toda iniciativa está como **Proposto** até a
+aprovação. **Complexidade:** estimativa qualitativa, não medição de horas.
+**História:** iniciativa sem história ganha uma antes de entrar em
+desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 
 | ID | Iniciativa | Por quê | Prioridade | Complexidade | Depende de | Estado | História |
 |----|-----------|---------|-----------|--------------|------------|--------|----------|
 | R-01 | Tabela com paginação automática | A superfície mais usada de qualquer biblioteca de PDF; hoje há só `Cell` e `MultiCell` | P1 | Média/Alta | — | Proposto | [HU-07](HISTORIAS.md#hu-07--tabela-com-paginação-automática) |
-| R-02 | Subset de fonte TrueType | A fonte embutida chega a 95% do arquivo | P1 | Alta | — | Planejado | [HU-02](HISTORIAS.md#hu-02--fonte-embutida-sem-carregar-a-fonte-inteira) |
+| R-02 | Subset de fonte TrueType | A fonte embutida chega a 95% do arquivo | P1 | Alta | — | Proposto | [HU-02](HISTORIAS.md#hu-02--fonte-embutida-sem-carregar-a-fonte-inteira) |
 | R-03 | Link interno (`/Dest`) | `AddLink` e `SetLink` existem na spec e recusam com `ORA-20601`: nunca funcionaram | P1 | Média | — | Proposto | [HU-03](HISTORIAS.md#hu-03--sumario-e-marcadores-de-navegação), parte 1 |
-| R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Planejado | HU-03, parte 2 |
+| R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, parte 2 |
 | R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, parte 3 |
 | R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração rodaram contra stubs | P1 | Baixa/Média | — | Proposto | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
-| R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Planejado | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
+| R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Proposto | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
 | R-08 | Anotações e formulários (AcroForms), em etapas | Mesma máquina do `/Annots` que o link já usa | P2 | Alta | — | Proposto | a escrever |
 | R-09 | Anexo incorporado ao PDF (`/EmbeddedFile`) | Juntar o XML ou a planilha de origem ao documento | P2 | Média | — | Proposto | — |
 | R-10 | Operações avançadas de página | Inserir de outro PDF, reordenar, substituir e duplicar | P2 | Média | — | Proposto | — |
 | R-11 | Link sobre PDF carregado | Hoje o overlay não leva link para o documento carregado | P2 | Média | R-03, para o link interno | Proposto | — |
-| R-12 | PDF/A (arquivamento) | Preservação de longo prazo | P2 | Alta | R-02 | Proposto | — |
+| R-12 | PDF/A (arquivamento) | Preservação de longo prazo | P2 | Alta | — (R-02 desejável) | Proposto | — |
 | R-13 | Escrita com xref em stream e object streams | A leitura existe desde a 3.3.0; a escrita, não | P3 | Alta | — | Proposto | — |
 | R-14 | PDF marcado (PDF/UA) | 1 caso em 174 na medição; nenhuma norma localizada que o exija | P3 | Muito alta | — | Proposto; reavaliar com norma citável | [HU-04](HISTORIAS.md#hu-04--pdf-marcado-tagged--pdf-ua--fora-da-fila) |
 | R-15 | Conformidade com o PDF 2.0 | `SetPDFVersion('2.0')` existe, mas mudar o cabeçalho não é conformidade | P3 | Alta | — | Proposto | — |
@@ -128,7 +130,10 @@ de horas.
 - **R-03, R-04 e R-05** são três entregas, não uma. Link interno e marcador
   escrevem o mesmo `/Dest`, por isso o link vem primeiro; o sumário visível
   ainda exige saber o número da página de cada capítulo, que só existe depois
-  de paginar tudo.
+  de paginar tudo. O título do marcador é *text string* do PDF (UTF-16BE ou
+  PDFDocEncoding), não texto de fonte WinAnsi — e a revisão disso achou um
+  defeito latente no `/Info` do documento, que hoje sai em WinAnsi e troca
+  "—" e "€" no título; está na HU-03 e pode ser corrigido antes.
 - **R-07** é integridade, não assinatura: o nível A (SHA-256) não comprova
   origem, o nível B (HMAC) depende da chave que quem chama guarda, e o nível C
   (registro de emissão) fica fora da biblioteca.
@@ -139,10 +144,14 @@ de horas.
   (4) lista de seleção, (5) ler e preencher formulário existente, (6)
   achatar (*flatten*). Ação JavaScript de validação fica fora: está no
   backlog, e é outro domínio.
-- **R-12.** O PDF/A exige toda fonte embutida — as fontes padrão do PDF não
-  podem ficar de fora, então o subset (R-02) vem antes —, além de metadados
-  XMP, `OutputIntent` com perfil de cor e nenhuma criptografia. Hoje a
-  biblioteca não emite nem XMP nem `OutputIntent`.
+- **R-12.** O PDF/A exige **toda fonte incorporada** — inclusive no lugar das
+  fontes padrão (Helvetica, Times, Courier), que hoje saem sem incorporar —,
+  além de metadados XMP, `OutputIntent` com perfil de cor e nenhuma
+  criptografia. A biblioteca já incorpora TrueType inteira; o subset (R-02)
+  só **encolhe** o arquivo, e não é pré-requisito. Hoje não há XMP nem
+  `OutputIntent`. Antes de começar, decidir o perfil (PDF/A-2b é o candidato
+  natural) e o validador independente — o veraPDF —, que passa a ser a
+  referência, como o MuPDF é para o resto.
 - **R-17.** Reservar no arquivo o `/ByteRange` e o `/Contents` que um
   componente externo preenche com a assinatura. A biblioteca não tocaria em
   certificado, chave privada, cadeia de confiança nem política de assinatura.
@@ -166,8 +175,9 @@ Onde esta ordem diverge da proposta da revisão de dezembro, e por quê:
 - **O sumário automático (R-05) cai para P2.** Depende do link interno e dos
   marcadores, e de uma segunda passada de paginação; o valor de navegação
   chega antes, com R-03 e R-04.
-- **O PDF/A (R-12) fica depois do subset (R-02).** Não por prioridade, mas por
-  dependência técnica: sem toda fonte embutida não há PDF/A.
+- **O PDF/A (R-12) não depende do subset (R-02).** Depende de incorporar toda
+  fonte, o que a biblioteca já faz com TrueType inteira; o subset só o deixa
+  menor. Fazer R-02 antes é desejável, não obrigatório.
 - **O carimbo (R-07) fica em P1, sem medição de demanda.** Os 9 casos de
   "assinatura digital / carimbo" do levantamento de setembro são, na maioria,
   de assinatura digital, que está fora de escopo. A prioridade vem do pedido
@@ -184,11 +194,26 @@ dia. Uma versão pode ser dividida se o esforço pedir.
 
 | Versão | Objetivo | Itens | Estado |
 |--------|----------|-------|--------|
-| 3.5.x | Produtividade na geração de documentos | R-01, R-02, R-03, R-04, R-06 | Proposto |
+| 3.5.x | Produtividade na geração de documentos | R-06, R-03, R-04, R-01, R-02 | Proposto |
 | 3.6.x | Integridade documental | R-07, e R-17 se aprovada | Proposto |
 | 3.7.x | Documentos interativos | R-08 | Proposto |
 | 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11 | Proposto |
 | 4.x | Padrões de conformidade e mudanças incompatíveis acumuladas | R-12, R-13, R-14, R-15 | Proposto |
+
+Dentro da 3.5.x, a ordem proposta de execução é a da tabela, e as entregas
+podem sair em versões menores (3.5.0, 3.5.1…) em vez de esperar as cinco:
+
+| Ordem | Iniciativa | Por quê |
+|------:|-----------|---------|
+| 1 | R-06 — APEX | Validação, sem API nova; independe de tudo |
+| 2 | R-03 — Link interno | Corrige uma promessa que a spec faz e hoje recusa |
+| 3 | R-04 — Marcadores | Reaproveita o `/Dest` do R-03 |
+| 4 | R-01 — Tabelas | Maior impacto em relatório |
+| 5 | R-02 — Subset | Alto impacto, mas a maior complexidade binária |
+
+É ordem de execução, não de dependência: só R-04 depende de R-03. O R-07
+pode andar em paralelo, depois de o contrato de segurança da HU-06 ser
+aprovado.
 
 > **O que esta tabela substitui.** O roadmap anterior marcava "v3.5.0 —
 > AcroForms (Q1 2027)" e "v4.0.0 — PDF 2.0 (2028)". O primeiro aparecia
@@ -209,7 +234,7 @@ R-03 link interno ---+---> R-04 marcadores ---+
                      +-------------------------+
                      +---> R-11 link sobre PDF carregado (parte interna)
 
-R-02 subset TTF -------> R-12 PDF/A -------+
+R-02 subset TTF - - - > R-12 PDF/A -------+   (- - - desejável, não bloqueia)
                                            +---> R-16 ZUGFeRD / Factur-X
 R-09 anexo incorporado --------------------+
 
@@ -230,6 +255,8 @@ Sem prioridade proposta, por falta de demanda ou de impacto comprovado:
 | Camadas (OCG) | Média | 0 caso na medição de setembro |
 | Ações JavaScript | Alta | 0 caso; e é outro domínio, não desenho de PDF |
 | Numeração "página x de y" por seção | Média | O `{nb}` do documento inteiro já existe (`SetAliasNbPages`) |
+| Destinos nomeados (*named destinations*) | Média | Link e marcador por nome, e não por página; útil para link entre documentos. Depende de R-03 |
+| Ler os marcadores de um PDF carregado | Média | Hoje o `LoadPDF` ignora o `/Outlines`, e o `MergePDFs` não o leva adiante. Depende de R-04 |
 
 ---
 
@@ -265,18 +292,24 @@ enquanto o mantenedor não decidir.
 2. **Só packages.** Nenhuma tabela, type, sequence ou serviço externo
    obrigatório. O que precisa gravar alguma coisa — o registro de emissão do
    carimbo, por exemplo — fica com quem usa a biblioteca.
-3. **Compatibilidade preservada sempre que possível.** Mudança incompatível
-   precisa ser justificada, listada em "Alterado — incompatível" no
-   `CHANGELOG.md` e explicada no `MIGRATION.md`. Daqui em diante:
-   - remover ou mudar o contrato de uma API que **funcionava** leva a versão
-     maior (semver), depois de uma versão menor com a API marcada como
-     descontinuada na spec;
-   - passar a recusar o que **nunca funcionou** — como o link interno, que
-     levantava `ORA-06531` desde sempre — é correção, e entra como
-     incompatível sem esperar a versão maior.
+3. **Compatibilidade preservada sempre que possível.** O critério é o
+   **impacto em quem chama**, não se a implementação antiga funcionava: um
+   código que compilava e rodava pode depender até de um comportamento
+   errado. Toda mudança abaixo da primeira linha entra em "Alterado —
+   incompatível" no `CHANGELOG.md` e no `MIGRATION.md`.
 
-   A 3.4.0, que tirou `SetUTF8Enabled` e `IsUTF8Enabled` e passou a recusar o
-   que antes saía errado, não é renumerada: as mudanças estão documentadas no
+   | Mudança | Exemplo | Versão |
+   |---|---|---|
+   | Correção de defeito sem efeito em quem chama corretamente | O `/Annots` aberto nas páginas sem link | Correção (z) |
+   | Correção de defeito que muda o resultado de quem já chama | O acento que saía como dois glifos | Menor (y), com aviso |
+   | Passar a levantar erro onde antes não levantava, ou trocar o código | Caractere fora do WinAnsi agora `ORA-20203` | Menor (y), com aviso, se o caminho antes produzia resultado errado; **maior (x)** se produzia resultado certo |
+   | Descontinuar | Marcar a API como descontinuada na spec e no `CHANGELOG` | Menor (y) |
+   | Mudar assinatura ou semântica de uma API | Parâmetro removido, tipo de retorno diferente | **Maior (x)** |
+   | Remover uma API | — | **Maior (x)**, depois de ao menos uma versão menor descontinuada |
+
+   Pela tabela, a 3.4.0 — que tirou `SetUTF8Enabled` e `IsUTF8Enabled`, e com
+   isso deixou de compilar o código que as chamava — teria sido uma versão
+   maior. Ela **não é renumerada**: o registro é este, e as mudanças estão no
    `MIGRATION.md`.
 4. **Testes primeiro.** Toda funcionalidade entra com teste contra o banco, e
    o PDF gerado é lido de volta por um leitor independente.
@@ -299,7 +332,9 @@ enquanto o mantenedor não decidir.
 | Aprovar as prioridades da seção 3 e a ordem da seção 4 | Aprovar como estão, ou reordenar |
 | Aprovar o plano de versões da seção 5 | Que substitui "v3.5.0 AcroForms (Q1 2027)" e "v4.0.0 PDF 2.0 (2028)" |
 | R-17, preparação para assinatura externa | Manter em análise, aprovar, ou mandar para fora de escopo junto com a assinatura digital |
-| Política de compatibilidade do item 3 da seção 9 | Aprovar o critério "funcionava × nunca funcionou" |
+| Política de compatibilidade do item 3 da seção 9 | Aprovar a tabela, que decide pela consequência para quem chama |
+| HU-06: contrato de segurança do carimbo | Aprovar a API e as regras da seção "Contrato" da história antes de o R-07 começar |
+| R-12: perfil de PDF/A e validador | PDF/A-2b e veraPDF são os candidatos |
 | R-08: escrever a história de anotações e formulários | Antes ou depois de a 3.5.x começar |
 
 ---

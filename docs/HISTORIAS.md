@@ -338,17 +338,35 @@ num PDF, e confirmar com **MuPDF** que os mesmos glifos saem do arquivo
 podado. E o mesmo procedimento do QR Code e do AES: validar contra
 decodificador independente antes da porta.
 
-**Passo 3 — o subset mínimo util**, na ordem em que as tabelas dependem umas
-das outras:
+**Passo 3 — o subset mínimo útil**, na ordem em que as tabelas dependem umas
+das outras. Uma decisão antes de tudo: **manter os identificadores de glifo
+(GID)** e esvaziar os glifos não usados, em vez de renumerá-los. O arquivo
+encolhe quase o mesmo, e `cmap`, `hmtx` e as referências dos glifos compostos
+continuam válidos sem remapeamento — que é onde um subset costuma quebrar.
 
-1. `glyf` e `loca`: manter só os glifos usados, mais o `.notdef`, que não pode
-   faltar. Glifo composto referência outros — **inclua os componentes**, ou o
-   caractere sai vazio.
-2. `cmap`: remapear para os glifos que sobraram.
-3. `hmtx` e `hhea.numberOfHMetrics`: recalcular, porque contam entradas.
-4. `head.checkSumAdjustment`: **regravar**. Leitor rigoroso recusa a fonte
-   com a soma errada, e o sintoma e "a fonte não carrega", que não aponta
-   para aqui.
+1. `glyf` e `loca`: manter os glifos usados, mais o `.notdef` (GID 0), que não
+   pode faltar; os outros viram entrada vazia (duas posições iguais na
+   `loca`). Glifo composto referencia outros por GID — **inclua os
+   componentes, recursivamente**, ou o caractere sai vazio.
+2. `head.indexToLocFormat`: diz se a `loca` é curta (offset/2 em 16 bits) ou
+   longa (32 bits). A curta só serve se todo offset couber; ao encolher,
+   reescreva no formato que o resultado pedir e acerte o campo.
+3. `maxp.numGlyphs`: com GID mantido, não muda. Se um dia houver
+   renumeração, tem de mudar junto com `loca`, `hmtx` e `hhea`.
+4. `cmap`, `hmtx` e `hhea.numberOfHMetrics`: com GID mantido, ficam como
+   estão.
+5. Tabelas que não servem ao PDF (`kern`, `GPOS`, `GSUB`, `name` além do
+   necessário…) podem sair; `head`, `hhea`, `hmtx`, `loca`, `glyf`, `maxp`,
+   `cmap`, `post`, `OS/2` e, se houver, `cvt `, `fpgm` e `prep` ficam.
+6. Somas de verificação: a de **cada tabela**, no diretório da fonte, e a
+   `head.checkSumAdjustment` do arquivo inteiro, calculada com o campo zerado.
+   Leitor rigoroso recusa a fonte com soma errada, e o sintoma é "a fonte não
+   carrega", que não aponta para aqui.
+7. **Identificação no PDF:** fonte subset leva um prefixo de seis letras
+   maiúsculas e um `+` no `/BaseFont` e no `/FontName` do descritor —
+   `ABCDEF+DejaVuSans` (ISO 32000-1, 9.6.4). O prefixo muda quando o conjunto
+   de glifos muda, para dois subsets da mesma fonte não se confundirem num
+   `MergePDFs`.
 
 **Passo 4 — duas armadilhas que esta base já pagou noutro contexto.**
 
@@ -374,10 +392,24 @@ por exemplo). Padrão ligado.
   qual caractere cada código é. O subset tem de **manter os códigos** do texto
   e remapear só os glifos; se precisar renumerar códigos, passa a dever um
   `/ToUnicode`.
-- **Direito de incorporação.** O campo `fsType` da tabela `OS/2` diz se a
-  fonte pode ser embutida, e se pode ser embutida só como subset. A biblioteca
-  hoje não o lê. Fonte com incorporação proibida é recusada com erro claro; a
-  que só permite subset não pode sair inteira.
+- **Direito de incorporação.** O campo `fsType` da tabela `OS/2` (OpenType,
+  tabela OS/2, `fsType`) diz o que a licença da fonte permite. A biblioteca
+  hoje **não o lê** — nem para embutir a fonte inteira, que já faz. Os bits:
+
+  | Valor | Nome na especificação | O que a biblioteca deve fazer |
+  |---|---|---|
+  | 0x0000 | Installable Embedding | Embutir, com ou sem subset |
+  | 0x0002 | Restricted License Embedding | **Recusar** a incorporação, com erro claro |
+  | 0x0004 | Preview & Print Embedding | Embutir; o documento é para leitura e impressão |
+  | 0x0008 | Editable Embedding | Embutir |
+  | 0x0100 | **No Subsetting** | Embutir a fonte **inteira**; não fazer subset |
+  | 0x0200 | Bitmap Embedding Only | Não embutir os contornos; sem bitmaps na fonte, recusar |
+
+  O 0x0100 **proíbe** o subset — não o exige. Os bits 0x0002, 0x0004 e 0x0008
+  são mutuamente exclusivos nas versões atuais da tabela; fonte antiga com
+  mais de um ligado vale pelo menos restritivo, como a especificação manda.
+  A leitura do `fsType` vale também para a incorporação **inteira** de hoje:
+  é uma correção que pode sair antes do subset.
 - **Fallback explícito.** O que o subset não suportar — tabela que a poda não
   sabe tratar, fonte com `CFF` em vez de `glyf` — sai **inteiro e avisado**,
   ou é recusado. Nunca podado errado em silêncio.
@@ -393,7 +425,13 @@ por exemplo). Padrão ligado.
 - [ ] `SetFontSubset` documentado
 - [ ] Códigos do texto preservados, ou `/ToUnicode` emitido; extração igual
       à da fonte inteira em pelo menos dois leitores
-- [ ] `fsType` lido: incorporação proibida recusada, "só subset" respeitado
+- [ ] `fsType` lido: 0x0002 recusa a incorporação; 0x0100 embute inteira e
+      não faz subset; 0x0200 não embute contornos
+- [ ] GID mantido: glifos compostos com os componentes, `loca` no formato
+      que o resultado pede, `indexToLocFormat` coerente
+- [ ] Soma de cada tabela e `checkSumAdjustment` recalculados; a fonte
+      abre no MuPDF e no `fontTools` sem aviso
+- [ ] Prefixo de subset no `/BaseFont` e no `/FontName`
 - [ ] Fonte que a poda não suporta sai inteira com aviso, ou é recusada
 
 ### Como testar
@@ -463,15 +501,28 @@ durante a escrita e monte `/Prev`, `/Next`, `/First`, `/Last` e `/Count` **no
 fim**, quando todos os destinos já são conhecidos. Tentar encadear na hora da
 chamada obriga a reescrever objeto já emitido.
 
-**Passo 4 — o acento do título.** `/Title` e string PDF e sofre do **mesmo**
-defeito da HU-01: ou converte para WinAnsi, ou emite em UTF-16BE com BOM. Por
-isso esta HU vem **depois** da HU-01 — feita antes, nasce com o mesmo defeito
-que a outra esta consertando.
+**Passo 4 — o acento do título.** **Corrigido na revisão de dezembro/2026**:
+este passo dizia que o `/Title` do marcador podia passar pelo `p_texto_pdf`,
+a conversão WinAnsi da HU-01. Não pode. O WinAnsi é a codificação de uma
+**fonte**, e vale para o texto desenhado na página. O `/Title` é uma *text
+string* da estrutura do PDF (ISO 32000-1, 7.9.2.2), e o leitor a interpreta
+como **PDFDocEncoding** ou, se começar com o BOM `FE FF`, como **UTF-16BE**.
 
-Com a HU-01 concluída a dependência está paga, e o caminho ficou mais curto do
-que se previa: o `p_texto_pdf` já converte e escapa qualquer string que vá para
-o arquivo, então o `/Title` do marcador passa por ele e não precisa de
-tratamento próprio.
+As duas codificações coincidem de 0xA0 a 0xFF — onde estão os acentos do
+português, e por isso o erro não aparece num teste com "Relatório" — e
+divergem de 0x80 a 0x9F: o travessão, as aspas curvas e o "€" do WinAnsi
+viram outros caracteres em PDFDocEncoding.
+
+A regra: o `/Title` do marcador sai em **UTF-16BE com BOM** sempre que tiver
+caractere fora do ASCII, e em ASCII puro quando não tiver. Isso cobre também
+o que o WinAnsi não tem — grego, cirílico, símbolos —, que num marcador não
+precisa de fonte.
+
+**Defeito latente achado ao revisar este passo:** o `/Info` do documento
+(`SetTitle`, `SetAuthor`, `SetSubject`, `SetKeywords`, `SetCreator`) passa
+hoje pelo `UTF8ToPDFString`, que converte para WinAnsi. Um título com "—" ou
+"€" sai trocado nas propriedades do documento. A correção é a mesma regra, e
+pode sair antes desta história.
 
 **Passo 5 — o sumario visível e outro problema, e o mais chato.** A página com
 os títulos e os números exige saber o número da página de cada capítulo, que
@@ -482,12 +533,42 @@ navegação) e tratar o sumario visível como história separada.
 
 ### Critério de aceite
 
+Separado pelas três entregas, que saem em momentos diferentes.
+
+**R-03 — Link interno**
+
+- [ ] `AddLink` devolve um identificador e `SetLink` define página e posição;
+      um `Link`, `Cell` ou `Write` com esse identificador navega até lá
+- [ ] O `/Dest` aponta para a página e a posição certas, conferido reabrindo o
+      arquivo no MuPDF
+- [ ] Link para página que ainda não existe na hora da chamada funciona,
+      porque o destino só é resolvido na emissão
+- [ ] Identificador que não veio do `AddLink` continua recusado com `-20601`
+- [ ] O `MIGRATION.md` diz que `AddLink` e `SetLink` passaram a funcionar
+
+**R-04 — Marcadores**
+
 - [ ] Três níveis de hierarquia, encadeamento correto nos dois sentidos
-- [ ] `/Dest` aponta para a página certa, conferido reabrindo o arquivo
-- [ ] `/Count` com o sinal certo (negativo = no fechado)
-- [ ] Título com acento correto (depende da HU-01)
+- [ ] `/Dest` de cada marcador aponta para a página certa, reaproveitando o
+      do R-03
+- [ ] `/Count` com o sinal certo (negativo = nó fechado)
+- [ ] Título em UTF-16BE com BOM quando tiver caractere fora do ASCII:
+      acentos, "—", "€" e um caractere fora do WinAnsi, conferidos em dois
+      leitores
 - [ ] Documento sem nenhum marcador continua sem `/Outlines` no catálogo
 - [ ] Marcador sobrevive ao `MergePDFs`, ou a limitação está documentada
+
+**R-05 — Sumário automático**
+
+- [ ] A página de sumário traz o título e o número de página de cada
+      capítulo, e cada linha é um link interno
+- [ ] O número de página está certo mesmo quando o próprio sumário ocupa
+      mais de uma página
+- [ ] Funciona com cabeçalho e rodapé automáticos (`SetHeaderProc`,
+      `SetFooterProc`)
+
+Fora destas três, e no backlog do roadmap: destinos nomeados e a leitura dos
+marcadores de um PDF carregado.
 
 ### Como testar
 
@@ -709,22 +790,37 @@ continuaria batendo. Por isso a validação:
 No nível B, o HMAC cobre a revisão 1 **e** os dados do carimbo (tamanho,
 data, texto), para que nenhum deles possa ser trocado sem a chave.
 
-**Passo 5 — a API**, no estilo da base:
+**Passo 5 — a API e o contrato de segurança.** A revisão de dezembro/2026
+achou o contrato incompleto: o `StampPDF` não tinha por onde receber a chave
+do nível B. A API proposta, **a aprovar antes de o R-07 começar**:
 
 ```
 FUNCTION StampPDF(p_pdf     IN BLOB,
-                  p_options IN JSON_OBJECT_T DEFAULT NULL)  -- texto, posição,
-                  RETURN BLOB;                              -- QR, URL, nova página
-FUNCTION GetStampInfo RETURN JSON_OBJECT_T;   -- hash, tamanho, data do último
-                                              -- StampPDF, para quem quiser guardar
-FUNCTION VerifyStamp(p_pdf IN BLOB,
-                     p_key IN RAW DEFAULT NULL)             -- nível B
-                     RETURN JSON_OBJECT_T;    -- valido, motivo, hash, tamanho
+                  p_options IN JSON_OBJECT_T DEFAULT NULL,  -- texto, posição,
+                                                            -- QR, URL, nova página
+                  p_key     IN RAW DEFAULT NULL)            -- com chave, nível B
+                  RETURN BLOB;
+FUNCTION GetStampInfo RETURN JSON_OBJECT_T;   -- hash, tamanho, data e nível do
+                                              -- último StampPDF da sessão
+FUNCTION VerifyStamp(p_pdf     IN BLOB,
+                     p_key     IN RAW DEFAULT NULL,
+                     p_require IN VARCHAR2 DEFAULT NULL)    -- 'A' ou 'B'
+                     RETURN JSON_OBJECT_T;    -- valido, nivel, motivo, hash, tamanho
 ```
 
-A chave do nível B entra como RAW e **nunca** vai para log, mensagem de erro
-nem para o PDF. Onde ela mora — wallet, tabela cifrada, cofre — é decisão de
-quem chama.
+As regras que o contrato fixa:
+
+| Tema | Regra |
+|---|---|
+| A chave | Só por parâmetro, em RAW. **Nunca** guardada no estado do package, escrita no PDF, em mensagem de erro ou em log. Onde ela mora — wallet, tabela cifrada, cofre — é decisão de quem chama |
+| Nível exigido | `VerifyStamp` com `p_require => 'B'` **recusa** carimbo de nível A, com motivo próprio — quem exige autenticação não pode aceitar em silêncio um carimbo que qualquer um recalcula. Sem `p_require`, vale o nível que o carimbo declara, e o retorno diz qual foi |
+| Chave sem nível B | `VerifyStamp` com chave sobre carimbo de nível A recusa, pelo mesmo motivo |
+| Metadados autenticados | No nível B, o HMAC cobre uma representação **canônica**: `PLFPDF-CARIMBO/1`, o algoritmo, o tamanho da revisão 1 em decimal, a data em ISO 8601 UTC e o texto impresso, nessa ordem, separados por `0x0A`, em UTF-8, seguidos dos bytes da revisão 1. O número de versão no início deixa mudar o formato depois sem ambiguidade |
+| Comparação do HMAC | Em tempo constante: percorre todos os bytes acumulando a diferença, sem sair no primeiro byte diferente |
+| Vários carimbos | Na primeira entrega, `StampPDF` **recusa** PDF que já tenha `/PLFPDF_Carimbo` |
+| `GetStampInfo` | Descreve o último `StampPDF` bem-sucedido da sessão. É limpo pelo `Reset` e substituído pelo próximo `StampPDF`; um `StampPDF` que falha o deixa vazio. Nunca contém a chave |
+| Página girada | O carimbo respeita o `/Rotate` e a caixa visível (`/CropBox`, ou `/MediaBox` na falta dela) da última página: sai na posição pedida **como o leitor vê a página**, não no sistema de coordenadas cru |
+| Tamanho e desempenho | Medir com PDFs de 100 KB, 1 MB e 10 MB e documentar o tempo; acima de um teto, também documentado, recusar com erro claro em vez de deixar a sessão presa |
 
 **Passo 6 — o texto na página.** Na última página, por padrão no rodapé,
 algo como `SHA-256 3f2a…9c1d · 18.432 bytes · 01/12/2026 14:03`. Posição,
@@ -760,7 +856,13 @@ chama informar.
 - [ ] `VerifyStamp` válido no arquivo recém-carimbado, nos níveis A e B,
       com a revisão 1 em xref clássica **e** em xref em stream
 - [ ] `VerifyStamp` inválido, com motivo, em cada caso do "Como testar"
-- [ ] A chave do nível B não aparece em nenhuma mensagem de erro
+- [ ] A chave do nível B não aparece em nenhuma mensagem de erro, nem no
+      estado do package depois da chamada
+- [ ] `VerifyStamp` com `p_require => 'B'` recusa carimbo de nível A
+- [ ] HMAC sobre a representação canônica; a comparação não sai cedo
+- [ ] PDF com `/PLFPDF_Carimbo` recusado pelo `StampPDF`
+- [ ] Carimbo na posição certa em página com `/Rotate` 90, 180 e 270
+- [ ] Tempo medido em 100 KB, 1 MB e 10 MB, e o teto documentado
 - [ ] `StampPDF`, `GetStampInfo` e `VerifyStamp` documentados em Javadoc,
       com os limites acima e um exemplo do nível C como código de quem usa
       a biblioteca, fora dela
@@ -859,6 +961,22 @@ carregue o relatório inteiro na memória.
 - [ ] Régua de geometria, como a do boleto: posição de cada célula conferida
       no PDF lido pelo MuPDF
 
+E os limites que a revisão de dezembro/2026 acrescentou:
+
+| Cenário | Resultado esperado |
+|---|---|
+| Linha que termina exatamente no limite da página | Fica na página; não gera quebra desnecessária |
+| Cabeçalho no fim da página, sem espaço para a primeira linha | O cabeçalho vai junto para a página seguinte; não fica sozinho |
+| Larguras proporcionais | Somam a largura útil, respeitando as margens |
+| Cabeçalho e rodapé automáticos (`SetHeaderProc`, `SetFooterProc`) | A tabela começa abaixo do cabeçalho e para antes do rodapé em toda página |
+| Total e subtotal | Não ficam sozinhos no topo de uma página |
+| Duas tabelas seguidas | A segunda não herda coluna, estilo nem estado da primeira |
+| Página em paisagem no meio do documento | A largura útil é recalculada para a página corrente |
+| `Reset` | Limpa a definição da tabela, como limpa o resto do documento |
+
+**Fora da primeira entrega:** célula mesclada, tabela dentro de tabela e
+qualquer interpretação de HTML.
+
 **Estimativa:** a fazer na referência. A complexidade proposta é média/alta.
 
 ---
@@ -890,6 +1008,7 @@ O próprio guia avisa isso no topo da seção.
 | Geração num processo APEX | O estado do package começa limpo e é limpo no fim |
 | Sessões concorrentes | Dois usuários gerando ao mesmo tempo não misturam documentos |
 | PDF protegido | O cifrado pela biblioteca abre num leitor independente com a senha |
+| Requisições seguidas pelo ORDS | O ORDS reaproveita a sessão do banco entre requisições: duas requisições seguidas na mesma sessão não herdam documento, fonte nem estado uma da outra |
 
 ### Critério de aceite
 

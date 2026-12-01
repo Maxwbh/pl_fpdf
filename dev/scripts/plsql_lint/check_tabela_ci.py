@@ -25,8 +25,12 @@ dois à mão — que foi como apareceu.
 
 Como funciona
 -------------
-Extrai os nomes `check_*.py` citados no `ci.yml` e os citados entre crases no
-`MANUTENCAO.md`, e compara os dois conjuntos **nos dois sentidos**:
+Extrai os nomes `check_*.py` citados nos workflows e os citados entre crases
+**só na seção "O que cada verificação pega"** do `MANUTENCAO.md` — do título
+dela até o próximo título de mesmo nível ou acima. O resto do arquivo não
+conta: o histórico técnico cita verificações antigas e renomeadas, e lê-lo
+deixaria uma menção histórica satisfazer o lint, ou um script já removido
+parecer documentado. Compara os dois conjuntos **nos dois sentidos**:
 
 - o que roda e não consta: a tabela promete menos do que existe;
 - o que consta e não roda: a tabela promete uma rede que não está lá, que é o
@@ -54,7 +58,15 @@ def main():
     # tem de registrar.
     ci = ''.join(io.open(w, encoding='utf-8').read() for w in sorted(
         glob.glob(do_repo('.github', 'workflows', '*.yml'))))
-    tabela = io.open(do_repo('docs', 'MANUTENCAO.md'), encoding='utf-8').read()
+    texto = io.open(do_repo('docs', 'MANUTENCAO.md'), encoding='utf-8').read()
+    m = re.search(r'^(#{2,3}) O que cada verificação pega\s*$', texto, re.M)
+    if not m:
+        print('docs/MANUTENCAO.md sem a seção "O que cada verificação pega" -- '
+              'é ela que registra o que roda no CI')
+        return 1
+    nivel = len(m.group(1))
+    fim = re.search(r'^#{1,%d} ' % nivel, texto[m.end():], re.M)
+    tabela = texto[m.end():m.end() + fim.start()] if fim else texto[m.end():]
 
     no_ci = set(re.findall(r'check_[a-z_0-9]+\.py', ci))
     na_tabela = set(re.findall(r'`(check_[a-z_0-9]+\.py)`', tabela))
