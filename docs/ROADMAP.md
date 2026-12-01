@@ -58,7 +58,6 @@ e dos testes e conferido no CI:
 | Package | APIs públicas | Chamada em teste | Só em amostra | Sem chamada | Com caso de recusa | PDF lido por leitor independente |
 |---------|--------------:|-----------------:|--------------:|------------:|-------------------:|---------------------------------:|
 | `PL_FPDF` | 119 | 116 | 2 | 1 | 37 | 39 |
-| `PL_FPDF_UTIL` | 18 | 0 | 0 | 0 | 0 | 0 |
 | Extensões (PIX, Boleto) | 14 | suítes próprias, fora desta medição | | | | |
 
 As colunas **não** são equivalentes, e não devem ser somadas:
@@ -72,8 +71,12 @@ As colunas **não** são equivalentes, e não devem ser somadas:
   não tem: `LoadTTFFromFile`, `OutputFile` e `Output` (DIRECTORY), `Image`
   (ACL de rede) e `AddFont` (arquivo de métricas). O `getImageFromUrl` não tem
   nem isso.
-- **As 18 do `PL_FPDF_UTIL`** são exercitadas só por dentro do `PL_FPDF` — a
-  AES pelo `EncryptPDF`, o inflate pelo `LoadPDF` —, nunca diretamente.
+- **O `PL_FPDF_UTIL` fica fora desta conta, por desenho.** É o package
+  auxiliar (QR, código de barras, compressão e criptografia) e não tem suíte
+  própria: os testes são focados nas funcionalidades do `PL_FPDF`, e as 18 APIs
+  do utilitário são exercitadas por dentro delas — a AES pelo `EncryptPDF`, o
+  inflate pelo `LoadPDF`, o QR pelo `AddQRCode`. Não é lacuna de cobertura; o
+  `TRACEABILITY.md` as lista como "só via `PL_FPDF`".
 
 A medição de setembro de 2026 ("69 de 138") contava o `PL_FPDF` e o
 `PL_FPDF_UTIL` juntos; a de 13/09 e a de agora contam só o `PL_FPDF`. Os
