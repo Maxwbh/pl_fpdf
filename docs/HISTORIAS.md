@@ -999,7 +999,7 @@ serve:
 | Opção | Por quê |
 |---|---|
 | `STANDARD_HASH(x, 'SHA256')` | Não aceita LOB (`ORA-00902`, que o `check_clob_bytes.py` cobra); o argumento vai até 2.000 bytes em SQL, ou 32.767 com `MAX_STRING_SIZE = EXTENDED`; e não guarda estado entre chamadas — o hash de hashes de pedaços não é o SHA-256 do arquivo |
-| `DBMS_CRYPTO` | Aceita BLOB e é nativo, mas exige `EXECUTE` em `SYS.DBMS_CRYPTO`, que esta base evita desde a 3.3.0 |
+| `DBMS_CRYPTO` | Aceita BLOB e é nativo, mas exige `EXECUTE` em `SYS.DBMS_CRYPTO`, que esta base evita desde a 3.3.0. **Não será usado, nem como caminho opcional** — decisão do mantenedor, dez/2026 |
 | Implementação própria no `PL_FPDF_UTIL` | Sem GRANT; o caminho do MD5, do RC4 e do AES |
 
 Implementação própria, por blocos de 64 bytes, lendo o BLOB em pedaços: em
@@ -1092,8 +1092,6 @@ xref; o mesmo PDF com a mesma `date` sai byte a byte igual; a URL com
 
 - **Aprovar o contrato** da seção 6 antes de começar.
 - A faixa dos códigos de erro do assunto "carimbo" (`check_error_codes.py`).
-- Se o `DBMS_CRYPTO` entra como caminho rápido opcional, quando houver o
-  GRANT; o padrão é a implementação própria.
 - Nenhuma dependência de outra iniciativa. A escrita incremental daqui é
   reaproveitada pelo R-17, se ele for aprovado.
 
@@ -1116,6 +1114,8 @@ documentação.
   canônica com tamanho por campo; versão do formato e documentos antigos;
   independência de NLS; a correção do `q`/`Q` — que guarda o estado, não o
   zera; escrita incremental separada do R-13; critérios em oito grupos.
+- **dez/2026, decisão do mantenedor:** nada de `DBMS_CRYPTO`, nem como
+  caminho opcional. SHA-256 e HMAC são só os da implementação própria.
 - **dez/2026, consolidação:** texto reorganizado numa estrutura só, sem
   mudar decisão; acrescentados o marcador `{hash}` na URL, a opção `date`, o
   fim do original definido, o retorno e os motivos do `VerifyStamp`, o
