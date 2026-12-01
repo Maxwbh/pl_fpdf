@@ -195,6 +195,7 @@
     <a href="#overlay"><span class="n">12</span> Overlays</a>
     <a href="#multi"><span class="n">13</span> Merge / Split</a>
     <a href="#seguranca"><span class="n">14</span> Security</a>
+    <a href="#carimbo"><span class="n">15</span> Stamp</a>
   </div>
 
   <p class="note"><b>How to pass parameters:</b> every API accepts positional notation
@@ -484,6 +485,35 @@ l_seguro := PL_FPDF.EncryptPDF(
   (who opens it, who prints it, who copies from it) — it does not attest authorship nor detect
   tampering. <b>Digital signatures</b> (PAdES, ICP-Brasil certificates) do not exist in the
   library yet.</p>
+</section>
+
+<section id="carimbo">
+  <h2><span class="n">15</span> Integrity stamp</h2>
+  <div class="tbl"><table><thead><tr><th>API</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><a href="reference.html#stamppdf">StampPDF</a>(pdf, options, key) → BLOB</td><td>Appends to the PDF a revision with the visible stamp and its dictionary, without changing a byte of the original. Without a key, <b>level A</b>: the SHA-256 of the original, which anyone can recompute. With a key of 32 bytes or more, <b>level B</b>: HMAC-SHA256</td></tr>
+    <tr><td><a href="reference.html#verifystamp">VerifyStamp</a>(pdf, key, require) → JSON</td><td>Checks and returns <code>valid</code> and the reason — <code>OK</code>, <code>HASH_MISMATCH</code>, <code>STAMP_MODIFIED</code>, <code>LATER_REVISION</code>… A document that does not match raises no error</td></tr>
+    <tr><td><a href="reference.html#getstampinfo">GetStampInfo</a> → JSON</td><td>The hashes, sizes, date and, at level B, the tag of the session's last StampPDF</td></tr>
+  </tbody></table></div>
+<div class="window"><div class="win-bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="win-t">stamp.sql</span></div>
+<pre><span class="c">-- issuing, level B: the key stays outside the document (vault, wallet)</span>
+l_doc := PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;qr&quot;: {&quot;enabled&quot;: true, &quot;url&quot;: &quot;https://issuer.example/v?h={hash}&quot;}}&#x27;</span>),
+  l_key);
+
+<span class="c">-- level C belongs to the issuer: record the hash of the delivered file</span>
+INSERT <span class="k">INTO</span> stamp_log (final_sha256, issued_at)
+VALUES (PL_FPDF.GetStampInfo().get_string(<span class="s">&#x27;final_sha256&#x27;</span>), SYSTIMESTAMP);
+
+<span class="c">-- checking: require level B</span>
+l_res := PL_FPDF.VerifyStamp(l_received, l_key, <span class="s">&#x27;B&#x27;</span>);
+<span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
+  raise_application_error(-<span class="n">20000</span>, l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
+<span class="k">END</span> <span class="k">IF</span>;</pre></div>
+  <p class="note"><b>A stamp is not a signature.</b> Level A says "integrity hash": anyone can
+  recompute it and rebuild the stamp. Level B detects tampering by whoever lacks the key, but
+  does not attest authorship to third parties. A certificate signature (PAdES, ICP-Brasil) is
+  something else, and the stamp refuses an already signed PDF — adding a revision after the
+  signature would break it.</p>
 </section>
 
 

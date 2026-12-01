@@ -2,9 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    # melhorias e a branch da implementação do carimbo (HU-06): conferidas
+    # na própria branch, em teste e revisão, sem tocar a master
+    branches: [master, melhorias, melhorias-hu06-carimbo]
   pull_request:
     branches: [master]
+  workflow_dispatch:
 
 jobs:
   docx-generator:
@@ -193,6 +196,27 @@ jobs:
 
       - name: Referência do INFLATE confere com o zlib
         run: python dev/scripts/pdfinflate_reference/validate.py
+
+      # O carimbo é uma revisão incremental sobre um PDF alheio: um /Prev ou
+      # um offset errado abre do mesmo jeito. O qpdf confere a estrutura, o
+      # MuPDF abre, e o zxing-cpp lê o QR renderizado. O openssl (já na imagem)
+      # confere o /MAC por fora da referência.
+      - name: Referência do carimbo confere com qpdf, MuPDF e zxing-cpp
+        run: |
+          sudo apt-get install -y -q qpdf
+          python dev/scripts/carimbo_reference/validate.py
+
+      # As amostras de `homologacao/` são o formato 1 congelado: a referência
+      # tem de reproduzir cada carimbado byte a byte. Mudou um byte, é formato
+      # novo -- e o PL/SQL é conferido contra estes mesmos arquivos.
+      - name: Amostras do carimbo, formato 1, reproduzidas byte a byte
+        run: python dev/scripts/carimbo_reference/gen_amostras.py --check
+
+      # O teste do carimbo no banco embute as amostras em hexadecimal: se elas
+      # mudarem e ele não for gerado de novo, o Oracle seria conferido contra
+      # um formato que não é mais o da referência.
+      - name: Teste do carimbo corresponde às amostras
+        run: python dev/scripts/carimbo_reference/gen_teste.py --check
 
       # O outro lado: sem um deflate, SetCompression era um no-op. O que sai
       # daqui e comparado BYTE A BYTE com o que o banco produz — um deflate

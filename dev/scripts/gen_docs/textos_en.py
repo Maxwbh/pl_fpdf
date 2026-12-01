@@ -55,6 +55,7 @@ CATEGORIAS_EN = {
     "Overlays": "Overlays",
     "Multi-PDF (merge, split, extract)": "Multi-PDF (merge, split, extract)",
     "Segurança e criptografia": "Security and encryption",
+    "Carimbo de integridade": "Integrity stamp",
     "Diagnóstico e utilidades": "Diagnostics and utilities",
 }
 
@@ -63,6 +64,26 @@ CATEGORIAS_EN = {
 # API: -20100 é "qualquer falha na escrita" no Cell e "sempre; é
 # o que esta rotina faz" no Error.
 ERROS = {
+    ("20900", "p_pdf nulo ou vazio"):
+        "p_pdf null or empty",
+    ("20900", "p_pdf nulo ou vazio, ou p_require fora de 'A' e 'B'"):
+        "p_pdf null or empty, or p_require other than 'A' and 'B'",
+    ("20901", "p_options inválido, ou carimbo fora da área visível"):
+        "invalid p_options, or a stamp outside the visible area",
+    ("20902", "chave com menos de 32 bytes"):
+        "key shorter than 32 bytes",
+    ("20903", "PDF malformado"):
+        "malformed PDF",
+    ("20904", "PDF cifrado ou assinado digitalmente"):
+        "encrypted or digitally signed PDF",
+    ("20905", "PDF já carimbado"):
+        "PDF already stamped",
+    ("20906", "estrutura não suportada: xref híbrida, sem páginas, q/Q desequilibrado"):
+        "unsupported structure: hybrid xref, no pages, unbalanced q/Q",
+    ("20907", "PDF acima do limite operacional"):
+        "PDF above the operational limit",
+    ("20909", "SHA-256 ou HMAC divergente dos vetores de teste"):
+        "SHA-256 or HMAC diverges from the test vectors",
     ("20001", "orientação inválida"):
         "invalid orientation",
     ("20001", "orientação inválida; só P ou L"):
@@ -1519,6 +1540,40 @@ TEXTOS = {
              "A PDF 1.5+ source is flattened, and the object streams are decrypted before being decompressed."),
         ],
     },
+    "StampPDF": {
+        "descricao": ("Carimbo de integridade: acrescenta ao fim do PDF uma atualização incremental com um carimbo visível e o dicionário /PLFPDF_Carimbo, sem mudar um byte do original. Sem chave, nível A: o carimbo declara o tamanho e o SHA-256 do original, e qualquer um recalcula. Com chave, nível B: um HMAC-SHA256 cobre o original e tudo o que muda o carimbo. A chave nunca vai para o PDF nem fica no estado do package.",
+                      "Integrity stamp: appends to the PDF an incremental update with a visible stamp and the /PLFPDF_Carimbo dictionary, without changing a single byte of the original. Without a key, level A: the stamp declares the size and the SHA-256 of the original, which anyone can recompute. With a key, level B: an HMAC-SHA256 covers the original and everything that shapes the stamp. The key never goes into the PDF and is never kept in the package state."),
+        "params": {
+            "p_pdf": ("o PDF original",
+                      "The original PDF"),
+            "p_options": ("aparência e posição, em JSON; NULL para os padrões. Chaves: placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'}, appearance {layout 'minimal', 'compact' ou 'complete', language 'pt-BR' ou 'en', title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' (com layout, também .sss). Com layout, o carimbo sai no formato 2: o layout decide quadro e QR, o hash vai inteiro e a data leva milissegundos",
+                          "Appearance and position, as JSON; NULL for the defaults. Keys: placement ('last_page' or 'new_page'), position {x, y, unit 'mm'}, appearance {layout 'minimal', 'compact' or 'complete', language 'pt-BR' or 'en', title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url with {hash}}, date 'YYYY-MM-DDTHH:MI:SSZ' (with a layout, also .sss). With a layout, the stamp is written in format 2: the layout decides the frame and the QR, the hash goes in full and the date carries milliseconds"),
+            "p_key": ("a chave do nível B, com no mínimo 32 bytes; NULL para o nível A",
+                      "The level B key, at least 32 bytes; NULL for level A"),
+        },
+        "retorno": ("BLOB - o PDF carimbado: o original seguido da revisão do carimbo",
+                    "BLOB — the stamped PDF: the original followed by the stamp revision."),
+    },
+    "VerifyStamp": {
+        "descricao": ("Confere o carimbo de integridade de um PDF. Acha a revisão do carimbo pela cadeia de /Prev, confere o dicionário, o nível exigido, o tamanho e o SHA-256 do original, o HMAC no nível B, e gera de novo a revisão do carimbo, comparando byte a byte só a extensão dela. Documento que não confere NÃO levanta erro: devolve valid false e o motivo. Os motivos: OK, NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL, KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED, STAMP_MODIFIED e LATER_REVISION.",
+                      "Checks the integrity stamp of a PDF. It finds the stamp revision through the /Prev chain, checks the dictionary, the required level, the size and the SHA-256 of the original, the HMAC at level B, and rebuilds the stamp revision, comparing byte by byte only its own extent. A document that does not match does NOT raise an error: it returns valid false and the reason. The reasons: OK, NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL, KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED, STAMP_MODIFIED and LATER_REVISION."),
+        "params": {
+            "p_pdf": ("o PDF carimbado",
+                      "The stamped PDF"),
+            "p_key": ("a chave do nível B; com chave, carimbo de nível A dá INSUFFICIENT_LEVEL",
+                      "The level B key; with a key, a level A stamp gives INSUFFICIENT_LEVEL"),
+            "p_require": ("'B' para exigir autenticação; NULL aceita o nível declarado",
+                          "'B' to require authentication; NULL accepts the declared level"),
+        },
+        "retorno": ("JSON_OBJECT_T - valid, reason e, lido o dicionário, format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size e issued_at",
+                    "JSON_OBJECT_T — valid, reason and, once the dictionary is read, format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size and issued_at."),
+    },
+    "GetStampInfo": {
+        "descricao": ("O último StampPDF bem-sucedido da sessão: format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size, issued_at e, no nível B, authentication_tag. Objeto vazio depois de um StampPDF que falhou e depois do Reset. Nunca contém a chave.",
+                      "The last successful StampPDF of the session: format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size, issued_at and, at level B, authentication_tag. An empty object after a StampPDF that failed and after Reset. It never contains the key."),
+        "retorno": ("JSON_OBJECT_T - as informações do carimbo",
+                    "JSON_OBJECT_T — the stamp details."),
+    },
     "IsEncrypted": {
         "descricao": ("Verificar se PDF está criptografado",
                       "Checks whether a PDF is encrypted."),
@@ -1674,6 +1729,8 @@ def traduzir(api, subitens):
 # chave é a linha inteira como está na spec: mudou o exemplo, a entrada não
 # casa e o gerador para.
 EXEMPLOS = {
+ ('VerifyStamp', "    DBMS_OUTPUT.PUT_LINE('não confere: ' || l_res.get_string('reason'));"):
+     "    DBMS_OUTPUT.PUT_LINE('does not match: ' || l_res.get_string('reason'));",
  ('SetDash', '  PL_FPDF.SetDash;                -- volta à linha cheia'):
      '  PL_FPDF.SetDash;                -- back to the solid line',
  ('SetY', '  PL_FPDF.SetY(-20);   -- 20 acima do pé'):

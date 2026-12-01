@@ -182,6 +182,23 @@ erro estoura na carga, com o nome do arquivo.
 > verificado. `check_examples_sync.py` roda no CI e falha se algum exemplo
 > deixar de ser exercitado, ou se alguém colar um bloco de volta no runner.
 
+### O carimbo de integridade também é homologado
+
+O runner roda ainda a homologação cruzada do carimbo (HU-06) contra a
+referência em Python, nos dois sentidos: o `StampPDF` do banco tem de dar os
+mesmos bytes que a referência (ou a mesma recusa), e o `VerifyStamp` o mesmo
+JSON para cada variante adulterada. Pede o `qpdf` no PATH. A etapa é pulada
+quando nem o package nem a referência mudaram.
+
+As medidas de tempo e memória ficam fora do "tudo", porque os 50 MB levam
+minutos; o resultado vai para `dev/amostras/medidas_carimbo*.json`.
+
+```bash
+python dev/scripts/run_tests.py --carimbo                       # só esta fase
+python dev/scripts/run_tests.py --medir                         # 100 KB a 50 MB, formato 1
+python dev/scripts/run_tests.py --medir --tamanhos 0.1,1 --layout complete
+```
+
 ### Os exemplos da documentação também rodam
 
 O runner executa ainda cada bloco anônimo completo (`DECLARE`/`BEGIN`) dos
@@ -309,6 +326,9 @@ no banco, e existe para que ele não volte:
 | `check_links.py` | Link **ou imagem** relativa da documentação apontando para arquivo inexistente — o `CHANGELOG` apontava para um `docs/api/API_REFERENCE.md` que sumiu quando a pasta foi achatada, e as capturas dos exemplos nos READMEs (`<img src>`, não `![]()`) ficaram para trás quando o site saiu da raiz para `site/`: o README continua válido, a imagem é que não aparece |
 | `pdfxref_reference/validate.py` | Leitura da xref em stream divergente do MuPDF — o erro que interessa aqui não estoura: um offset lido errado devolve **outro objeto**, com dicionário perfeitamente válido |
 | `pdfinflate_reference/validate.py` | INFLATE divergente do `zlib` |
+| `carimbo_reference/gen_teste.py --check` | `dev/tests/test_carimbo.sql` atrasado em relação às amostras do formato 1: o teste embute os PDFs em hexadecimal, e o Oracle seria conferido contra bytes que não são mais os da referência |
+| `carimbo_reference/gen_amostras.py --check` | Saída do carimbo diferente das amostras gravadas do formato 1 — o formato é congelado: mudar um byte da saída é formato novo, e os documentos já emitidos deixariam de ser reconstruídos |
+| `carimbo_reference/validate.py` | Carimbo de integridade (HU-06, formato 1) que o `qpdf --check` recusa, que o MuPDF não abre, ou cujo QR o zxing-cpp não lê; hash ou HMAC fora dos vetores do FIPS 180-4 e da RFC 4231, ou `/MAC` diferente do que o `openssl` calcula sobre a canônica montada à mão; motivo do `verify_stamp` fora da precedência aprovada; carimbo recém-emitido que não passa na própria verificação — com `font_size` 8.125, o desenho usava 8.125 e a reconstrução 8.13; página que perde os próprios recursos — o `/Resources` direto era trocado pelo dicionário da fonte, e nenhum leitor reclamava |
 | `check_escape_pdf.py` | Mais de uma rotina escapando string literal de PDF. Existiam cinco, e TRÊS estavam erradas — procuravam `'\\\\'` e trocavam por `'\\\\\\\\'`, ou seja, duas barras por quatro, e a barra sozinha, que é o caso comum, passava intacta |
 | `check_heranca.py` | Mede quanto do fonte de 2017 ainda vive em `src/` e **trava o número**: a herança só pode diminuir |
 | `check_lob_temp.py` | LOB temporário devolvido por função e não liberado por quem chama — vazamento que só aparece sob carga |
@@ -598,6 +618,7 @@ python dev/scripts/ttfembed_reference/validate.py    # MuPDF (fonte embutida)
 python dev/scripts/pdfobjstm_crypt_reference/validate.py  # MuPDF
 python dev/scripts/boleto_reference/validate.py           # métricas + zxing
 python dev/scripts/ticket_reference/validate.py           # cor + QR + Code 39
+python dev/scripts/carimbo_reference/validate.py          # vetores + qpdf + MuPDF + zxing
 ```
 
 ---

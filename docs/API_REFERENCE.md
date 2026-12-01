@@ -27,6 +27,7 @@ erros levantados e exemplo.
 **Overlays** — [ClearOverlays](#clearoverlays) · [GetOverlays](#getoverlays) · [OverlayImage](#overlayimage) · [OverlayText](#overlaytext) · [RemoveOverlay](#removeoverlay)  
 **Multi-PDF (merge, split, extract)** — [ExtractPages](#extractpages) · [GetLoadedPDFs](#getloadedpdfs) · [LoadPDFWithID](#loadpdfwithid) · [MergePDFs](#mergepdfs) · [SplitPDF](#splitpdf) · [UnloadPDF](#unloadpdf)  
 **Segurança e criptografia** — [DecryptPDF](#decryptpdf) · [EncryptPDF](#encryptpdf) · [GetPDFVersion](#getpdfversion) · [GetSecurityInfo](#getsecurityinfo) · [IsEncrypted](#isencrypted) · [SetEncryption](#setencryption) · [SetPDFVersion](#setpdfversion) · [SetPermissions](#setpermissions)  
+**Carimbo de integridade** — [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)  
 **Diagnóstico e utilidades** — [DebugDisabled](#debugdisabled) · [DebugEnabled](#debugenabled) · [Error](#error) · [GetLogLevel](#getloglevel) · [GetScaleFactor](#getscalefactor) · [SetLogLevel](#setloglevel)  
 
 ---
@@ -4351,6 +4352,135 @@ PL_FPDF.SetPermissions(p_print => TRUE, p_copy => FALSE, p_modify => FALSE);
 ```
 
 **Veja também:** [SetEncryption](#setencryption) · [EncryptPDF](#encryptpdf)
+
+---
+
+## Carimbo de integridade
+
+### StampPDF
+
+Carimbo de integridade: acrescenta ao fim do PDF uma atualização incremental com um carimbo visível e o dicionário /PLFPDF_Carimbo, sem mudar um byte do original. Sem chave, nível A: o carimbo declara o tamanho e o SHA-256 do original, e qualquer um recalcula. Com chave, nível B: um HMAC-SHA256 cobre o original e tudo o que muda o carimbo. A chave nunca vai para o PDF nem fica no estado do package.
+
+*Desde a versão 3.5.0* — **só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável**
+
+#### Sintaxe
+
+```sql
+FUNCTION PL_FPDF.StampPDF(
+    p_pdf     BLOB,
+    p_options JSON_OBJECT_T DEFAULT NULL,
+    p_key     RAW DEFAULT NULL) RETURN BLOB;
+```
+
+#### Parâmetros
+
+| Parâmetro | Tipo | Padrão | Descrição |
+|-----------|------|--------|-----------|
+| `p_pdf` | BLOB | — | o PDF original |
+| `p_options` | JSON_OBJECT_T | `NULL` | aparência e posição, em JSON; NULL para os padrões. Chaves: placement ('last_page' ou 'new_page'), position {x, y, unit 'mm'}, appearance {layout 'minimal', 'compact' ou 'complete', language 'pt-BR' ou 'en', title, font 'Helvetica', font_size 4..24, show_date, show_size, show_full_hash, border}, qr {enabled, size 10..100, url com {hash}}, date 'AAAA-MM-DDTHH:MI:SSZ' (com layout, também .sss). Com layout, o carimbo sai no formato 2: o layout decide quadro e QR, o hash vai inteiro e a data leva milissegundos |
+| `p_key` | RAW | `NULL` | a chave do nível B, com no mínimo 32 bytes; NULL para o nível A |
+
+#### Retorno
+
+BLOB - o PDF carimbado: o original seguido da revisão do carimbo
+
+#### Erros
+
+| Código | Quando |
+|--------|--------|
+| `ORA-20900` | p_pdf nulo ou vazio |
+| `ORA-20901` | p_options inválido, ou carimbo fora da área visível |
+| `ORA-20902` | chave com menos de 32 bytes |
+| `ORA-20903` | PDF malformado |
+| `ORA-20904` | PDF cifrado ou assinado digitalmente |
+| `ORA-20905` | PDF já carimbado |
+| `ORA-20906` | estrutura não suportada: xref híbrida, sem páginas, q/Q desequilibrado |
+| `ORA-20907` | PDF acima do limite operacional |
+| `ORA-20909` | SHA-256 ou HMAC divergente dos vetores de teste |
+
+#### Exemplo
+
+```sql
+l_carimbado := PL_FPDF.StampPDF(l_pdf,
+                 JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
+```
+
+**Veja também:** [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)
+
+---
+
+### VerifyStamp
+
+Confere o carimbo de integridade de um PDF. Acha a revisão do carimbo pela cadeia de /Prev, confere o dicionário, o nível exigido, o tamanho e o SHA-256 do original, o HMAC no nível B, e gera de novo a revisão do carimbo, comparando byte a byte só a extensão dela. Documento que não confere NÃO levanta erro: devolve valid false e o motivo. Os motivos: OK, NO_STAMP, INVALID_PDF, UNSUPPORTED_FORMAT, INVALID_STAMP, INSUFFICIENT_LEVEL, KEY_REQUIRED, TRUNCATED, HASH_MISMATCH, AUTHENTICATION_FAILED, STAMP_MODIFIED e LATER_REVISION.
+
+*Desde a versão 3.5.0* — **só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável**
+
+#### Sintaxe
+
+```sql
+FUNCTION PL_FPDF.VerifyStamp(
+    p_pdf     BLOB,
+    p_key     RAW DEFAULT NULL,
+    p_require VARCHAR2 DEFAULT NULL) RETURN JSON_OBJECT_T;
+```
+
+#### Parâmetros
+
+| Parâmetro | Tipo | Padrão | Descrição |
+|-----------|------|--------|-----------|
+| `p_pdf` | BLOB | — | o PDF carimbado |
+| `p_key` | RAW | `NULL` | a chave do nível B; com chave, carimbo de nível A dá INSUFFICIENT_LEVEL |
+| `p_require` | VARCHAR2 | `NULL` | 'B' para exigir autenticação; NULL aceita o nível declarado |
+
+#### Retorno
+
+JSON_OBJECT_T - valid, reason e, lido o dicionário, format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size e issued_at
+
+#### Erros
+
+| Código | Quando |
+|--------|--------|
+| `ORA-20900` | p_pdf nulo ou vazio, ou p_require fora de 'A' e 'B' |
+| `ORA-20902` | chave com menos de 32 bytes |
+| `ORA-20909` | SHA-256 ou HMAC divergente dos vetores de teste |
+
+#### Exemplo
+
+```sql
+l_res := PL_FPDF.VerifyStamp(l_carimbado);
+IF NOT l_res.get_boolean('valid') THEN
+  DBMS_OUTPUT.PUT_LINE('não confere: ' || l_res.get_string('reason'));
+END IF;
+```
+
+**Veja também:** [StampPDF](#stamppdf) · [GetStampInfo](#getstampinfo)
+
+---
+
+### GetStampInfo
+
+O último StampPDF bem-sucedido da sessão: format_version, level, algorithm, original_sha256, original_size, final_sha256, final_size, issued_at e, no nível B, authentication_tag. Objeto vazio depois de um StampPDF que falhou e depois do Reset. Nunca contém a chave.
+
+*Desde a versão 3.5.0* — **só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável**
+
+#### Sintaxe
+
+```sql
+FUNCTION PL_FPDF.GetStampInfo RETURN JSON_OBJECT_T;
+```
+
+#### Retorno
+
+JSON_OBJECT_T - as informações do carimbo
+
+#### Exemplo
+
+```sql
+l_carimbado := PL_FPDF.StampPDF(l_pdf);
+DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string('original_sha256'));
+```
+
+**Veja também:** [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp)
 
 ---
 

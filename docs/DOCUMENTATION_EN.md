@@ -23,9 +23,10 @@
 13. [Overlays (text/image on top of an existing PDF)](#13-overlays)
 14. [Multi-PDF: merge, split and extraction](#14-multi-pdf-merge-split-and-extraction)
 15. [Security and encryption](#15-security-and-encryption)
-16. [Diagnostics and utilities](#16-diagnostics-and-utilities)
-17. [Migrating between versions](#17-migrating-between-versions)
-18. [Error codes](#18-error-codes)
+16. [Integrity stamp](#16-integrity-stamp)
+17. [Diagnostics and utilities](#17-diagnostics-and-utilities)
+18. [Migrating between versions](#18-migrating-between-versions)
+19. [Error codes](#19-error-codes)
 
 ---
 
@@ -779,14 +780,140 @@ END;
 
 > **A password is not a signature.** The encryption above protects the file — who
 > opens it, who prints it, who copies from it. It does not attest authorship and
-> it does not detect tampering. Certificate-based digital signatures are
-> **out of scope** for the library; preparing the file for an external signer
-> and an integrity stamp, which detects tampering, are on the
-> [roadmap](ROADMAP.md).
+> it does not detect tampering. Digital signatures are **out of scope** for the
+> library; preparing the file for an external signer is under analysis on the
+> [roadmap](ROADMAP.md). To detect tampering there is the
+> [integrity stamp](#16-integrity-stamp).
 
 ---
 
-## 16. Diagnostics and utilities
+## 16. Integrity stamp
+
+The stamp proves that the delivered PDF is the one that was issued.
+`StampPDF` appends to the file an **incremental update** with the visible
+stamp — title, algorithm, hash, size, date and, if asked, a QR code — and a
+dictionary with the size and the SHA-256 of the original. **Not a single byte
+of the original changes.** `VerifyStamp` finds that revision, checks the hash
+and **rebuilds the revision**, comparing byte by byte: a white rectangle over a
+value, hidden in the stamp revision, is caught.
+
+| Level | How | What it guarantees |
+|-------|-----|--------------------|
+| A | no key | the file has not changed since the stamp — but anyone can recompute the hash and rebuild the stamp |
+| B | key of 32 bytes or more | only who holds the key produces a stamp that matches: HMAC-SHA256 over the original and everything that shapes the stamp |
+| C | the issuer's system | the record of the delivered file's hash, in a database of yours; the library stores nothing |
+
+```sql
+DECLARE
+  l_pdf   BLOB;
+  l_doc   BLOB;
+  -- in production the key comes from a vault or wallet, never written in code
+  l_chave RAW(32) := HEXTORAW('000102030405060708090A0B0C0D0E0F'
+                              || '101112131415161718191A1B1C1D1E1F');
+  l_res   JSON_OBJECT_T;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Contract 2026/0042');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  -- level B, with a QR of the original's hash at the foot of the last page
+  l_doc := PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T('{"qr": {"enabled": true}}'), l_chave);
+  DBMS_OUTPUT.PUT_LINE('original: '
+    || PL_FPDF.GetStampInfo().get_string('original_sha256'));
+
+  -- checking, requiring level B
+  l_res := PL_FPDF.VerifyStamp(l_doc, l_chave, 'B');
+  DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));                 -- OK
+END;
+/
+```
+
+### Visual layouts
+
+With `appearance.layout`, the stamp takes one of three presentations — the
+security is the same in all three, because the cryptographic level (A or B)
+is something else:
+
+| Layout | Appearance |
+|--------|------------|
+| `minimal` | one line, no frame: `SHA-256: <hash> • 2026-12-01 13:08:45.327 UTC` |
+| `compact` | a frame with the title, the SHA-256 and the issue date |
+| `complete` | a frame with title, algorithm, SHA-256 and issue date, and the QR code on the right |
+
+In all three, the SHA-256 of the original goes **in full**, in upper case and
+in Courier-Bold, as text that can be selected and copied (the `/Hash`, the
+JSON and the QR stay in lower case: compare ignoring case), and the date
+carries **milliseconds**. `appearance.language` picks the labels, `pt-BR`
+(default) or `en`. Frame and QR follow the layout: asking for a `border` or a
+`qr.enabled` that contradicts it is `-20901`.
+
+```sql
+DECLARE
+  l_pdf BLOB;
+  l_doc BLOB;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Contract 2026/0042');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  l_doc := PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T(
+    '{"appearance": {"layout": "compact", "language": "en"}}'));
+  DBMS_OUTPUT.PUT_LINE(PL_FPDF.VerifyStamp(l_doc).get_string('reason'));   -- OK
+END;
+/
+```
+
+Without `appearance.layout`, the stamp is written as it always was (format 1).
+
+The options (`p_options`, as JSON) are validated one by one — an unknown key,
+a wrong type or a value out of range is `-20901`:
+
+| Option | Default |
+|--------|---------|
+| `placement` | `last_page`, the foot of the last page; `new_page` appends a page just for the stamp |
+| `position` | `{x, y}` in mm, from the top left corner of the page as the reader shows it; without it, 10 mm from the bottom and left edges |
+| `appearance` | `layout`, `language`, `title`, `font_size` (4 to 24), `show_date`, `show_size`, `show_full_hash`, `border` |
+| `qr` | `{"enabled": true}` carries the original's SHA-256; `url` with `{hash}` carries the issuer's checking address |
+| `date` | the moment of the call, in UTC; fixing the date reproduces the same file, byte by byte |
+
+The stamp's space belongs to whoever generates the document: the library does
+not look for free space, and a stamp that does not fit in the visible area is
+refused. An encrypted or signed PDF (`-20904`) and an already stamped one
+(`-20905`) are refused too — and a document that does not match does **not**
+raise an error in `VerifyStamp`: it returns `valid: false` with the reason
+(`HASH_MISMATCH`, `STAMP_MODIFIED`, `AUTHENTICATION_FAILED`, `LATER_REVISION`…).
+
+**Time.** The cost is that of SHA-256, written in PL/SQL: about 3 s per MB at
+level A and 6 s per MB at level B, which reads the original twice (hash and
+HMAC) — measured on interpreted Oracle 26ai, where a 50 MB PDF took 2.5 min at
+level A and 4.8 min at level B. Session memory stays around 19 MB: the LOBs go
+to the temporary tablespace. The limit is 50 MB (`-20907`).
+
+| Document | Typical size | Suggestion |
+|----------|--------------|------------|
+| Bank slip, certificate | up to 500 KB | within the request itself |
+| Administrative report | up to 2 MB | within the request itself |
+| Report, contract | up to 5 MB | check the request time |
+| Image heavy | up to 10 MB | preferably in a job |
+| Long | up to 50 MB | asynchronous, by the application |
+
+The library creates no job or queue: running outside the request (an
+application `DBMS_SCHEDULER` job, for instance) is the caller's decision.
+
+> **A stamp is not a signature.** Level B detects tampering by whoever lacks
+> the key, but does not attest authorship to third parties. A certificate
+> signature (PAdES, ICP-Brasil) is something else, and the stamp refuses an
+> already signed PDF: appending a revision after the signature would break it.
+
+---
+
+## 17. Diagnostics and utilities
 
 ```sql
 PL_FPDF.SetLogLevel(3);              -- 0=off … verbosity levels
@@ -796,7 +923,7 @@ PL_FPDF.DebugDisabled;
 
 ---
 
-## 17. Migrating between versions
+## 18. Migrating between versions
 
 What changes from one version to the next — what stops compiling, what starts
 raising an error, and what changes in the PDF with no error at all, from 0.9.4
@@ -804,7 +931,7 @@ to 3.4.0 — is in [MIGRATION_EN.md](MIGRATION_EN.md).
 
 ---
 
-## 18. Error codes
+## 19. Error codes
 
 | Range | Area | Examples |
 |-------|------|----------|
@@ -820,6 +947,7 @@ to 3.4.0 — is in [MIGRATION_EN.md](MIGRATION_EN.md).
 | -20870…-20879 | QR Code | empty content, size, correction level, capacity |
 | -20880…-20889 | Barcode | empty code, dimensions, symbology, digits |
 | -20890…-20894 | `FlateDecode` | invalid stream, or output above the ceiling |
+| -20900…-20909 | Integrity stamp | invalid options, short key, encrypted, signed or already stamped PDF, unsupported structure, operational limit |
 
 The complete list, error by error and API by API, is in
 [API_REFERENCE_EN.md](API_REFERENCE_EN.md).

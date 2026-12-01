@@ -34,8 +34,8 @@ an installed APEX.
 
 | Package | APIs | Teste direto · Direct test | Só via PL_FPDF · Only through PL_FPDF | Sem teste · Untested |
 |---------|-----:|---------------------------:|--------------------------------------:|---------------------:|
-| `PL_FPDF` | 119 | 118 | 0 | 1 |
-| `PL_FPDF_UTIL` | 18 | 0 | 18 | 0 |
+| `PL_FPDF` | 122 | 121 | 0 | 1 |
+| `PL_FPDF_UTIL` | 22 | 0 | 22 | 0 |
 
 
 ## PL_FPDF
@@ -43,7 +43,7 @@ an installed APEX.
 | API | Testes · Tests | Caso negativo · Negative case | Leitor independente · Independent reader |
 |-----|----------------|-------------------------------|------------------------------------------|
 | `Init` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket` |
-| `Reset` | `diag_password`, `diag_winansi`, `diag_xrefstm`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket`, `xref_predictor` |
+| `Reset` | `diag_password`, `diag_winansi`, `diag_xrefstm`, `test_carimbo`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket`, `xref_predictor` |
 | `IsInitialized` | `test_compat_legado`, `test_geracao_basica` | — | — |
 | `AddTTFFont` | `test_fontes_truetype` | `test_fontes_truetype` | — |
 | `LoadTTFFromFile` | `test_fontes_truetype` | `test_fontes_truetype` | — |
@@ -161,6 +161,9 @@ an installed APEX.
 | `SetPDFVersion` | `test_metadados_config` | — | — |
 | `GetPDFVersion` | `test_metadados_config` | — | — |
 | `SetPermissions` | `test_seguranca` | `test_seguranca` | — |
+| `StampPDF` | `test_carimbo` | `test_carimbo` | — |
+| `GetStampInfo` | `test_carimbo` | `test_carimbo` | — |
+| `VerifyStamp` | `test_carimbo` | — | — |
 
 ## PL_FPDF_UTIL
 
@@ -184,6 +187,10 @@ an installed APEX.
 | `aes_valores_r6` | só via `PL_FPDF` · only through `PL_FPDF` | — | — |
 | `aes_verificar_r6` | só via `PL_FPDF` · only through `PL_FPDF` | — | — |
 | `aes_autoteste` | só via `PL_FPDF` · only through `PL_FPDF` | — | — |
+| `sha256_digest` | só via `PL_FPDF` · only through `PL_FPDF` | — | — |
+| `sha256_continua` | só via `PL_FPDF` · only through `PL_FPDF` | — | — |
+| `hmac_sha256` | só via `PL_FPDF` · only through `PL_FPDF` | — | — |
+| `sha256_autoteste` | só via `PL_FPDF` · only through `PL_FPDF` | — | — |
 
 ## Sem teste · Untested
 

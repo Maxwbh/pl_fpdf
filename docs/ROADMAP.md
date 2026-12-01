@@ -103,7 +103,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, HU-03B |
 | R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, HU-03C |
 | R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração rodaram contra stubs | P1 | Baixa/Média | — | Proposto | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
-| R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Planejado: especificação e níveis visuais aprovados; implementação em teste e revisão | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
+| R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Implementado e homologado no 19c e no 26ai, na branch, sem release; limite de 50 MB definido; sem versão própria, sai junto com outras entregas | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
 | R-08 | Anotações e formulários (AcroForms), em etapas | Mesma máquina do `/Annots` que o link já usa | P2 | Alta | — | Proposto | a escrever |
 | R-09 | Anexo incorporado ao PDF (`/EmbeddedFile`) | Juntar o XML ou a planilha de origem ao documento | P2 | Média | — | Proposto | — |
 | R-10 | Operações avançadas de página | Inserir de outro PDF, reordenar, substituir e duplicar | P2 | Média | — | Proposto | — |
@@ -138,9 +138,10 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
   "—" e "€" no título; virou a correção R-18 (HU-09), separada para não
   bloquear os marcadores.
 - **R-07** tem a especificação encerrada e o contrato aprovado (D-01 a
-  D-09, faixa de erros `-20900` a `-20909`); a especificação inclui os
-  três níveis visuais aprovados (formato 2). A implementação está em teste e
-  revisão fora da master, e entra aqui quando for homologada. É integridade, não
+  D-09, faixa de erros `-20900` a `-20909`); a referência em Python foi
+  aprovada e a porta em PL/SQL está implementada na branch de
+  desenvolvimento, conferida byte a byte contra ela no Oracle 26ai. Faltam a
+  medição no 19c e a decisão do limite operacional. É integridade, não
   assinatura: o nível A (SHA-256) não comprova
   origem, o nível B (HMAC) depende da chave que quem chama guarda, e o nível C
   (registro de emissão) fica fora da biblioteca.
@@ -349,7 +350,7 @@ enquanto o mantenedor não decidir.
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
 | R-18 / HU-09: prioridade da correção do `/Info` | É pequena e independente; pode entrar em qualquer versão |
 | R-19 / HU-10: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
-| Versão da HU-06 | Proposta: 3.5.0 (a spec já diz `@since 3.5.0`); o roadmap ainda a põe na 3.6.x |
+| Versão da HU-06 | **Decidido:** sem versão própria, sai junto com outras entregas; qual versão fica para o plano da seção 5 (a spec diz `@since 3.5.0` até lá) |
 
 ---
 

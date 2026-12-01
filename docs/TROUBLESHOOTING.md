@@ -4,7 +4,7 @@
 
 Organizado pelo que você **vê**: a mensagem de erro ou o sintoma. Para a lista
 completa de códigos, por faixa, veja os
-[códigos de erro](DOCUMENTATION.md#18-códigos-de-erro); por API, a
+[códigos de erro](DOCUMENTATION.md#19-códigos-de-erro); por API, a
 [referência](API_REFERENCE.md).
 
 Antes de tudo, a versão instalada — muitos sintomas abaixo dependem dela:
