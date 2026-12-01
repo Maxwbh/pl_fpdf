@@ -848,6 +848,23 @@ documento que não confere **não** levanta erro no `VerifyStamp`: volta
 `valid: false` com o motivo (`HASH_MISMATCH`, `STAMP_MODIFIED`,
 `AUTHENTICATION_FAILED`, `LATER_REVISION`…).
 
+**Tempo.** O custo é o do SHA-256, escrito em PL/SQL: cerca de 3 s por MB no
+nível A e 6 s por MB no nível B, que lê o original duas vezes (hash e HMAC) —
+medido no Oracle 26ai interpretado, em que um PDF de 50 MB levou 2,5 min no
+nível A e 4,8 min no nível B. A memória da sessão fica em torno de 19 MB: os
+LOBs vão para o tablespace temporário. O limite é de 50 MB (`-20907`).
+
+| Documento | Tamanho típico | Sugestão |
+|-----------|----------------|----------|
+| Boleto, certificado | até 500 KB | na própria requisição |
+| Relatório administrativo | até 2 MB | na própria requisição |
+| Laudo, contrato | até 5 MB | conferir o tempo da requisição |
+| Com muitas imagens | até 10 MB | de preferência num job |
+| Extenso | até 50 MB | assíncrono, pela aplicação |
+
+A biblioteca não cria job nem fila: rodar fora da requisição (um
+`DBMS_SCHEDULER` da aplicação, por exemplo) é decisão de quem a usa.
+
 > **Carimbo não é assinatura.** O nível B detecta adulteração por quem não tem
 > a chave, mas não atesta autoria perante terceiros. Assinatura com certificado
 > (PAdES, ICP-Brasil) é outra coisa, e o carimbo recusa PDF já assinado:

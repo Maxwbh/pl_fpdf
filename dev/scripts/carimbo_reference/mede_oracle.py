@@ -17,7 +17,7 @@ mede nada.
 A senha vem de PLFPDF_PASSWORD ou é perguntada; nunca pela linha de comando.
 
 Uso:
-  python dev/scripts/carimbo_reference/mede_oracle.py --dsn HOST:1521/SERVICO --user USUARIO
+  python dev/scripts/carimbo_reference/mede_oracle.py --dsn HOST:1521/SERVICO --user PLFPDF_TESTE
   python dev/scripts/carimbo_reference/mede_oracle.py ... --tamanhos 0.1,1   # só alguns
 """
 import argparse

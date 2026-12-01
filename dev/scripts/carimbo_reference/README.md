@@ -131,8 +131,8 @@ Duas ferramentas para quem tem um Oracle com o PL_FPDF instalado (a senha vem
 de `PLFPDF_PASSWORD` ou é perguntada, nunca pela linha de comando):
 
 ```
-python dev/scripts/carimbo_reference/homologa_oracle.py --dsn HOST:1521/SERVICO --user USUARIO
-python dev/scripts/carimbo_reference/mede_oracle.py     --dsn HOST:1521/SERVICO --user USUARIO
+python dev/scripts/carimbo_reference/homologa_oracle.py --dsn HOST:1521/SERVICO --user PLFPDF_TESTE
+python dev/scripts/carimbo_reference/mede_oracle.py     --dsn HOST:1521/SERVICO --user PLFPDF_TESTE
 ```
 
 - `homologa_oracle.py` roda nos dois sentidos todos os cenários dos testes da
@@ -142,6 +142,23 @@ python dev/scripts/carimbo_reference/mede_oracle.py     --dsn HOST:1521/SERVICO 
   as variantes adulteradas, e o `VerifyStamp` tem de devolver o mesmo JSON.
 - `mede_oracle.py` mede tempo e memória do `StampPDF` e do `VerifyStamp` em
   100 KB, 1 MB, 10 MB e 50 MB, e confere cada resultado pela referência.
+
+### Homologar num outro banco (o 19c, por exemplo)
+
+Sem credencial em arquivo nem na linha de comando: o usuário e o DSN vão por
+`PLFPDF_USER` e `PLFPDF_DSN` (ou `--user` e `--dsn`), a senha por
+`PLFPDF_PASSWORD` ou pela pergunta do próprio script. Num usuário de teste:
+
+```
+python dev/scripts/run_tests.py --full                         # compila e roda a suíte inteira
+python dev/scripts/carimbo_reference/homologa_oracle.py        # os dois sentidos
+python dev/scripts/carimbo_reference/mede_oracle.py --json medidas_19c.json
+```
+
+A memória sai de `V$MYSTAT`; sem `SELECT` nela, só o tempo é medido. O
+autoteste do SHA-256 roda em toda chamada: se o `SIMPLE_INTEGER` de um banco
+não der a volta em 2^32 como o 26ai, o carimbo recusa com -20909 em vez de
+emitir hash errado.
 
 **O que esta validação não prova** e fica para o Oracle: a independência de
 NLS e de fuso na porta (aqui, só o fuso do processo muda); o consumo de

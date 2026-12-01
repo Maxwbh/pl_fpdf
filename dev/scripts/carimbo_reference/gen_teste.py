@@ -281,6 +281,7 @@ MEIO = r"""  END carrega;
   PROCEDURE recusas IS
     l_b BLOB;
     l_g BLOB;
+    l_r JSON_OBJECT_T;
   BEGIN
     DBMS_OUTPUT.PUT_LINE('-- 4. Recusas do StampPDF');
     recusa('PDF nulo', NULL, NULL, NULL, -20900);
@@ -314,6 +315,18 @@ MEIO = r"""  END carrega;
     confere('nível B traz a tag, e nunca a chave',
             PL_FPDF.GetStampInfo().has('authentication_tag')
             AND INSTR(PL_FPDF.GetStampInfo().to_string, LOWER(RAWTOHEX(co_chave))) = 0);
+    -- estado isolado entre chamadas: o VerifyStamp não mexe no GetStampInfo,
+    -- e o SHA-256 guardado por uma chamada (para continuar o hash do
+    -- original no do arquivo final) não vaza para a seguinte
+    l_r := PL_FPDF.VerifyStamp(g_am(1).carimbado);
+    l_r := PL_FPDF.VerifyStamp(g_am(1).orig);
+    confere('o VerifyStamp não mexe no GetStampInfo',
+            PL_FPDF.GetStampInfo().get_string('level') = 'B');
+    l_b := PL_FPDF.StampPDF(g_am(1).orig, JSON_OBJECT_T(g_am(1).opcoes));
+    confere('StampPDF depois de outras chamadas: mesmo arquivo',
+            DBMS_LOB.COMPARE(l_b, g_am(1).carimbado) = 0
+            AND DBMS_LOB.GETLENGTH(l_b) = DBMS_LOB.GETLENGTH(g_am(1).carimbado)
+            AND PL_FPDF.GetStampInfo().get_string('final_sha256') = g_am(1).final_sha256);
     PL_FPDF.Reset;
     confere('vazio depois do Reset', PL_FPDF.GetStampInfo().get_size = 0);
   END recusas;

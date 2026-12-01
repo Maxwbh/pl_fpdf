@@ -21,7 +21,7 @@ instala). A senha vem de PLFPDF_PASSWORD ou é perguntada; nunca pela linha
 de comando.
 
 Uso:
-  python dev/scripts/carimbo_reference/homologa_oracle.py --dsn HOST:1521/SERVICO --user USUARIO
+  python dev/scripts/carimbo_reference/homologa_oracle.py --dsn HOST:1521/SERVICO --user PLFPDF_TESTE
 """
 import argparse
 import getpass

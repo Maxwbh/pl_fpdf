@@ -849,6 +849,23 @@ refused. An encrypted or signed PDF (`-20904`) and an already stamped one
 raise an error in `VerifyStamp`: it returns `valid: false` with the reason
 (`HASH_MISMATCH`, `STAMP_MODIFIED`, `AUTHENTICATION_FAILED`, `LATER_REVISION`…).
 
+**Time.** The cost is that of SHA-256, written in PL/SQL: about 3 s per MB at
+level A and 6 s per MB at level B, which reads the original twice (hash and
+HMAC) — measured on interpreted Oracle 26ai, where a 50 MB PDF took 2.5 min at
+level A and 4.8 min at level B. Session memory stays around 19 MB: the LOBs go
+to the temporary tablespace. The limit is 50 MB (`-20907`).
+
+| Document | Typical size | Suggestion |
+|----------|--------------|------------|
+| Bank slip, certificate | up to 500 KB | within the request itself |
+| Administrative report | up to 2 MB | within the request itself |
+| Report, contract | up to 5 MB | check the request time |
+| Image heavy | up to 10 MB | preferably in a job |
+| Long | up to 50 MB | asynchronous, by the application |
+
+The library creates no job or queue: running outside the request (an
+application `DBMS_SCHEDULER` job, for instance) is the caller's decision.
+
 > **A stamp is not a signature.** Level B detects tampering by whoever lacks
 > the key, but does not attest authorship to third parties. A certificate
 > signature (PAdES, ICP-Brasil) is something else, and the stamp refuses an
