@@ -1382,69 +1382,8 @@ ou a mesma recusa na emissão, o mesmo JSON na verificação, o QR do
 6 para a revisão incremental, a reconstrução e as APIs, 2 para testes e
 documentação, mais as medidas do limite operacional.
 
-### Histórico desta história
-
-- **dez/2026, registro:** atualização incremental como desenho; validação
-  que reconstrói a revisão do carimbo; níveis A e B na biblioteca, C fora.
-- **dez/2026, decisões do mantenedor:** PDF com xref em stream é carimbado,
-  não recusado; o dicionário se chama `/PLFPDF_Carimbo`.
-- **dez/2026, 1ª revisão do roadmap:** por que não `STANDARD_HASH` nem
-  `DBMS_CRYPTO`; PDF cifrado, já assinado e malformado recusados.
-- **dez/2026, 2ª revisão:** a chave entra no `StampPDF`; `p_require`;
-  representação canônica; comparação em tempo constante; ciclo de vida do
-  `GetStampInfo`; página girada; desempenho em três tamanhos.
-- **dez/2026, revisão das histórias:** hash do original e do arquivo final;
-  canônica com tamanho por campo; versão do formato e documentos antigos;
-  independência de NLS; a correção do `q`/`Q` — que guarda o estado, não o
-  zera; escrita incremental separada do R-13; critérios em oito grupos.
-- **dez/2026, consolidação:** estrutura única; marcador `{hash}` na URL;
-  opção `date`; fim do original definido; retorno e motivos do
-  `VerifyStamp`; chave de no mínimo 32 bytes; "original" no lugar de
-  "revisão 1".
-- **dez/2026, decisão do mantenedor:** nada de `DBMS_CRYPTO`, nem como
-  caminho opcional.
-- **dez/2026, encerramento da especificação:** faixa `-20900` a `-20909`
-  com a distribuição por código, guardada pelo `check_error_codes.py`;
-  exceção Oracle separada do resultado da verificação; `INSUFFICIENT_LEVEL`
-  antes de qualquer conta, com ou sem chave; a revisão do carimbo achada pela
-  cadeia de `/Prev` e comparada só na própria extensão, para uma revisão
-  posterior dar `LATER_REVISION` e não `STAMP_MODIFIED` ou `NO_STAMP`.
-  Autorizada a referência em Python; o PL/SQL espera a referência validada.
-- **dez/2026, contrato aprovado** (D-01 a D-09 da revisão de consolidação):
-  `/Hash` sempre o SHA-256 do original e `/MAC` separado; JSON e motivos em
-  inglês; rodapé da última página como padrão; QR desligado por padrão;
-  espaço do carimbo por conta da aplicação; `AUTHENTICATION_FAILED` como
-  motivo único de MAC divergente — chave errada e dado adulterado não se
-  distinguem —, no lugar de "chave incorreta"; limite operacional por
-  medida, com 50 MB entre os tamanhos medidos; visual neutro e configurável;
-  formatos antigos verificáveis para sempre. Acrescentados o modelo do
-  `p_options` com padrões e validação explícita, e as recusas de PDF sem
-  páginas e de conteúdo com `Q` sem `q`.
-- **dez/2026, homologação da referência em Python** (REF-01 a REF-06), sem
-  mudar contrato, assinaturas ou decisões:
-  - números em aritmética decimal, arredondados como o `ROUND(x, 2)` do
-    Oracle já na entrada, para o desenho, o `/Params` e a canônica usarem o
-    mesmo valor;
-  - `q` sem `Q` também recusado, com a leitura do conteúdo por operadores;
-  - revisões pela cadeia de `/Prev`, não por qualquer `%%EOF`;
-  - `/Contents`, `/Kids`, `/Count`, `/Resources` e `/Font` indiretos;
-  - validação das opções completada: objeto desconhecido, data impossível,
-    número não finito, carimbo fora da área visível;
-  - nome da fonte do carimbo sem colidir com os da página.
-
-  O arquivo cortado no meio de uma revisão passa a dar `TRUNCATED`, como o
-  cenário de teste já pedia. A referência está em
-  `dev/scripts/carimbo_reference/`.
-- **dez/2026, segunda homologação:** referência aprovada, com três cuidados
-  finais tratados sem reabrir a especificação: imagem inline de tamanho
-  ambíguo recusada; assinatura identificada pela estrutura do documento, não
-  pela palavra `/ByteRange` nos bytes; domínio de cada campo do dicionário
-  conferido antes de qualquer comparação, com `INVALID_STAMP` em vez de
-  exceção. Amostras determinísticas do formato 1 gravadas para a homologação
-  cruzada, com reprodução byte a byte conferida no CI. Autorizada a
-  implementação em PL/SQL, por etapas.
-
 ---
+
 
 ## HU-07 — Tabela com paginação automática
 
