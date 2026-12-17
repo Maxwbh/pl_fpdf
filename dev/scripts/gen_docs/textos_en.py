@@ -1729,6 +1729,18 @@ def traduzir(api, subitens):
 # chave é a linha inteira como está na spec: mudou o exemplo, a entrada não
 # casa e o gerador para.
 EXEMPLOS = {
+ ('StampPDF', "  -- nível A, layout de uma linha"):
+     "  -- level A, one-line layout",
+ ('StampPDF', "  -- nível B, quatro linhas e QR com o endereço de validação de quem emite;"):
+     "  -- level B, four lines and a QR with the issuer's verification address;",
+ ('StampPDF', "  -- a chave vem de um cofre ou wallet, nunca do código"):
+     "  -- the key comes from a vault or wallet, never from the code",
+ ('GetStampInfo', "  -- o registro de quem emite (nível C): o hash do original e o do entregue"):
+     "  -- the issuer's record (level C): the hash of the original and of the delivered file",
+ ('VerifyStamp', "  -- exige o nível B: um carimbo de nível A dá INSUFFICIENT_LEVEL"):
+     "  -- requires level B: a level A stamp gives INSUFFICIENT_LEVEL",
+ ('VerifyStamp', "    DBMS_OUTPUT.PUT_LINE('autêntico, emitido em ' || l_res.get_string('issued_at'));"):
+     "    DBMS_OUTPUT.PUT_LINE('authentic, issued at ' || l_res.get_string('issued_at'));",
  ('VerifyStamp', "    DBMS_OUTPUT.PUT_LINE('não confere: ' || l_res.get_string('reason'));"):
      "    DBMS_OUTPUT.PUT_LINE('does not match: ' || l_res.get_string('reason'));",
  ('SetDash', '  PL_FPDF.SetDash;                -- volta à linha cheia'):

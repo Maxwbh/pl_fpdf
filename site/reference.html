@@ -2606,8 +2606,17 @@ PL_FPDF.SetPermissions(p_print => <span class="k">TRUE</span>, p_copy => <span c
 <tr><td class="pname">ORA-20907</td><td>PDF acima do limite operacional</td></tr>
 <tr><td class="pname">ORA-20909</td><td>SHA-256 ou HMAC divergente dos vetores de teste</td></tr>
 </tbody></table></div>
-<h4>Exemplo</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf,
-                 JSON_OBJECT_T(<span class="s">&#x27;{&quot;appearance&quot;: {&quot;layout&quot;: &quot;complete&quot;}}&#x27;</span>));</pre></div>
+<h4>Exemplo</h4><div class="code"><pre><span class="c">-- nível A, layout de uma linha</span>
+l_carimbado := PL_FPDF.StampPDF(l_pdf,
+                 JSON_OBJECT_T(<span class="s">&#x27;{&quot;appearance&quot;: {&quot;layout&quot;: &quot;minimal&quot;}}&#x27;</span>));
+
+<span class="c">-- nível B, quatro linhas e QR com o endereço de validação de quem emite;</span>
+<span class="c">-- a chave vem de um cofre ou wallet, nunca do código</span>
+l_carimbado := PL_FPDF.StampPDF(l_pdf,
+                 JSON_OBJECT_T(<span class="s">&#x27;{&quot;appearance&quot;: {&quot;layout&quot;: &quot;complete&quot;},&#x27;</span>
+                   || <span class="s">&#x27; &quot;qr&quot;: {&quot;enabled&quot;: true,&#x27;</span>
+                   || <span class="s">&#x27; &quot;url&quot;: &quot;https://emissor.exemplo/valida?h={hash}&quot;}}&#x27;</span>),
+                 l_chave);</pre></div>
 <p class="see"><b>Veja também:</b> <a href="#verifystamp">VerifyStamp</a>, <a href="#getstampinfo">GetStampInfo</a></p>
 </article>
 <article class="api" id="verifystamp">
@@ -2630,8 +2639,12 @@ PL_FPDF.SetPermissions(p_print => <span class="k">TRUE</span>, p_copy => <span c
 <tr><td class="pname">ORA-20902</td><td>chave com menos de 32 bytes</td></tr>
 <tr><td class="pname">ORA-20909</td><td>SHA-256 ou HMAC divergente dos vetores de teste</td></tr>
 </tbody></table></div>
-<h4>Exemplo</h4><div class="code"><pre>l_res := PL_FPDF.VerifyStamp(l_carimbado);
-<span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
+<h4>Exemplo</h4><div class="code"><pre><span class="c">-- exige o nível B: um carimbo de nível A dá INSUFFICIENT_LEVEL</span>
+l_res := PL_FPDF.VerifyStamp(l_recebido, l_chave, <span class="s">&#x27;B&#x27;</span>);
+<span class="k">IF</span> l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
+  DBMS_OUTPUT.PUT_LINE(<span class="s">&#x27;autêntico, emitido em &#x27;</span> || l_res.get_string(<span class="s">&#x27;issued_at&#x27;</span>));
+<span class="k">ELSE</span>
+  <span class="c">-- HASH_MISMATCH, STAMP_MODIFIED, LATER_REVISION, AUTHENTICATION_FAILED...</span>
   DBMS_OUTPUT.PUT_LINE(<span class="s">&#x27;não confere: &#x27;</span> || l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
 <span class="k">END</span> <span class="k">IF</span>;</pre></div>
 <p class="see"><b>Veja também:</b> <a href="#stamppdf">StampPDF</a>, <a href="#getstampinfo">GetStampInfo</a></p>
@@ -2643,8 +2656,12 @@ PL_FPDF.SetPermissions(p_print => <span class="k">TRUE</span>, p_copy => <span c
 <h4>Sintaxe</h4>
 <div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.GetStampInfo <span class="k">RETURN</span> JSON_OBJECT_T;</pre></div>
 <h4>Retorno</h4><p class="d">JSON_OBJECT_T - as informações do carimbo</p>
-<h4>Exemplo</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf);
-DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string(<span class="s">&#x27;original_sha256&#x27;</span>));</pre></div>
+<h4>Exemplo</h4><div class="code"><pre>l_carimbado := PL_FPDF.StampPDF(l_pdf, <span class="k">NULL</span>, l_chave);
+l_info := PL_FPDF.GetStampInfo;
+<span class="c">-- o registro de quem emite (nível C): o hash do original e o do entregue</span>
+INSERT <span class="k">INTO</span> documento_emitido (original_sha256, final_sha256, emitido_em)
+VALUES (l_info.get_string(<span class="s">&#x27;original_sha256&#x27;</span>),
+        l_info.get_string(<span class="s">&#x27;final_sha256&#x27;</span>), l_info.get_string(<span class="s">&#x27;issued_at&#x27;</span>));</pre></div>
 <p class="see"><b>Veja também:</b> <a href="#stamppdf">StampPDF</a>, <a href="#verifystamp">VerifyStamp</a></p>
 </article>
 <h2 class="grp" id="grp-diag">Diagnóstico e utilidades</h2>

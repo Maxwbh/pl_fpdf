@@ -4401,8 +4401,17 @@ BLOB — the stamped PDF: the original followed by the stamp revision.
 #### Example
 
 ```sql
+-- level A, one-line layout
 l_carimbado := PL_FPDF.StampPDF(l_pdf,
-                 JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
+                 JSON_OBJECT_T('{"appearance": {"layout": "minimal"}}'));
+
+-- level B, four lines and a QR with the issuer's verification address;
+-- the key comes from a vault or wallet, never from the code
+l_carimbado := PL_FPDF.StampPDF(l_pdf,
+                 JSON_OBJECT_T('{"appearance": {"layout": "complete"},'
+                   || ' "qr": {"enabled": true,'
+                   || ' "url": "https://emissor.exemplo/valida?h={hash}"}}'),
+                 l_chave);
 ```
 
 **See also:** [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)
@@ -4447,8 +4456,12 @@ JSON_OBJECT_T — valid, reason and, once the dictionary is read, format_version
 #### Example
 
 ```sql
-l_res := PL_FPDF.VerifyStamp(l_carimbado);
-IF NOT l_res.get_boolean('valid') THEN
+-- requires level B: a level A stamp gives INSUFFICIENT_LEVEL
+l_res := PL_FPDF.VerifyStamp(l_recebido, l_chave, 'B');
+IF l_res.get_boolean('valid') THEN
+  DBMS_OUTPUT.PUT_LINE('authentic, issued at ' || l_res.get_string('issued_at'));
+ELSE
+  -- HASH_MISMATCH, STAMP_MODIFIED, LATER_REVISION, AUTHENTICATION_FAILED...
   DBMS_OUTPUT.PUT_LINE('does not match: ' || l_res.get_string('reason'));
 END IF;
 ```
@@ -4476,8 +4489,12 @@ JSON_OBJECT_T — the stamp details.
 #### Example
 
 ```sql
-l_carimbado := PL_FPDF.StampPDF(l_pdf);
-DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string('original_sha256'));
+l_carimbado := PL_FPDF.StampPDF(l_pdf, NULL, l_chave);
+l_info := PL_FPDF.GetStampInfo;
+-- the issuer's record (level C): the hash of the original and of the delivered file
+INSERT INTO documento_emitido (original_sha256, final_sha256, emitido_em)
+VALUES (l_info.get_string('original_sha256'),
+        l_info.get_string('final_sha256'), l_info.get_string('issued_at'));
 ```
 
 **See also:** [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp)

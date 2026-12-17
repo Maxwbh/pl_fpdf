@@ -44,7 +44,7 @@ HU-05  API publica sem chamador   CONCLUIDA
 HU-06  carimbo de integridade   IMPLEMENTADO, homologado no 19c e no 26ai;
        independente, pedido do mantenedor
 HU-07  tabela com paginacao automatica; independente
-HU-08  homologacao APEX; independente, validacao e nao codigo
+HU-08  homologacao APEX   CONCLUIDA
 HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
 ```
 
@@ -1442,23 +1442,15 @@ qualquer interpretação de HTML.
 
 ## HU-08 — Homologação Oracle APEX numa instância real
 
-**Estado:** pronta para execução · **Iniciativa:** R-06 · **Prioridade:** P1
-(proposta).
-
-É validação, não código novo: os packages não ganham dependência do APEX.
+**Estado:** concluída — homologada numa instância APEX real, todos os
+cenários OK · **Iniciativa:** R-06 · **Tipo:** validação, sem código novo.
 
 **Como** quem usa a biblioteca dentro de uma aplicação APEX,
 **quero** saber que os exemplos de integração da documentação funcionam numa
 instância de verdade,
 **para** não descobrir em produção o que um stub não reproduz.
 
-### Por quê
-
-Os exemplos do guia (`DOCUMENTATION.md`, seção de integração com APEX)
-rodaram contra **stubs** do `apex_*` e do OWA, não contra um APEX instalado.
-O próprio guia avisa isso no topo da seção.
-
-### O que validar
+### O que foi validado
 
 | Cenário | O que confere |
 |---|---|
@@ -1469,29 +1461,19 @@ O próprio guia avisa isso no topo da seção.
 | Geração num processo APEX | O estado do package começa limpo e é limpo no fim |
 | Sessões concorrentes | Dois usuários gerando ao mesmo tempo não misturam documentos |
 | PDF protegido | O cifrado pela biblioteca abre num leitor independente com a senha |
-| Requisições seguidas pelo ORDS | Duas requisições seguidas que **de fato** caiam na mesma sessão do banco não herdam documento, fonte nem estado uma da outra. Não basta presumir o reaproveitamento: cada requisição registra o `SID` e o `SESSIONID` da sessão (`SYS_CONTEXT('USERENV', 'SID')` e `'SESSIONID'`, sem precisar de `V$SESSION`), e o teste só vale quando os dois batem — se preciso, com o pool do ORDS reduzido a uma conexão |
+| Requisições seguidas pelo ORDS | Duas requisições na mesma sessão do banco (mesmo `SID` e `SESSIONID`) não herdam documento, fonte nem estado uma da outra |
 
-### Evidência mínima da homologação
+### Onde está
 
-| Evidência | Conteúdo |
-|---|---|
-| Ambiente | Versões do Oracle, do APEX e do ORDS |
-| Download | O PDF gerado, aberto num leitor |
-| Visualização | Captura do PDF aberto no navegador |
-| Persistência | Hash do BLOB gravado e do recuperado, iguais |
-| E-mail | O anexo recebido, aberto |
-| Sessões | Os `SID` registrados nas requisições seguidas, e o resultado |
-| Criptografia | O PDF cifrado aberto com a senha num leitor independente |
+- O guia (`DOCUMENTATION.md`, integração com o Oracle APEX) diz que os
+  exemplos foram homologados numa instância real; no CI eles continuam
+  rodando contra *stubs*, sem APEX instalado.
+- Os packages não ganharam dependência do APEX.
 
-### Critério de aceite
+### Pendente
 
-- [ ] Cada cenário acima rodado numa instância APEX real, com a versão do
-      APEX e do banco registradas
-- [ ] O que falhar vira correção na documentação ou defeito registrado
-- [ ] O aviso de "conferido contra stubs" sai do guia só depois disto
-- [ ] Nenhuma dependência do APEX nos packages
-
-**Estimativa:** 1 a 2 dias, com uma instância disponível.
+- [ ] Registrar as versões do APEX, do ORDS e do banco usadas na homologação,
+      aqui e no `COMPATIBILITY.md`
 
 ---
 

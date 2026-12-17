@@ -489,6 +489,11 @@ l_seguro := PL_FPDF.EncryptPDF(
 
 <section id="carimbo">
   <h2><span class="n">15</span> Integrity stamp</h2>
+  <p class="desc">Proves the delivered PDF is the one that was issued: an incremental revision with the
+  visible stamp, without changing a byte of the original, and a check that rebuilds the
+  revision and compares it byte by byte. Three layouts — <code>minimal</code>,
+  <code>compact</code> and <code>complete</code>, with a QR code —, in <code>pt-BR</code> or
+  <code>en</code>; up to 50 MB.</p>
   <div class="tbl"><table><thead><tr><th>API</th><th>What it does</th></tr></thead><tbody>
     <tr><td><a href="reference.html#stamppdf">StampPDF</a>(pdf, options, key) → BLOB</td><td>Appends to the PDF a revision with the visible stamp and its dictionary, without changing a byte of the original. Without a key, <b>level A</b>: the SHA-256 of the original, which anyone can recompute. With a key of 32 bytes or more, <b>level B</b>: HMAC-SHA256</td></tr>
     <tr><td><a href="reference.html#verifystamp">VerifyStamp</a>(pdf, key, require) → JSON</td><td>Checks and returns <code>valid</code> and the reason — <code>OK</code>, <code>HASH_MISMATCH</code>, <code>STAMP_MODIFIED</code>, <code>LATER_REVISION</code>… A document that does not match raises no error</td></tr>
@@ -509,6 +514,13 @@ l_res := PL_FPDF.VerifyStamp(l_received, l_key, <span class="s">&#x27;B&#x27;</s
 <span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
   raise_application_error(-<span class="n">20000</span>, l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
 <span class="k">END</span> <span class="k">IF</span>;</pre></div>
+  <p class="note"><b>The twelve VerifyStamp reasons.</b> <code>OK</code>, <code>NO_STAMP</code>,
+  <code>INVALID_PDF</code>, <code>UNSUPPORTED_FORMAT</code>, <code>INVALID_STAMP</code>,
+  <code>INSUFFICIENT_LEVEL</code>, <code>KEY_REQUIRED</code>, <code>TRUNCATED</code>,
+  <code>HASH_MISMATCH</code>, <code>AUTHENTICATION_FAILED</code>, <code>STAMP_MODIFIED</code> and
+  <code>LATER_REVISION</code>. What each one means, how to implement the stamp in an
+  application and how a third party checks level A without PL_FPDF are in the
+  <a href="https://github.com/Maxwbh/pl_fpdf/blob/master/docs/DOCUMENTATION_EN.md#16-integrity-stamp">stamp guide</a>.</p>
   <p class="note"><b>A stamp is not a signature.</b> Level A says "integrity hash": anyone can
   recompute it and rebuild the stamp. Level B detects tampering by whoever lacks the key, but
   does not attest authorship to third parties. A certificate signature (PAdES, ICP-Brasil) is

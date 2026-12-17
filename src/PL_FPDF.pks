@@ -2383,8 +2383,17 @@ PROCEDURE SetPermissions(
  * @raises -20909 SHA-256 ou HMAC divergente dos vetores de teste
  * @since 3.5.0
  * @example
+ *   -- nível A, layout de uma linha
  *   l_carimbado := PL_FPDF.StampPDF(l_pdf,
- *                    JSON_OBJECT_T('{"appearance": {"layout": "complete"}}'));
+ *                    JSON_OBJECT_T('{"appearance": {"layout": "minimal"}}'));
+ *
+ *   -- nível B, quatro linhas e QR com o endereço de validação de quem emite;
+ *   -- a chave vem de um cofre ou wallet, nunca do código
+ *   l_carimbado := PL_FPDF.StampPDF(l_pdf,
+ *                    JSON_OBJECT_T('{"appearance": {"layout": "complete"},'
+ *                      || ' "qr": {"enabled": true,'
+ *                      || ' "url": "https://emissor.exemplo/valida?h={hash}"}}'),
+ *                    l_chave);
  */
 FUNCTION StampPDF(p_pdf     IN BLOB,
                   p_options IN JSON_OBJECT_T DEFAULT NULL,
@@ -2399,8 +2408,12 @@ FUNCTION StampPDF(p_pdf     IN BLOB,
  * @return JSON_OBJECT_T - as informações do carimbo
  * @since 3.5.0
  * @example
- *   l_carimbado := PL_FPDF.StampPDF(l_pdf);
- *   DBMS_OUTPUT.PUT_LINE(PL_FPDF.GetStampInfo().get_string('original_sha256'));
+ *   l_carimbado := PL_FPDF.StampPDF(l_pdf, NULL, l_chave);
+ *   l_info := PL_FPDF.GetStampInfo;
+ *   -- o registro de quem emite (nível C): o hash do original e o do entregue
+ *   INSERT INTO documento_emitido (original_sha256, final_sha256, emitido_em)
+ *   VALUES (l_info.get_string('original_sha256'),
+ *           l_info.get_string('final_sha256'), l_info.get_string('issued_at'));
  */
 FUNCTION GetStampInfo RETURN JSON_OBJECT_T;
 
@@ -2425,8 +2438,12 @@ FUNCTION GetStampInfo RETURN JSON_OBJECT_T;
  * @raises -20909 SHA-256 ou HMAC divergente dos vetores de teste
  * @since 3.5.0
  * @example
- *   l_res := PL_FPDF.VerifyStamp(l_carimbado);
- *   IF NOT l_res.get_boolean('valid') THEN
+ *   -- exige o nível B: um carimbo de nível A dá INSUFFICIENT_LEVEL
+ *   l_res := PL_FPDF.VerifyStamp(l_recebido, l_chave, 'B');
+ *   IF l_res.get_boolean('valid') THEN
+ *     DBMS_OUTPUT.PUT_LINE('autêntico, emitido em ' || l_res.get_string('issued_at'));
+ *   ELSE
+ *     -- HASH_MISMATCH, STAMP_MODIFIED, LATER_REVISION, AUTHENTICATION_FAILED...
  *     DBMS_OUTPUT.PUT_LINE('não confere: ' || l_res.get_string('reason'));
  *   END IF;
  */

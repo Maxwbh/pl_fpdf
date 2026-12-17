@@ -1,6 +1,6 @@
 # PL_FPDF Roadmap
 
-**Versão atual:** 3.4.0 · **Atualizado:** 2026-12-01
+**Versão atual:** 3.4.0 · **Atualizado:** 2026-12-17
 
 Este documento responde a quatro perguntas: **o que** será desenvolvido, **por
 quê**, **em que ordem** e **com quais dependências**. O resto mora em outro
@@ -13,14 +13,11 @@ lugar, e nada se perdeu na mudança:
 | Em que Oracle e em que charset a biblioteca roda | [`COMPATIBILITY.md`](COMPATIBILITY.md) |
 | O que muda para quem atualiza | [`MIGRATION.md`](MIGRATION.md) |
 | O que cada verificação do CI pega | [`MANUTENCAO.md`](MANUTENCAO.md#o-que-cada-verificação-pega) |
+| Defeitos abertos | [issues com o rótulo `bug`](https://github.com/Maxwbh/pl_fpdf/issues?q=is%3Aissue+label%3Abug) |
 | Defeitos já resolvidos, medições de demanda e decisões técnicas antigas | [`MANUTENCAO.md`](MANUTENCAO.md#histórico-técnico) |
 
-> **Reorganizado em dezembro/2026.** Até então este arquivo tinha 793 linhas e
-> misturava planejamento, histórico de defeitos, arquitetura e controles de CI.
-> O histórico técnico foi movido sem reescrita para o `MANUTENCAO.md`. As
-> prioridades e as versões das seções 3 a 5 são **propostas** daquela revisão
-> e dependem de aprovação do mantenedor — a seção 10 lista o que precisa ser
-> decidido.
+> As prioridades e as versões das seções 3 a 5 são **propostas** e dependem
+> de aprovação do mantenedor — a seção 10 lista o que precisa ser decidido.
 
 ---
 
@@ -44,6 +41,12 @@ TrueType de fato embutida, `ImageFromBlob` e o funcionamento no **Oracle
 26ai**, onde a 3.3.0 levanta `ORA-29275`. A suíte passou inteira no 19c e no
 26ai; a matriz e as evidências estão em `COMPATIBILITY.md`.
 
+**Pronto para a próxima versão, ainda sem release** (branch `melhorias`): o
+carimbo de integridade (R-07), homologado no 19c e no 26ai; a correção do
+`/Info` com acento (R-18, issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)); e a homologação dos exemplos de APEX
+numa instância real (R-06). O que já entrou está na seção "Não lançado" do
+`CHANGELOG.md`.
+
 **Declarado × comprovado.** Uma API existir na spec não quer dizer que ela
 funcione. Até a validação de agosto/2026, publicada na 3.3.0, nada era
 comprovado contra um banco de verdade, e várias APIs "prontas" não desenhavam
@@ -52,12 +55,12 @@ comprovado, está no histórico técnico do `MANUTENCAO.md`.
 
 ### Como a cobertura é medida
 
-Medido em 01/12/2026 a partir do `docs/TRACEABILITY.md`, que é gerado das specs
+Medido em 17/12/2026 a partir do `docs/TRACEABILITY.md`, que é gerado das specs
 e dos testes e conferido no CI:
 
 | Package | APIs públicas | Chamada em teste | Só em amostra | Sem chamada | Com caso de recusa | PDF lido por leitor independente |
 |---------|--------------:|-----------------:|--------------:|------------:|-------------------:|---------------------------------:|
-| `PL_FPDF` | 119 | 116 | 2 | 1 | 37 | 39 |
+| `PL_FPDF` | 122 | 119 | 2 | 1 | 39 | 42 |
 | Extensões (PIX, Boleto) | 14 | suítes próprias, fora desta medição | | | | |
 
 As colunas **não** são equivalentes, e não devem ser somadas:
@@ -73,14 +76,10 @@ As colunas **não** são equivalentes, e não devem ser somadas:
   nem isso.
 - **O `PL_FPDF_UTIL` fica fora desta conta, por desenho.** É o package
   auxiliar (QR, código de barras, compressão e criptografia) e não tem suíte
-  própria: os testes são focados nas funcionalidades do `PL_FPDF`, e as 18 APIs
+  própria: os testes são focados nas funcionalidades do `PL_FPDF`, e as 22 APIs
   do utilitário são exercitadas por dentro delas — a AES pelo `EncryptPDF`, o
   inflate pelo `LoadPDF`, o QR pelo `AddQRCode`. Não é lacuna de cobertura; o
   `TRACEABILITY.md` as lista como "só via `PL_FPDF`".
-
-A medição de setembro de 2026 ("69 de 138") contava o `PL_FPDF` e o
-`PL_FPDF_UTIL` juntos; a de 13/09 e a de agora contam só o `PL_FPDF`. Os
-números não são comparáveis entre si.
 
 ---
 
@@ -89,9 +88,10 @@ números não são comparáveis entre si.
 **Estados:** Proposto · Em análise · Planejado · Em desenvolvimento · Em
 validação · Publicado · Fora de escopo.
 
-**Prioridade:** P1, P2, P3 ou Backlog — proposta da revisão de dezembro/2026,
-pendente de aprovação; por isso toda iniciativa está como **Proposto** até a
-aprovação — exceto o R-07, cuja implementação o mantenedor autorizou. **Complexidade:** estimativa qualitativa, não medição de horas.
+**Prioridade:** P1, P2, P3 ou Backlog — proposta, pendente de aprovação; por
+isso toda iniciativa está como **Proposto** até a aprovação — exceto as que
+o mantenedor já autorizou ou concluiu (R-06 e R-07). **Complexidade:**
+estimativa qualitativa, não medição de horas.
 **História:** iniciativa sem história ganha uma antes de entrar em
 desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 
@@ -102,7 +102,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-03 | Link interno (`/Dest`) | `AddLink` e `SetLink` existem na spec e recusam com `ORA-20601`: nunca funcionaram | P1 | Média | — | Proposto | [HU-03](HISTORIAS.md#hu-03--sumário-e-marcadores-de-navegação), HU-03A |
 | R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, HU-03B |
 | R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, HU-03C |
-| R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração rodaram contra stubs | P1 | Baixa/Média | — | Proposto | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
+| R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração só tinham rodado contra stubs | P1 | Baixa/Média | — | Concluído: todos os cenários OK numa instância real | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
 | R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Implementado e homologado no 19c e no 26ai, na branch, sem release; limite de 50 MB definido; sem versão própria, sai junto com outras entregas | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
 | R-08 | Anotações e formulários (AcroForms), em etapas | Mesma máquina do `/Annots` que o link já usa | P2 | Alta | — | Proposto | a escrever |
 | R-09 | Anexo incorporado ao PDF (`/EmbeddedFile`) | Juntar o XML ou a planilha de origem ao documento | P2 | Média | — | Proposto | — |
@@ -114,10 +114,20 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-15 | Conformidade com o PDF 2.0 | `SetPDFVersion('2.0')` existe, mas mudar o cabeçalho não é conformidade | P3 | Alta | — | Proposto | — |
 | R-16 | ZUGFeRD / Factur-X | Documento fiscal híbrido europeu | Backlog | Alta | R-12, R-09 | Proposto | — |
 | R-17 | Preparação para assinatura externa | Deixar o PDF pronto para um componente externo assinar, sem certificado nem chave aqui | — | Média | R-07 | Em análise: decisão do mantenedor | — |
-| R-19 | Leitura hierárquica dos dicionários PDF | Correção: chave homônima aninhada lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | P1 | Média | — | A investigar | issues [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
-| R-18 | Codificação dos metadados do documento (`/Info`) | Correção: título com acento sai trocado nas propriedades do PDF e desloca a xref; o `StampPDF` recusa o PDF | — | Baixa | — | Corrigido na branch, sem release | issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
 
-**Sobre cada uma, o que a tabela não comporta:**
+### Correções
+
+Defeito não é iniciativa: vai para uma issue com o rótulo `bug`. Duas delas
+têm ID aqui porque mudam o que a biblioteca escreve ou lê em muitos pontos:
+
+| ID | Correção | Estado | Issues |
+|----|----------|--------|--------|
+| R-18 | Codificação dos metadados do documento (`/Info`) e da URI do `Link`: o acento saía trocado e deslocava a xref, e o `StampPDF` recusava o PDF | Corrigido na branch, sem release | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
+| R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | A investigar; proposta P1 | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
+
+As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#23](https://github.com/Maxwbh/pl_fpdf/issues/23)) estão só nas issues.
+
+**Sobre cada iniciativa, o que a tabela não comporta:**
 
 - **R-01.** O levantamento de setembro tem 31 exemplos de célula, linha e
   tabela, e isso **não** são 31 pedidos de paginação automática: é o tema mais
@@ -133,15 +143,14 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
   escrevem o mesmo `/Dest`, por isso o link vem primeiro; o sumário visível
   ainda exige saber o número da página de cada capítulo, que só existe depois
   de paginar tudo. O título do marcador é *text string* do PDF (UTF-16BE ou
-  PDFDocEncoding), não texto de fonte WinAnsi — e a revisão disso achou um
-  defeito no `/Info` do documento, que hoje sai em UTF-8 cru: o título
-  acentuado sai trocado e a xref, deslocada; virou a correção R-18 (issue
-  [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)), separada para não bloquear os marcadores.
-- **R-07** tem a especificação encerrada e o contrato aprovado (D-01 a
-  D-09, faixa de erros `-20900` a `-20909`); a referência em Python foi
-  aprovada e a porta em PL/SQL está implementada na branch de
-  desenvolvimento, conferida byte a byte contra ela no Oracle 26ai. Faltam a
-  medição no 19c e a decisão do limite operacional. É integridade, não
+  PDFDocEncoding), não texto de fonte WinAnsi. A rotina que o escreve já
+  existe: é a da correção R-18 (issue
+  [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)), que o `/Info` passou a usar.
+- **R-07** está implementado e homologado: contrato aprovado (D-01 a D-09,
+  faixa de erros `-20900` a `-20909`), porta em PL/SQL idêntica byte a byte
+  à referência em Python em 111 cenários no 19c e no 26ai, limite de 50 MB
+  definido pelas medidas. Sai na próxima versão, junto com outras entregas.
+  O guia de uso está no `DOCUMENTATION.md`, seção 16. É integridade, não
   assinatura: o nível A (SHA-256) não comprova
   origem, o nível B (HMAC) depende da chave que quem chama guarda, e o nível C
   (registro de emissão) fica fora da biblioteca.
@@ -173,12 +182,12 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 
 | | Baixa/Média | Média | Média/Alta | Alta | Muito alta |
 |---|---|---|---|---|---|
-| **P1** | R-06 | R-03, R-04 | R-01 | R-02, R-07 | |
+| **P1** | | R-03, R-04 | R-01 | R-02 | |
 | **P2** | | R-09, R-10, R-11 | R-05 | R-08, R-12 | |
 | **P3** | | | | R-13, R-15 | R-14 |
 | **Backlog** | | | | R-16 | |
 
-Onde esta ordem diverge da proposta da revisão de dezembro, e por quê:
+O que a tabela não diz sozinha:
 
 - **O sumário automático (R-05) cai para P2.** Depende do link interno e dos
   marcadores, e de uma segunda passada de paginação; o valor de navegação
@@ -186,10 +195,10 @@ Onde esta ordem diverge da proposta da revisão de dezembro, e por quê:
 - **O PDF/A (R-12) não depende do subset (R-02).** Depende de incorporar toda
   fonte, o que a biblioteca já faz com TrueType inteira; o subset só o deixa
   menor. Fazer R-02 antes é desejável, não obrigatório.
-- **O carimbo (R-07) fica em P1, sem medição de demanda.** Os 9 casos de
-  "assinatura digital / carimbo" do levantamento de setembro são, na maioria,
-  de assinatura digital, que está fora de escopo. A prioridade vem do pedido
-  do mantenedor.
+- **R-06 e R-07 saem da tabela:** estão concluídos. O carimbo entrou em P1
+  sem medição de demanda — os 9 casos de "assinatura digital / carimbo" do
+  levantamento de setembro são, na maioria, de assinatura digital, fora de
+  escopo —, por pedido do mantenedor.
 
 ---
 
@@ -202,8 +211,8 @@ dia. Uma versão pode ser dividida se o esforço pedir.
 
 | Versão | Objetivo | Itens | Estado |
 |--------|----------|-------|--------|
-| 3.5.x | Produtividade na geração de documentos | R-06, R-03, R-04, R-01, R-02 (e R-18, se aprovada) | Proposto |
-| 3.6.x | Integridade documental | R-07, e R-17 se aprovada | Proposto |
+| 3.5.x | Produtividade e integridade na geração de documentos | R-07, R-18 e R-06 (prontos); R-03, R-04, R-01, R-02 | Proposto |
+| 3.6.x | Preparação para assinatura externa | R-17, se aprovada | Em análise |
 | 3.7.x | Documentos interativos | R-08 | Proposto |
 | 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11 | Proposto |
 | 4.x | Padrões de conformidade e mudanças incompatíveis acumuladas | R-12, R-13, R-14, R-15 | Proposto |
@@ -213,15 +222,15 @@ podem sair em versões menores (3.5.0, 3.5.1…) em vez de esperar as cinco:
 
 | Ordem | Iniciativa | Por quê |
 |------:|-----------|---------|
-| 1 | R-06 — APEX | Validação, sem API nova; independe de tudo |
-| 2 | R-03 — Link interno | Corrige uma promessa que a spec faz e hoje recusa |
-| 3 | R-04 — Marcadores | Reaproveita o `/Dest` do R-03 |
-| 4 | R-01 — Tabelas | Maior impacto em relatório |
-| 5 | R-02 — Subset | Alto impacto, mas a maior complexidade binária |
+| — | R-07 — Carimbo, R-18 — `/Info`, R-06 — APEX | Prontos na branch; saem na primeira 3.5 |
+| 1 | R-03 — Link interno | Corrige uma promessa que a spec faz e hoje recusa |
+| 2 | R-04 — Marcadores | Reaproveita o `/Dest` do R-03 |
+| 3 | R-01 — Tabelas | Maior impacto em relatório |
+| 4 | R-02 — Subset | Alto impacto, mas a maior complexidade binária |
 
-É ordem de execução, não de dependência: só R-04 depende de R-03. O R-07
-pode andar em paralelo, depois de o contrato de segurança da HU-06 ser
-aprovado.
+É ordem de execução, não de dependência: só R-04 depende de R-03. Se o que
+já está pronto não deve esperar, a 3.5.0 pode sair só com ele, e os itens
+1 a 4 em 3.5.1 em diante.
 
 > **O que esta tabela substitui.** O roadmap anterior marcava "v3.5.0 —
 > AcroForms (Q1 2027)" e "v4.0.0 — PDF 2.0 (2028)". O primeiro aparecia
@@ -250,7 +259,7 @@ R-07 carimbo (escrita incremental) ----> R-17 assinatura externa (em análise)
 
 R-18 metadados (/Info) - - - > R-04 marcadores   (mesma conversão de text string)
 
-Independentes: R-01 tabelas · R-06 APEX · R-08 formulários · R-10 páginas ·
+Independentes: R-01 tabelas · R-08 formulários · R-10 páginas ·
                R-13 escrita de xref em stream · R-14 PDF/UA · R-15 PDF 2.0
 ```
 
@@ -349,7 +358,7 @@ enquanto o mantenedor não decidir.
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
 | R-19 / issues #16 a #18: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
-| Versão da HU-06 | **Decidido:** sem versão própria, sai junto com outras entregas; qual versão fica para o plano da seção 5 (a spec diz `@since 3.5.0` até lá) |
+| Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06), ou espera R-03 a R-02 | A HU-06 não tem versão própria (decidido); a spec diz `@since 3.5.0` |
 
 ---
 

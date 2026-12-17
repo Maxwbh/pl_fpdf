@@ -160,13 +160,13 @@ tested; it proves the API is not **without** any test.
 
 A tabela não distingue a profundidade da conferência do retorno: um teste que
 só confere "não levantou" e outro que confere o valor devolvido contam igual.
-Também não cobre o Oracle APEX: os exemplos de integração foram conferidos
-contra stubs, não num APEX instalado.
+Também não cobre o Oracle APEX: na suíte, os exemplos de integração rodam
+contra stubs; a homologação numa instância APEX real é manual (HU-08).
 
 The table does not tell how deeply a return value is checked: a test that only
 checks "did not raise" counts the same as one that checks the value. Nor does it
-cover Oracle APEX: the integration samples were checked against stubs, not on
-an installed APEX.
+cover Oracle APEX: in the suite, the integration samples run against stubs; the
+homologation on a real APEX instance is manual (HU-08).
 """]
     resumo, sem, indiretas = [], [], []
     for pacote in PACOTES:

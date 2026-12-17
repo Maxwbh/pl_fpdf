@@ -21,13 +21,13 @@ tested; it proves the API is not **without** any test.
 
 A tabela não distingue a profundidade da conferência do retorno: um teste que
 só confere "não levantou" e outro que confere o valor devolvido contam igual.
-Também não cobre o Oracle APEX: os exemplos de integração foram conferidos
-contra stubs, não num APEX instalado.
+Também não cobre o Oracle APEX: na suíte, os exemplos de integração rodam
+contra stubs; a homologação numa instância APEX real é manual (HU-08).
 
 The table does not tell how deeply a return value is checked: a test that only
 checks "did not raise" counts the same as one that checks the value. Nor does it
-cover Oracle APEX: the integration samples were checked against stubs, not on
-an installed APEX.
+cover Oracle APEX: in the suite, the integration samples run against stubs; the
+homologation on a real APEX instance is manual (HU-08).
 
 
 ## Resumo · Summary
@@ -42,8 +42,8 @@ an installed APEX.
 
 | API | Testes · Tests | Caso negativo · Negative case | Leitor independente · Independent reader |
 |-----|----------------|-------------------------------|------------------------------------------|
-| `Init` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket` |
-| `Reset` | `diag_password`, `diag_winansi`, `diag_xrefstm`, `test_carimbo`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket`, `xref_predictor` |
+| `Init` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `carimbo`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket` |
+| `Reset` | `diag_password`, `diag_winansi`, `diag_xrefstm`, `test_carimbo`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `carimbo`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket`, `xref_predictor` |
 | `IsInitialized` | `test_compat_legado`, `test_geracao_basica` | — | — |
 | `AddTTFFont` | `test_fontes_truetype` | `test_fontes_truetype` | — |
 | `LoadTTFFromFile` | `test_fontes_truetype` | `test_fontes_truetype` | — |
@@ -65,7 +65,7 @@ an installed APEX.
 | `SetX` | `test_cursor_margens` | — | — |
 | `GetY` | `test_cursor_margens`, `test_fonte_texto` | — | — |
 | `SetY` | `test_cursor_margens` | — | — |
-| `SetXY` | `test_core`, `test_cursor_margens`, `test_fonte_texto` | — | `boleto`, `complexo`, `comprimido`, `formas`, `ticket` |
+| `SetXY` | `test_core`, `test_cursor_margens`, `test_fonte_texto` | — | `boleto`, `carimbo`, `complexo`, `comprimido`, `formas`, `ticket` |
 | `SetHeaderProc` | `test_compat_legado`, `test_core` | — | — |
 | `SetFooterProc` | `test_compat_legado`, `test_core`, `test_regressoes_revisao` | — | — |
 | `SetMargins` | `test_cursor_margens` | — | `complexo` |
@@ -75,31 +75,31 @@ an installed APEX.
 | `SetAutoPageBreak` | `test_cursor_margens` | — | `complexo` |
 | `SetDisplayMode` | `test_metadados_config` | `test_metadados_config` | — |
 | `SetCompression` | `test_metadados_config` | — | `comprimido` |
-| `SetTitle` | `test_metadados_config` | — | `boleto`, `complexo`, `ticket` |
+| `SetTitle` | `test_metadados_config` | — | `boleto`, `carimbo`, `complexo`, `ticket` |
 | `SetSubject` | `test_metadados_config` | — | `complexo` |
-| `SetAuthor` | `test_regressoes_revisao` | — | `boleto`, `complexo`, `ticket` |
+| `SetAuthor` | `test_metadados_config`, `test_regressoes_revisao` | — | `boleto`, `carimbo`, `complexo`, `ticket` |
 | `SetKeywords` | `test_regressoes_revisao` | — | `complexo` |
 | `SetCreator` | `test_metadados_config` | — | `complexo` |
 | `SetAliasNbPages` | `test_core` | — | — |
 | `Header` | `test_ciclo_saida` | — | — |
 | `Footer` | `test_ciclo_saida` | — | — |
 | `PageNo` | `test_cursor_margens` | — | — |
-| `SetDrawColor` | `test_geracao_basica` | — | `boleto`, `complexo`, `ticket` |
-| `SetFillColor` | `test_geracao_basica` | — | `complexo`, `formas`, `ticket` |
-| `SetTextColor` | `test_geracao_basica` | — | `complexo`, `ticket` |
-| `SetLineWidth` | — | — | `boleto`, `complexo`, `ticket` |
-| `Line` | `test_core`, `test_desenho`, `test_geracao_basica` | — | `boleto`, `complexo` |
-| `Rect` | `test_geracao_basica` | — | `boleto`, `complexo`, `ticket` |
+| `SetDrawColor` | `test_geracao_basica` | — | `boleto`, `carimbo`, `complexo`, `ticket` |
+| `SetFillColor` | `test_geracao_basica` | — | `carimbo`, `complexo`, `formas`, `ticket` |
+| `SetTextColor` | `test_geracao_basica` | — | `carimbo`, `complexo`, `ticket` |
+| `SetLineWidth` | — | — | `boleto`, `carimbo`, `complexo`, `ticket` |
+| `Line` | `test_core`, `test_desenho`, `test_geracao_basica` | — | `boleto`, `carimbo`, `complexo` |
+| `Rect` | `test_geracao_basica` | — | `boleto`, `carimbo`, `complexo`, `ticket` |
 | `AddLink` | `test_regressoes_revisao` | — | — |
 | `SetLink` | `test_regressoes_revisao` | — | — |
-| `Link` | `test_regressoes_revisao` | — | — |
+| `Link` | `test_metadados_config`, `test_regressoes_revisao` | — | — |
 | `Text` | `test_fonte_texto` | — | — |
 | `AcceptPageBreak` | `test_cursor_margens` | — | — |
 | `AddFont` | `test_fonte_texto` | — | — |
-| `SetFont` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | `test_fontes_truetype`, `test_geracao_basica` | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `simples`, `ticket` |
+| `SetFont` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | `test_fontes_truetype`, `test_geracao_basica` | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `boleto`, `carimbo`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `simples`, `ticket` |
 | `GetStringWidth` | `diag_winansi`, `test_fontes_truetype`, `test_sublinhado`, `test_winansi` | — | — |
 | `SetFontSize` | `test_fonte_texto` | — | — |
-| `Cell` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `simples`, `ticket` |
+| `Cell` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | — | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `boleto`, `carimbo`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `simples`, `ticket` |
 | `MultiCell` | `test_geracao_basica`, `test_sublinhado`, `test_winansi` | — | `complexo` |
 | `Write` | `test_geracao_basica`, `test_winansi` | — | — |
 | `CellRotated` | `test_fonte_texto` | `test_fonte_texto` | — |
@@ -108,11 +108,11 @@ an installed APEX.
 | `ImageFromBlob` | `test_stream_imagem` | `test_stream_imagem` | `imagem_blob` |
 | `Output` | `test_ciclo_saida` | `test_ciclo_saida` | — |
 | `ReturnBlob` | `test_compat_legado` | — | — |
-| `OutputBlob` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | `test_geracao_basica`, `test_regressoes_revisao`, `test_winansi` | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket` |
+| `OutputBlob` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | `test_geracao_basica`, `test_regressoes_revisao`, `test_winansi` | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `carimbo`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket` |
 | `OutputFile` | `test_ciclo_saida` | `test_ciclo_saida` | — |
 | `OpenPDF` | `test_compat_legado` | — | — |
 | `ClosePDF` | `test_ciclo_saida` | — | — |
-| `AddPage` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | `test_geracao_basica` | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket` |
+| `AddPage` | `diag_password`, `diag_winansi`, `test_ciclo_saida`, `test_compat_legado`, `test_core`, `test_cursor_margens`, `test_desenho`, `test_fonte_texto`, `test_fontes_truetype`, `test_geracao_basica`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_metadados_config`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_stream_imagem`, `test_sublinhado`, `test_winansi` | `test_geracao_basica` | `acentos`, `aes128`, `aes128_ida_volta`, `aes256`, `aes256_ida_volta`, `barcode_code128`, `barcode_ean13`, `boleto`, `carimbo`, `cifrado`, `complexo`, `comprimido`, `decifrado`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `qrcode_pix`, `simples`, `ticket` |
 | `SetPage` | `test_core`, `test_geracao_basica` | — | — |
 | `GetCurrentPage` | `test_geracao_basica` | — | — |
 | `fpdf` | `test_compat_legado` | — | — |
@@ -139,7 +139,7 @@ an installed APEX.
 | `AddWatermark` | `test_manipulacao_completa`, `test_marca_dagua`, `test_regressoes_revisao`, `test_saida_modificada` | `test_marca_dagua` | `marca_dagua` |
 | `GetWatermarks` | `test_manipulacao_completa`, `test_marca_dagua` | `test_marca_dagua` | — |
 | `OutputModifiedPDF` | `diag_xrefstm`, `test_core`, `test_manipulacao_completa`, `test_regressoes_revisao`, `test_saida_modificada` | `test_core`, `test_saida_modificada` | `marca_dagua`, `objstm`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande` |
-| `ClearPDFCache` | `diag_password`, `diag_xrefstm`, `test_core`, `test_leitura_paginas`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao` | — | `acentos`, `boleto`, `comprimido`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `ticket`, `xref_predictor` |
+| `ClearPDFCache` | `diag_password`, `diag_xrefstm`, `test_core`, `test_leitura_paginas`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao` | — | `acentos`, `boleto`, `carimbo`, `comprimido`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `ticket`, `xref_predictor` |
 | `FlateDecode` | `diag_inflate` | — | — |
 | `FlateEncode` | `diag_deflate` | — | — |
 | `OverlayText` | `diag_xrefstm`, `test_manipulacao_completa`, `test_sobreposicao` | `test_sobreposicao` | `marca_dagua`, `objstm`, `overlay_opcoes` |
@@ -161,9 +161,9 @@ an installed APEX.
 | `SetPDFVersion` | `test_metadados_config` | — | — |
 | `GetPDFVersion` | `test_metadados_config` | — | — |
 | `SetPermissions` | `test_seguranca` | `test_seguranca` | — |
-| `StampPDF` | `test_carimbo` | `test_carimbo` | — |
-| `GetStampInfo` | `test_carimbo` | `test_carimbo` | — |
-| `VerifyStamp` | `test_carimbo` | — | — |
+| `StampPDF` | `test_carimbo`, `test_metadados_config` | `test_carimbo` | `carimbo` |
+| `GetStampInfo` | `test_carimbo` | `test_carimbo` | `carimbo` |
+| `VerifyStamp` | `test_carimbo`, `test_metadados_config` | — | `carimbo` |
 
 ## PL_FPDF_UTIL
 

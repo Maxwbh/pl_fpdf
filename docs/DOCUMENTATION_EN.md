@@ -497,10 +497,11 @@ To check in ten seconds: F12 → **Network** tab → reload → click the reques
 
 ### Oracle APEX integration
 
-> **How these samples were checked.** They ran on an Oracle 26ai against
-> *stubs* with APEX's own signatures — the PDF, the HTTP headers and the
-> attachment came out right —, but **not** on an installed APEX. Test them on
-> your instance before taking them to production.
+> **How these samples were checked.** Homologated on a real Oracle APEX
+> instance (HU-08): opening and downloading the PDF, e-mailing it and storing
+> it for later, with the PDF, the HTTP headers and the attachment right. In CI
+> they run against *stubs* with APEX's own signatures, so APEX need not be
+> installed.
 
 Three patterns cover almost everything: open or download the PDF, send it by
 e-mail, and store it for later. One rule applies to all three:
@@ -791,7 +792,7 @@ END;
 
 The stamp proves that the delivered PDF is the one that was issued.
 `StampPDF` appends to the file an **incremental update** with the visible
-stamp — title, algorithm, hash, size, date and, if asked, a QR code — and a
+stamp — title, algorithm, hash, date and, if asked, a QR code — and a
 dictionary with the size and the SHA-256 of the original. **Not a single byte
 of the original changes.** `VerifyStamp` finds that revision, checks the hash
 and **rebuilds the revision**, comparing byte by byte: a white rectangle over a
@@ -806,6 +807,16 @@ value, hidden in the stamp revision, is caught.
 | A | no key | the file has not changed since the stamp — but anyone can recompute the hash and rebuild the stamp |
 | B | key of 32 bytes or more | only who holds the key produces a stamp that matches: HMAC-SHA256 over the original and everything that shapes the stamp |
 | C | the issuer's system | the record of the delivered file's hash, in a database of yours; the library stores nothing |
+
+The three functions:
+
+| Function | Does |
+|----------|------|
+| `StampPDF(p_pdf, p_options, p_key)` | returns the stamped PDF: the original followed by the stamp revision. Without `p_key`, level A; with it, level B |
+| `GetStampInfo` | what the session's last `StampPDF` produced: hashes, sizes, date and level, as JSON. It is what goes into the level C record |
+| `VerifyStamp(p_pdf, p_key, p_require)` | checks and returns `valid` and `reason` as JSON. A document that does not match does **not** raise an error |
+
+### Getting started
 
 ```sql
 DECLARE
@@ -828,11 +839,253 @@ BEGIN
   DBMS_OUTPUT.PUT_LINE('original: '
     || PL_FPDF.GetStampInfo().get_string('original_sha256'));
 
-  -- checking, requiring level B
+  -- check, requiring level B
   l_res := PL_FPDF.VerifyStamp(l_doc, l_chave, 'B');
   DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));                 -- OK
 END;
 /
+```
+
+### Implementing it in an application
+
+**1. Pick the level.** Level A is enough when the question is "has the file
+changed since it left here?" and whoever checks is you, or a third party who
+trusts the published hash. Level B is for when the document travels and
+someone could build a new PDF and stamp it again: without the key, their
+stamp does not match. Level C is your own record, and works with either.
+
+**2. Keep the key out of the code.** The level B key has at least 32 bytes
+(`-20902` below that), is the same for stamping and for checking, and never
+goes into the PDF nor stays in the package state. Read it, when needed, from
+where your keys already live: a wallet, a vault, a table protected by grants.
+Changing the key breaks the check of documents stamped with the old one; to
+rotate, store with each document which key stamped it.
+
+**3. Issue, stamp and record.** The stamp is the last step of issuing: any
+change to the PDF after it shows up in the check.
+
+```sql
+DECLARE
+  l_doc   BLOB;
+  l_info  JSON_OBJECT_T;
+  l_chave RAW(32) := HEXTORAW('000102030405060708090A0B0C0D0E0F'
+                              || '101112131415161718191A1B1C1D1E1F');
+
+  -- the whole issuing in one function: build, stamp and return the stamped PDF
+  FUNCTION emitir(p_numero VARCHAR2, p_chave RAW) RETURN BLOB IS
+    l_pdf BLOB;
+  BEGIN
+    PL_FPDF.Init('P', 'mm', 'A4');
+    PL_FPDF.AddPage;
+    PL_FPDF.SetFont('Helvetica', 'B', 16);
+    PL_FPDF.Cell(0, 10, 'Certificate no. ' || p_numero);
+    l_pdf := PL_FPDF.OutputBlob;
+    PL_FPDF.Reset;
+
+    RETURN PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T(
+      '{"appearance": {"layout": "complete", "language": "en"},'
+      || ' "qr": {"enabled": true,'
+      || ' "url": "https://issuer.example/verify?h={hash}"}}'), p_chave);
+  EXCEPTION
+    WHEN OTHERS THEN
+      PL_FPDF.Reset;
+      RAISE;
+  END emitir;
+BEGIN
+  l_doc  := emitir('2026/0042', l_chave);
+
+  -- what to keep in your record (level C), right after StampPDF
+  l_info := PL_FPDF.GetStampInfo;
+  DBMS_OUTPUT.PUT_LINE('original_sha256: ' || l_info.get_string('original_sha256'));
+  DBMS_OUTPUT.PUT_LINE('final_sha256:    ' || l_info.get_string('final_sha256'));
+  DBMS_OUTPUT.PUT_LINE('final_size:      ' || l_info.get_number('final_size'));
+  DBMS_OUTPUT.PUT_LINE('issued_at:       ' || l_info.get_string('issued_at'));
+END;
+/
+```
+
+The record is a table of yours. `original_sha256` is what the QR carries;
+`final_sha256` identifies the **delivered** file:
+
+<!-- exemplo-ilustrativo: writes to a user table -->
+```sql
+-- CREATE TABLE documento_emitido (
+--   numero          VARCHAR2(30) PRIMARY KEY,
+--   original_sha256 VARCHAR2(64) NOT NULL,
+--   final_sha256    VARCHAR2(64) NOT NULL,
+--   final_size      NUMBER       NOT NULL,
+--   emitido_em      VARCHAR2(30) NOT NULL,
+--   arquivo         BLOB
+-- );
+DECLARE
+  l_doc  BLOB;
+  l_info JSON_OBJECT_T;
+BEGIN
+  l_doc  := emitir('2026/0042', minha_chave);    -- the function from the sample above
+  l_info := PL_FPDF.GetStampInfo;
+  INSERT INTO documento_emitido
+  VALUES ('2026/0042', l_info.get_string('original_sha256'),
+          l_info.get_string('final_sha256'), l_info.get_number('final_size'),
+          l_info.get_string('issued_at'), l_doc);
+END;
+```
+
+**4. Deliver the stamped file.** It is a PDF like any other: download it from
+APEX (§11, [Oracle APEX integration](#oracle-apex-integration)), e-mail it or
+store it. Deliver the file **as it is**: a reader that saves over it, a tool
+that compresses or optimises, a "print to PDF" all produce another file, and
+that one no longer matches.
+
+**5. The QR verification page.** With `qr.url`, the QR carries the issuer's
+address, with `{hash}` replaced by the original's SHA-256. On the server side,
+the page only looks the hash up in the record — in an APEX process, in an
+ORDS handler:
+
+<!-- exemplo-ilustrativo: reads a user table and a page bind -->
+```sql
+SELECT numero, emitido_em, final_size
+  FROM documento_emitido
+ WHERE original_sha256 = LOWER(:h);
+```
+
+Finding the hash proves you issued that document; to prove that the file the
+person holds is that one, they send the file and you check it (see "Received
+file", below).
+
+**Implementation checklist:**
+
+- [ ] The stamp is the last step: nothing changes the PDF after `StampPDF`
+- [ ] The level B key has 32 bytes or more and is neither in the code nor in the PDF
+- [ ] `GetStampInfo` is read right after `StampPDF`, in the same session
+- [ ] The stamp's space is free on the last page (or `placement: new_page`)
+- [ ] Documents above a few MB are stamped outside the request (see *Time*)
+- [ ] The check (`VerifyStamp`) runs in a test case of your application
+
+### How to verify
+
+**In the database.** `VerifyStamp` returns a JSON with `valid` and `reason`
+and, once it has read the stamp dictionary, `level`, `algorithm`,
+`original_sha256`, `original_size`, `final_sha256`, `final_size` and
+`issued_at`. To require level B, pass `p_require => 'B'`: a level A stamp does
+not stand in for it. The block below shows the reasons that matter day to
+day:
+
+```sql
+DECLARE
+  l_pdf    BLOB;
+  l_doc    BLOB;
+  l_copia  BLOB;
+  l_pos    INTEGER;
+  -- in production the key comes from a vault or wallet, never written in code
+  l_chave  RAW(32) := HEXTORAW('000102030405060708090A0B0C0D0E0F'
+                               || '101112131415161718191A1B1C1D1E1F');
+  l_outra  RAW(32) := HEXTORAW('FFFEFDFCFBFAF9F8F7F6F5F4F3F2F1F0'
+                               || 'EFEEEDECEBEAE9E8E7E6E5E4E3E2E1E0');
+
+  PROCEDURE mostra(p_caso VARCHAR2, p_res JSON_OBJECT_T) IS
+  BEGIN
+    DBMS_OUTPUT.PUT_LINE(RPAD(p_caso, 28) || p_res.get_string('reason'));
+  END mostra;
+
+  -- a copy of the stamped file, to tamper with without touching the original
+  FUNCTION copia(p_blob BLOB) RETURN BLOB IS
+    l_c BLOB;
+  BEGIN
+    DBMS_LOB.CREATETEMPORARY(l_c, TRUE);
+    DBMS_LOB.COPY(l_c, p_blob, DBMS_LOB.GETLENGTH(p_blob));
+    RETURN l_c;
+  END copia;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Contract value: USD 1,000.00');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  l_doc := PL_FPDF.StampPDF(l_pdf, NULL, l_chave);
+
+  mostra('intact, with the key',  PL_FPDF.VerifyStamp(l_doc, l_chave));  -- OK
+  mostra('without the key',       PL_FPDF.VerifyStamp(l_doc));           -- KEY_REQUIRED
+  mostra('with another key',      PL_FPDF.VerifyStamp(l_doc, l_outra));  -- AUTHENTICATION_FAILED
+
+  -- a value changed inside the original: 1,000 becomes 9,000
+  l_copia := copia(l_doc);
+  l_pos := DBMS_LOB.INSTR(l_copia, UTL_RAW.CAST_TO_RAW('1,000.00'));
+  DBMS_LOB.WRITE(l_copia, 1, l_pos, UTL_RAW.CAST_TO_RAW('9'));
+  mostra('tampered value',        PL_FPDF.VerifyStamp(l_copia, l_chave)); -- HASH_MISMATCH
+
+  -- bytes appended after the stamp
+  l_copia := copia(l_doc);
+  DBMS_LOB.APPEND(l_copia, UTL_RAW.CAST_TO_RAW('% later revision' || CHR(10)));
+  mostra('revision after the stamp', PL_FPDF.VerifyStamp(l_copia, l_chave)); -- LATER_REVISION
+
+  -- file cut in the middle of the stamp revision
+  l_copia := copia(l_doc);
+  DBMS_LOB.TRIM(l_copia, DBMS_LOB.GETLENGTH(l_pdf) + 100);
+  mostra('truncated file',        PL_FPDF.VerifyStamp(l_copia, l_chave)); -- TRUNCATED
+
+  -- the PDF without a stamp
+  mostra('PDF without a stamp',   PL_FPDF.VerifyStamp(l_pdf));            -- NO_STAMP
+
+  -- a level A stamp when level B is required
+  mostra('level A, requiring B',
+         PL_FPDF.VerifyStamp(PL_FPDF.StampPDF(l_pdf), NULL, 'B'));        -- INSUFFICIENT_LEVEL
+END;
+/
+```
+
+The twelve reasons:
+
+| `reason` | Means | What to do |
+|----------|-------|------------|
+| `OK` | the original and the stamp are the issued ones | nothing |
+| `NO_STAMP` | the file has no stamp | it is another document, or the stamp was removed: check against the record |
+| `INVALID_PDF` | the file does not read as a PDF, or the original was cut | ask for the file again |
+| `UNSUPPORTED_FORMAT` | the stamp has a newer format than this version | upgrade PL_FPDF |
+| `INVALID_STAMP` | the stamp dictionary has a field outside what `StampPDF` writes | tampered: reject it |
+| `INSUFFICIENT_LEVEL` | a level A stamp, and a key was passed or level B was required | do not accept it as level B |
+| `KEY_REQUIRED` | a level B stamp checked without a key | pass the key |
+| `TRUNCATED` | the file was cut in the stamp revision, or is smaller than the declared original | ask for the file again |
+| `HASH_MISMATCH` | the original changed after the stamp | tampered: reject it |
+| `AUTHENTICATION_FAILED` | the key is not the one that stamped, or the stamp's date, size or options were changed | check the key is the one from that time; if it is, tampered |
+| `STAMP_MODIFIED` | the stamp revision is not what `StampPDF` builds: something was drawn or swapped in it | tampered: reject it |
+| `LATER_REVISION` | there are bytes after the stamp: someone saved, annotated or signed the file afterwards | the original matches, but the file is not the delivered one: ask for that one |
+
+**By third parties, without PL_FPDF.** The original's hash is plain SHA-256,
+and the original is the start of the file: the first `/Len` bytes, the size
+the stamp dictionary declares. Anyone can check level A — and the hash the QR
+or the stamp shows — with system tools:
+
+```bash
+N=$(grep -a -o '/Len [0-9]*' documento.pdf | tail -1 | cut -d' ' -f2)
+head -c "$N" documento.pdf | sha256sum      # must be the stamp's hash
+```
+
+Level B cannot be checked that way: the HMAC needs the key, and the key never
+leaves the issuer. For level B, the check is always `VerifyStamp`, in your
+database.
+
+**Received file.** Whoever receives a document of yours can send it back to
+be checked — through an APEX page upload, for instance:
+
+<!-- exemplo-ilustrativo: needs APEX installed -->
+```sql
+DECLARE
+  l_arquivo BLOB;
+  l_res     JSON_OBJECT_T;
+BEGIN
+  SELECT blob_content INTO l_arquivo
+    FROM apex_application_temp_files
+   WHERE name = :P20_ARQUIVO;
+
+  l_res := PL_FPDF.VerifyStamp(l_arquivo, minha_chave, 'B');
+  :P20_RESULTADO := CASE WHEN l_res.get_boolean('valid')
+                         THEN 'Authentic document, issued at '
+                              || l_res.get_string('issued_at')
+                         ELSE 'Does not match: ' || l_res.get_string('reason')
+                    END;
+END;
 ```
 
 ### Visual layouts
@@ -889,15 +1142,20 @@ a wrong type or a value out of range is `-20901`:
 The stamp's space belongs to whoever generates the document: the library does
 not look for free space, and a stamp that does not fit in the visible area is
 refused. An encrypted or signed PDF (`-20904`) and an already stamped one
-(`-20905`) are refused too — and a document that does not match does **not**
-raise an error in `VerifyStamp`: it returns `valid: false` with the reason
-(`HASH_MISMATCH`, `STAMP_MODIFIED`, `AUTHENTICATION_FAILED`, `LATER_REVISION`…).
+(`-20905`) are refused too.
 
-**Time.** The cost is that of SHA-256, written in PL/SQL: about 3 s per MB at
-level A and 6 s per MB at level B, which reads the original twice (hash and
-HMAC) — measured on interpreted Oracle 26ai, where a 50 MB PDF took 2.5 min at
-level A and 4.8 min at level B. Session memory stays around 19 MB: the LOBs go
-to the temporary tablespace. The limit is 50 MB (`-20907`).
+### Time and limits
+
+The cost is that of SHA-256, written in PL/SQL, and level B reads the original
+twice (hash and HMAC). Measured with interpreted PL/SQL:
+
+| Database | Level A | Level B | 50 MB, level A | 50 MB, level B |
+|----------|---------|---------|----------------|----------------|
+| Oracle 19c (Autonomous) | ~4.1 s/MB | ~8.2 s/MB | 3.5 min | 6.8 min |
+| Oracle 26ai | ~3 s/MB | ~6 s/MB | 2.5 min | 4.8 min |
+
+Session memory stays around 19 MB on 26ai: the LOBs go to the temporary
+tablespace. The limit is 50 MB per document (`-20907`).
 
 | Document | Typical size | Suggestion |
 |----------|--------------|------------|

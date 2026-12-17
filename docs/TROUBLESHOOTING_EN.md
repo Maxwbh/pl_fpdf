@@ -60,6 +60,24 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `ORA-20893` | a decompressed stream went over the ceiling (8 MB per stream) | it is the defence against compression bombs. With `FlateDecode` called directly, the ceiling is `p_max_bytes` |
 | `ORA-20858` | AES-128 needs PDF 1.5+, AES-256 needs 1.7+ | `SetPDFVersion('1.7')` before `SetEncryption` |
 
+## Integrity stamp
+
+| You see | Cause | What to do |
+|---------|-------|------------|
+| `PLS-00302: component 'STAMPPDF' must be declared` (or `VERIFYSTAMP`) | the installed PL_FPDF predates the stamp | install the version with the integrity stamp |
+| `ORA-20901` | unknown option, wrong type, value out of domain, `border` or `qr.enabled` contradicting the layout, or the stamp does not fit in the visible area | check the JSON against the [options](DOCUMENTATION_EN.md#16-integrity-stamp) table; to avoid competing for space, use `placement: new_page` |
+| `ORA-20902` | level B key shorter than 32 bytes | use a key of 32 bytes or more |
+| `ORA-20903` with a PDF made by PL_FPDF with an accented title or author | a version without the [issue #19](https://github.com/Maxwbh/pl_fpdf/issues/19) fix: `/Info` shifted the xref | upgrade PL_FPDF |
+| `ORA-20903` with another PDF | the PDF is malformed: an xref, trailer or object that cannot be read | check it with `qpdf --check`; if another reader opens it and the stamp refuses it, open an issue with the PDF |
+| `ORA-20904` | encrypted or signed PDF | stamp **before** encrypting or signing: the stamp revision after a signature would break it |
+| `ORA-20905` | the PDF is already stamped | check what is there with `VerifyStamp`; stamp the original, not the stamped file |
+| `ORA-20906` | unsupported structure: hybrid xref, a document with no pages, unbalanced `q`/`Q` on the last page | resave the PDF with a tool that normalises the structure and stamp the result |
+| `ORA-20907` | the PDF is over 50 MB | split the document, or stamp the parts |
+| `ORA-20909` | SHA-256 or HMAC diverged from the test vectors in the database itself | do not use the stamp on that database: open an issue with the Oracle version and the charset |
+| `VerifyStamp` returns `LATER_REVISION` on a file you did not touch | the file was opened and saved in a reader, annotated or signed after the stamp | the original matches; deliver the file as it came out of `StampPDF` |
+| `VerifyStamp` returns `AUTHENTICATION_FAILED` with the right key | the key was rotated after the stamp, or the stamp was changed | check which key stamped the document; if it is the same, the file was tampered with |
+| The stamp covers part of the content | the library does not look for free space: the default position is 10 mm from the bottom and left edges | keep room at the foot, pass `position` or use `placement: new_page` |
+
 ## PIX/Boleto extension
 
 | You see | Cause | What to do |

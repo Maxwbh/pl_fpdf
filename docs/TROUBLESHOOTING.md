@@ -61,6 +61,24 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `ORA-20893` | um stream descomprimido passou do teto (8 MB por stream) | é a defesa contra arquivo-bomba. No `FlateDecode` direto, o teto é o `p_max_bytes` |
 | `ORA-20858` | AES-128 pede PDF 1.5+, AES-256 pede 1.7+ | `SetPDFVersion('1.7')` antes do `SetEncryption` |
 
+## Carimbo de integridade
+
+| Você vê | Causa | O que fazer |
+|---------|-------|-------------|
+| `PLS-00302: component 'STAMPPDF' must be declared` (ou `VERIFYSTAMP`) | o PL_FPDF instalado é anterior ao carimbo | instale a versão com o carimbo de integridade |
+| `ORA-20901` | opção desconhecida, tipo errado, valor fora do domínio, `border` ou `qr.enabled` contradizendo o layout, ou o carimbo não cabe na área visível | confira o JSON contra a tabela de [opções](DOCUMENTATION.md#16-carimbo-de-integridade); para não disputar espaço, use `placement: new_page` |
+| `ORA-20902` | chave do nível B com menos de 32 bytes | use uma chave de 32 bytes ou mais |
+| `ORA-20903` com PDF gerado pelo PL_FPDF com título ou autor acentuado | versão sem a correção da [issue #19](https://github.com/Maxwbh/pl_fpdf/issues/19): o `/Info` deslocava a xref | atualize o PL_FPDF |
+| `ORA-20903` com outro PDF | o PDF está malformado: xref, trailer ou objeto que não se lê | confira com `qpdf --check`; se outro leitor abre e o carimbo recusa, abra uma issue com o PDF |
+| `ORA-20904` | PDF cifrado ou assinado | carimbe **antes** de cifrar ou assinar: a revisão do carimbo depois da assinatura a invalidaria |
+| `ORA-20905` | o PDF já tem carimbo | confira o que existe com `VerifyStamp`; carimbe o original, não o carimbado |
+| `ORA-20906` | estrutura não suportada: xref híbrida, documento sem páginas, `q`/`Q` desequilibrado na última página | regrave o PDF numa ferramenta que normalize a estrutura e carimbe o resultado |
+| `ORA-20907` | o PDF passa de 50 MB | divida o documento, ou carimbe as partes |
+| `ORA-20909` | o SHA-256 ou o HMAC divergiram dos vetores de teste no próprio banco | não use o carimbo nesse banco: abra uma issue com a versão do Oracle e o charset |
+| `VerifyStamp` dá `LATER_REVISION` num arquivo que você não mexeu | o arquivo foi aberto e salvo num leitor, anotado ou assinado depois do carimbo | o original confere; entregue o arquivo como saiu do `StampPDF` |
+| `VerifyStamp` dá `AUTHENTICATION_FAILED` com a chave certa | a chave foi trocada depois do carimbo, ou o carimbo foi mexido | confira qual chave carimbou o documento; se for a mesma, o arquivo foi adulterado |
+| O carimbo cobre parte do conteúdo | a biblioteca não procura área livre: a posição padrão é 10 mm da borda de baixo e da esquerda | reserve o espaço no rodapé, passe `position` ou use `placement: new_page` |
+
 ## Extensão PIX/Boleto
 
 | Você vê | Causa | O que fazer |

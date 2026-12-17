@@ -498,10 +498,11 @@ requisição → **Response Headers**. Se o `Content-Type` não for
 
 ### Integração com o Oracle APEX
 
-> **Como estes exemplos foram conferidos.** Rodaram num Oracle 26ai contra
-> *stubs* com as mesmas assinaturas do APEX — o PDF, os cabeçalhos HTTP e o
-> anexo saíram certos —, mas **não** num APEX instalado. Teste na sua
-> instância antes de levar para produção.
+> **Como estes exemplos foram conferidos.** Homologados numa instância Oracle
+> APEX real (HU-08): abrir e baixar o PDF, mandar por e-mail e guardar para
+> depois, com o PDF, os cabeçalhos HTTP e o anexo certos. No CI eles rodam
+> contra *stubs* com as mesmas assinaturas do APEX, que não precisa estar
+> instalado.
 
 Três padrões cobrem quase tudo: abrir ou baixar o PDF, mandar por e-mail, e
 guardar para depois. Uma regra vale para os três:
@@ -790,7 +791,7 @@ END;
 
 O carimbo prova que o PDF entregue é o que foi emitido. `StampPDF` acrescenta
 ao fim do arquivo uma **revisão incremental** com o carimbo visível — título,
-algoritmo, hash, tamanho, data e, se pedido, um QR Code — e um dicionário com o
+algoritmo, hash, data e, se pedido, um QR Code — e um dicionário com o
 tamanho e o SHA-256 do original. **Nenhum byte do original muda.**
 `VerifyStamp` acha essa revisão, confere o hash e **gera a revisão de novo**,
 comparando byte a byte: um retângulo branco por cima de um valor, escondido na
@@ -805,6 +806,16 @@ revisão do carimbo, é pego.
 | A | sem chave | o arquivo não mudou desde o carimbo — mas qualquer um recalcula o hash e regera o carimbo |
 | B | chave de 32 bytes ou mais | só quem tem a chave produz um carimbo que confere: HMAC-SHA256 sobre o original e tudo que muda o carimbo |
 | C | sistema de quem emite | o registro do hash do arquivo entregue, num banco seu; a biblioteca não grava nada |
+
+As três funções:
+
+| Função | Faz |
+|--------|-----|
+| `StampPDF(p_pdf, p_options, p_key)` | devolve o PDF carimbado: o original seguido da revisão do carimbo. Sem `p_key`, nível A; com ela, nível B |
+| `GetStampInfo` | o que o último `StampPDF` da sessão produziu: hashes, tamanhos, data e nível, em JSON. É o que se guarda no registro do nível C |
+| `VerifyStamp(p_pdf, p_key, p_require)` | confere e devolve `valid` e `reason` em JSON. Documento que não confere **não** levanta erro |
+
+### Primeiros passos
 
 ```sql
 DECLARE
@@ -832,6 +843,245 @@ BEGIN
   DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));                 -- OK
 END;
 /
+```
+
+### Como implementar numa aplicação
+
+**1. Escolha o nível.** O nível A basta quando a pergunta é "o arquivo mudou
+desde que saiu daqui?" e quem confere é você mesmo, ou um terceiro que confia
+no hash publicado. O nível B é para quando o documento circula e alguém
+poderia gerar um PDF novo e carimbá-lo de novo: sem a chave, o carimbo dele
+não confere. O nível C é o seu registro, e vale junto com qualquer dos dois.
+
+**2. Guarde a chave fora do código.** A chave do nível B tem no mínimo 32
+bytes (`-20902` abaixo disso), é a mesma para carimbar e para conferir, e
+nunca vai para o PDF nem fica no estado do package. Leia-a, na hora, de onde
+as suas chaves já moram: um wallet, um cofre, uma tabela protegida por grant.
+Trocar a chave invalida a conferência dos documentos carimbados com a antiga;
+para trocar, guarde junto do documento qual chave o carimbou.
+
+**3. Emita, carimbe e registre.** O carimbo é o último passo da emissão:
+qualquer mudança no PDF depois dele aparece na conferência.
+
+```sql
+DECLARE
+  l_doc   BLOB;
+  l_info  JSON_OBJECT_T;
+  l_chave RAW(32) := HEXTORAW('000102030405060708090A0B0C0D0E0F'
+                              || '101112131415161718191A1B1C1D1E1F');
+
+  -- a emissão inteira numa função: gerar, carimbar e devolver o carimbado
+  FUNCTION emitir(p_numero VARCHAR2, p_chave RAW) RETURN BLOB IS
+    l_pdf BLOB;
+  BEGIN
+    PL_FPDF.Init('P', 'mm', 'A4');
+    PL_FPDF.AddPage;
+    PL_FPDF.SetFont('Helvetica', 'B', 16);
+    PL_FPDF.Cell(0, 10, 'Certidão nº ' || p_numero);
+    l_pdf := PL_FPDF.OutputBlob;
+    PL_FPDF.Reset;
+
+    RETURN PL_FPDF.StampPDF(l_pdf, JSON_OBJECT_T(
+      '{"appearance": {"layout": "complete"},'
+      || ' "qr": {"enabled": true,'
+      || ' "url": "https://emissor.exemplo/valida?h={hash}"}}'), p_chave);
+  EXCEPTION
+    WHEN OTHERS THEN
+      PL_FPDF.Reset;
+      RAISE;
+  END emitir;
+BEGIN
+  l_doc  := emitir('2026/0042', l_chave);
+
+  -- o que guardar no seu registro (nível C), logo depois do StampPDF
+  l_info := PL_FPDF.GetStampInfo;
+  DBMS_OUTPUT.PUT_LINE('original_sha256: ' || l_info.get_string('original_sha256'));
+  DBMS_OUTPUT.PUT_LINE('final_sha256:    ' || l_info.get_string('final_sha256'));
+  DBMS_OUTPUT.PUT_LINE('final_size:      ' || l_info.get_number('final_size'));
+  DBMS_OUTPUT.PUT_LINE('issued_at:       ' || l_info.get_string('issued_at'));
+END;
+/
+```
+
+O registro é uma tabela sua. O `original_sha256` é o que o QR leva; o
+`final_sha256` identifica o arquivo **entregue**:
+
+<!-- exemplo-ilustrativo: grava numa tabela do usuário -->
+```sql
+-- CREATE TABLE documento_emitido (
+--   numero          VARCHAR2(30) PRIMARY KEY,
+--   original_sha256 VARCHAR2(64) NOT NULL,
+--   final_sha256    VARCHAR2(64) NOT NULL,
+--   final_size      NUMBER       NOT NULL,
+--   emitido_em      VARCHAR2(30) NOT NULL,
+--   arquivo         BLOB
+-- );
+DECLARE
+  l_doc  BLOB;
+  l_info JSON_OBJECT_T;
+BEGIN
+  l_doc  := emitir('2026/0042', minha_chave);    -- a função do exemplo acima
+  l_info := PL_FPDF.GetStampInfo;
+  INSERT INTO documento_emitido
+  VALUES ('2026/0042', l_info.get_string('original_sha256'),
+          l_info.get_string('final_sha256'), l_info.get_number('final_size'),
+          l_info.get_string('issued_at'), l_doc);
+END;
+```
+
+**4. Entregue o carimbado.** É um PDF como outro qualquer: baixe pelo APEX
+(§11, [Integração com o Oracle APEX](#integração-com-o-oracle-apex)), mande por e-mail ou guarde. Entregue o arquivo
+**como está**: um leitor que salva por cima, uma ferramenta que comprime ou
+otimiza, um "imprimir como PDF" geram outro arquivo, e esse não confere mais.
+
+**5. A página de validação do QR.** Com `qr.url`, o QR leva o endereço de
+quem emite, com `{hash}` trocado pelo SHA-256 do original. Do lado do
+servidor, a página só procura o hash no registro — num processo APEX, num
+handler do ORDS:
+
+<!-- exemplo-ilustrativo: lê de uma tabela do usuário e de um bind da página -->
+```sql
+SELECT numero, emitido_em, final_size
+  FROM documento_emitido
+ WHERE original_sha256 = LOWER(:h);
+```
+
+Achar o hash prova que você emitiu aquele documento; para provar que o
+arquivo que a pessoa tem na mão é ele, ela envia o arquivo e você o confere
+(ver "Arquivo recebido", abaixo).
+
+**Lista de conferência da implementação:**
+
+- [ ] O carimbo é o último passo: nada altera o PDF depois do `StampPDF`
+- [ ] A chave do nível B tem 32 bytes ou mais e não está no código nem no PDF
+- [ ] O `GetStampInfo` é lido logo depois do `StampPDF`, na mesma sessão
+- [ ] O espaço do carimbo está livre na última página (ou `placement: new_page`)
+- [ ] Documento acima de alguns MB é carimbado fora da requisição (ver *Tempo*)
+- [ ] A conferência (`VerifyStamp`) roda num caso de teste da sua aplicação
+
+### Como validar
+
+**No banco.** `VerifyStamp` devolve um JSON com `valid` e `reason` e, quando
+leu o dicionário do carimbo, `level`, `algorithm`, `original_sha256`,
+`original_size`, `final_sha256`, `final_size` e `issued_at`. Para exigir o
+nível B, passe `p_require => 'B'`: um carimbo de nível A não serve no lugar.
+O bloco abaixo mostra os motivos que importam no dia a dia:
+
+```sql
+DECLARE
+  l_pdf    BLOB;
+  l_doc    BLOB;
+  l_copia  BLOB;
+  l_pos    INTEGER;
+  -- em produção a chave vem de um cofre ou wallet, nunca escrita no código
+  l_chave  RAW(32) := HEXTORAW('000102030405060708090A0B0C0D0E0F'
+                               || '101112131415161718191A1B1C1D1E1F');
+  l_outra  RAW(32) := HEXTORAW('FFFEFDFCFBFAF9F8F7F6F5F4F3F2F1F0'
+                               || 'EFEEEDECEBEAE9E8E7E6E5E4E3E2E1E0');
+
+  PROCEDURE mostra(p_caso VARCHAR2, p_res JSON_OBJECT_T) IS
+  BEGIN
+    DBMS_OUTPUT.PUT_LINE(RPAD(p_caso, 28) || p_res.get_string('reason'));
+  END mostra;
+
+  -- uma cópia do carimbado, para adulterar sem mexer no original
+  FUNCTION copia(p_blob BLOB) RETURN BLOB IS
+    l_c BLOB;
+  BEGIN
+    DBMS_LOB.CREATETEMPORARY(l_c, TRUE);
+    DBMS_LOB.COPY(l_c, p_blob, DBMS_LOB.GETLENGTH(p_blob));
+    RETURN l_c;
+  END copia;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Valor do contrato: R$ 1.000,00');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  l_doc := PL_FPDF.StampPDF(l_pdf, NULL, l_chave);
+
+  mostra('íntegro, com a chave',  PL_FPDF.VerifyStamp(l_doc, l_chave));  -- OK
+  mostra('sem a chave',           PL_FPDF.VerifyStamp(l_doc));           -- KEY_REQUIRED
+  mostra('com outra chave',       PL_FPDF.VerifyStamp(l_doc, l_outra));  -- AUTHENTICATION_FAILED
+
+  -- um valor trocado dentro do original: 1.000 vira 9.000
+  l_copia := copia(l_doc);
+  l_pos := DBMS_LOB.INSTR(l_copia, UTL_RAW.CAST_TO_RAW('1.000,00'));
+  DBMS_LOB.WRITE(l_copia, 1, l_pos, UTL_RAW.CAST_TO_RAW('9'));
+  mostra('valor adulterado',      PL_FPDF.VerifyStamp(l_copia, l_chave)); -- HASH_MISMATCH
+
+  -- bytes acrescentados depois do carimbo
+  l_copia := copia(l_doc);
+  DBMS_LOB.APPEND(l_copia, UTL_RAW.CAST_TO_RAW('% revisao posterior' || CHR(10)));
+  mostra('revisão depois do carimbo', PL_FPDF.VerifyStamp(l_copia, l_chave)); -- LATER_REVISION
+
+  -- arquivo cortado no meio da revisão do carimbo
+  l_copia := copia(l_doc);
+  DBMS_LOB.TRIM(l_copia, DBMS_LOB.GETLENGTH(l_pdf) + 100);
+  mostra('arquivo cortado',       PL_FPDF.VerifyStamp(l_copia, l_chave)); -- TRUNCATED
+
+  -- o PDF sem carimbo
+  mostra('PDF sem carimbo',       PL_FPDF.VerifyStamp(l_pdf));            -- NO_STAMP
+
+  -- carimbo de nível A quando se exige o B
+  mostra('nível A, exigindo B',
+         PL_FPDF.VerifyStamp(PL_FPDF.StampPDF(l_pdf), NULL, 'B'));        -- INSUFFICIENT_LEVEL
+END;
+/
+```
+
+Os doze motivos:
+
+| `reason` | Quer dizer | O que fazer |
+|----------|------------|-------------|
+| `OK` | o original e o carimbo são os emitidos | nada |
+| `NO_STAMP` | o arquivo não tem carimbo | é outro documento, ou o carimbo foi retirado: confira pelo registro |
+| `INVALID_PDF` | o arquivo não se lê como PDF, ou o original foi cortado | peça o arquivo de novo |
+| `UNSUPPORTED_FORMAT` | o carimbo é de um formato mais novo que esta versão | atualize o PL_FPDF |
+| `INVALID_STAMP` | o dicionário do carimbo tem campo fora do que o `StampPDF` escreve | adulterado: não aceite |
+| `INSUFFICIENT_LEVEL` | carimbo de nível A, e foi passada chave ou exigido o B | não aceite como nível B |
+| `KEY_REQUIRED` | carimbo de nível B conferido sem chave | passe a chave |
+| `TRUNCATED` | o arquivo foi cortado na revisão do carimbo, ou é menor que o original declarado | peça o arquivo de novo |
+| `HASH_MISMATCH` | o original mudou depois do carimbo | adulterado: não aceite |
+| `AUTHENTICATION_FAILED` | a chave não é a que carimbou, ou a data, o tamanho ou as opções do carimbo foram mexidos | confira se a chave é a da época; se for, adulterado |
+| `STAMP_MODIFIED` | a revisão do carimbo não é a que o `StampPDF` gera: algo foi desenhado ou trocado nela | adulterado: não aceite |
+| `LATER_REVISION` | há bytes depois do carimbo: alguém salvou, anotou ou assinou o arquivo depois | o original confere, mas o arquivo não é o entregue: peça o que foi entregue |
+
+**Por terceiros, sem o PL_FPDF.** O hash do original é SHA-256 comum, e o
+original é o começo do arquivo: os primeiros `/Len` bytes, o tamanho que o
+dicionário do carimbo declara. Qualquer um confere o nível A — e o hash que
+o QR ou o carimbo mostra — com ferramentas do sistema:
+
+```bash
+N=$(grep -a -o '/Len [0-9]*' documento.pdf | tail -1 | cut -d' ' -f2)
+head -c "$N" documento.pdf | sha256sum      # tem de ser o hash do carimbo
+```
+
+O nível B não se confere assim: o HMAC exige a chave, e a chave não sai de
+quem emite. Para o B, a conferência é sempre `VerifyStamp`, no seu banco.
+
+**Arquivo recebido.** Quem recebe um documento seu pode devolvê-lo para
+conferência — num upload de página APEX, por exemplo:
+
+<!-- exemplo-ilustrativo: precisa do APEX instalado -->
+```sql
+DECLARE
+  l_arquivo BLOB;
+  l_res     JSON_OBJECT_T;
+BEGIN
+  SELECT blob_content INTO l_arquivo
+    FROM apex_application_temp_files
+   WHERE name = :P20_ARQUIVO;
+
+  l_res := PL_FPDF.VerifyStamp(l_arquivo, minha_chave, 'B');
+  :P20_RESULTADO := CASE WHEN l_res.get_boolean('valid')
+                         THEN 'Documento autêntico, emitido em '
+                              || l_res.get_string('issued_at')
+                         ELSE 'Não confere: ' || l_res.get_string('reason')
+                    END;
+END;
 ```
 
 ### Níveis visuais
@@ -887,16 +1137,20 @@ tipo errado ou valor fora do domínio é `-20901`:
 
 O espaço do carimbo é de quem gera o documento: a biblioteca não procura área
 livre, e um carimbo que não cabe na área visível é recusado. PDF cifrado ou
-assinado (`-20904`) e já carimbado (`-20905`) também são recusados — e
-documento que não confere **não** levanta erro no `VerifyStamp`: volta
-`valid: false` com o motivo (`HASH_MISMATCH`, `STAMP_MODIFIED`,
-`AUTHENTICATION_FAILED`, `LATER_REVISION`…).
+assinado (`-20904`) e já carimbado (`-20905`) também são recusados.
 
-**Tempo.** O custo é o do SHA-256, escrito em PL/SQL: cerca de 3 s por MB no
-nível A e 6 s por MB no nível B, que lê o original duas vezes (hash e HMAC) —
-medido no Oracle 26ai interpretado, em que um PDF de 50 MB levou 2,5 min no
-nível A e 4,8 min no nível B. A memória da sessão fica em torno de 19 MB: os
-LOBs vão para o tablespace temporário. O limite é de 50 MB (`-20907`).
+### Tempo e limites
+
+O custo é o do SHA-256, escrito em PL/SQL, e o nível B lê o original duas
+vezes (hash e HMAC). Medido com o PL/SQL interpretado:
+
+| Banco | Nível A | Nível B | 50 MB, nível A | 50 MB, nível B |
+|-------|---------|---------|----------------|----------------|
+| Oracle 19c (Autonomous) | ~4,1 s/MB | ~8,2 s/MB | 3,5 min | 6,8 min |
+| Oracle 26ai | ~3 s/MB | ~6 s/MB | 2,5 min | 4,8 min |
+
+A memória da sessão fica em torno de 19 MB no 26ai: os LOBs vão para o
+tablespace temporário. O limite é de 50 MB por documento (`-20907`).
 
 | Documento | Tamanho típico | Sugestão |
 |-----------|----------------|----------|

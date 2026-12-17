@@ -487,6 +487,10 @@ l_seguro := PL_FPDF.EncryptPDF(
 
 <section id="carimbo">
   <h2><span class="n">15</span> Carimbo de integridade</h2>
+  <p class="desc">Prova que o PDF entregue é o que foi emitido: uma revisão incremental com o carimbo
+  visível, sem mudar um byte do original, e uma conferência que gera a revisão de novo e
+  compara byte a byte. Três layouts — <code>minimal</code>, <code>compact</code> e
+  <code>complete</code>, com QR Code —, em <code>pt-BR</code> ou <code>en</code>; até 50 MB.</p>
   <div class="tbl"><table><thead><tr><th>API</th><th>O que faz</th></tr></thead><tbody>
     <tr><td><a href="reference.html#stamppdf">StampPDF</a>(pdf, opções, chave) → BLOB</td><td>Acrescenta ao fim do PDF uma revisão com o carimbo visível e o dicionário dele, sem mudar um byte do original. Sem chave, <b>nível A</b>: SHA-256 do original, que qualquer um recalcula. Com chave de 32 bytes ou mais, <b>nível B</b>: HMAC-SHA256</td></tr>
     <tr><td><a href="reference.html#verifystamp">VerifyStamp</a>(pdf, chave, exigir) → JSON</td><td>Confere e devolve <code>valid</code> e o motivo — <code>OK</code>, <code>HASH_MISMATCH</code>, <code>STAMP_MODIFIED</code>, <code>LATER_REVISION</code>… Documento que não confere não levanta erro</td></tr>
@@ -507,6 +511,13 @@ l_res := PL_FPDF.VerifyStamp(l_recebido, l_chave, <span class="s">&#x27;B&#x27;<
 <span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
   raise_application_error(-<span class="n">20000</span>, l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
 <span class="k">END</span> <span class="k">IF</span>;</pre></div>
+  <p class="note"><b>Os doze motivos do VerifyStamp.</b> <code>OK</code>, <code>NO_STAMP</code>,
+  <code>INVALID_PDF</code>, <code>UNSUPPORTED_FORMAT</code>, <code>INVALID_STAMP</code>,
+  <code>INSUFFICIENT_LEVEL</code>, <code>KEY_REQUIRED</code>, <code>TRUNCATED</code>,
+  <code>HASH_MISMATCH</code>, <code>AUTHENTICATION_FAILED</code>, <code>STAMP_MODIFIED</code> e
+  <code>LATER_REVISION</code>. O que cada um quer dizer, como implementar o carimbo numa
+  aplicação e como um terceiro confere o nível A sem o PL_FPDF estão no
+  <a href="https://github.com/Maxwbh/pl_fpdf/blob/master/docs/DOCUMENTATION.md#16-carimbo-de-integridade">guia do carimbo</a>.</p>
   <p class="note"><b>Carimbo não é assinatura.</b> O nível A diz "hash de integridade": qualquer um
   recalcula e regera o carimbo. O nível B detecta adulteração por quem não tem a chave, mas não
   atesta autoria perante terceiros. Assinatura com certificado (PAdES, ICP-Brasil) é outra coisa,

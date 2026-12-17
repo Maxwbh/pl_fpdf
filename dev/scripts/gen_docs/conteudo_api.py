@@ -680,6 +680,9 @@ SECOES = [
         'titulo': ("Carimbo de integridade", "Integrity stamp"),
         'curto': ("Carimbo", "Stamp"),
         'blocos': [
+            ("desc",
+             "Prova que o PDF entregue é o que foi emitido: uma revisão incremental com o carimbo\n  visível, sem mudar um byte do original, e uma conferência que gera a revisão de novo e\n  compara byte a byte. Três layouts — <code>minimal</code>, <code>compact</code> e\n  <code>complete</code>, com QR Code —, em <code>pt-BR</code> ou <code>en</code>; até 50 MB.",
+             "Proves the delivered PDF is the one that was issued: an incremental revision with the\n  visible stamp, without changing a byte of the original, and a check that rebuilds the\n  revision and compares it byte by byte. Three layouts — <code>minimal</code>,\n  <code>compact</code> and <code>complete</code>, with a QR code —, in <code>pt-BR</code> or\n  <code>en</code>; up to 50 MB."),
             ('tabela', [
                 (("StampPDF(pdf, opções, chave) → BLOB",
                   "StampPDF(pdf, options, key) → BLOB"),
@@ -725,6 +728,9 @@ SECOES = [
                 "  raise_application_error(-20000, l_res.get_string('reason'));",
                 "END IF;",
             ]),
+            ("nota",
+             "<b>Os doze motivos do VerifyStamp.</b> <code>OK</code>, <code>NO_STAMP</code>,\n  <code>INVALID_PDF</code>, <code>UNSUPPORTED_FORMAT</code>, <code>INVALID_STAMP</code>,\n  <code>INSUFFICIENT_LEVEL</code>, <code>KEY_REQUIRED</code>, <code>TRUNCATED</code>,\n  <code>HASH_MISMATCH</code>, <code>AUTHENTICATION_FAILED</code>, <code>STAMP_MODIFIED</code> e\n  <code>LATER_REVISION</code>. O que cada um quer dizer, como implementar o carimbo numa\n  aplicação e como um terceiro confere o nível A sem o PL_FPDF estão no\n  <a href=\"https://github.com/Maxwbh/pl_fpdf/blob/master/docs/DOCUMENTATION.md#16-carimbo-de-integridade\">guia do carimbo</a>.",
+             "<b>The twelve VerifyStamp reasons.</b> <code>OK</code>, <code>NO_STAMP</code>,\n  <code>INVALID_PDF</code>, <code>UNSUPPORTED_FORMAT</code>, <code>INVALID_STAMP</code>,\n  <code>INSUFFICIENT_LEVEL</code>, <code>KEY_REQUIRED</code>, <code>TRUNCATED</code>,\n  <code>HASH_MISMATCH</code>, <code>AUTHENTICATION_FAILED</code>, <code>STAMP_MODIFIED</code> and\n  <code>LATER_REVISION</code>. What each one means, how to implement the stamp in an\n  application and how a third party checks level A without PL_FPDF are in the\n  <a href=\"https://github.com/Maxwbh/pl_fpdf/blob/master/docs/DOCUMENTATION_EN.md#16-integrity-stamp\">stamp guide</a>."),
             ("nota",
              "<b>Carimbo não é assinatura.</b> O nível A diz \"hash de integridade\": qualquer um\n  recalcula e regera o carimbo. O nível B detecta adulteração por quem não tem a chave, mas não\n  atesta autoria perante terceiros. Assinatura com certificado (PAdES, ICP-Brasil) é outra coisa,\n  e o carimbo recusa PDF já assinado — acrescentar uma revisão depois da assinatura a invalidaria.",
              "<b>A stamp is not a signature.</b> Level A says \"integrity hash\": anyone can\n  recompute it and rebuild the stamp. Level B detects tampering by whoever lacks the key, but\n  does not attest authorship to third parties. A certificate signature (PAdES, ICP-Brasil) is\n  something else, and the stamp refuses an already signed PDF — adding a revision after the\n  signature would break it."),
