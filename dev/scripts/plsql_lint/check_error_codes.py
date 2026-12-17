@@ -30,6 +30,8 @@ O dono do código é o subprograma que o levanta:
     bc_*, AddBarcode       ->  -20880 .. -20889
     StampPDF, VerifyStamp, GetStampInfo, carimbo_*, sha256_*, hmac_*
                            ->  -20900 .. -20909   (carimbo de integridade, HU-06)
+    StatusStamp, AddStatusStamp, sts_*
+                           ->  -20910 .. -20919   (carimbo de status, HU-11)
     qualquer outro         ->  fora dessas faixas
 
 A faixa do carimbo foi reservada em dezembro/2026, antes do código: com a
@@ -78,6 +80,8 @@ FAIXAS = [
     ('codigo de barras', (-20889, -20880), ('bc_', 'addbarcode')),
     ('carimbo de integridade', (-20909, -20900),
      ('stamppdf', 'verifystamp', 'getstampinfo', 'carimbo_', 'sha256_', 'hmac_')),
+    ('carimbo de status', (-20919, -20910),
+     ('statusstamp', 'addstatusstamp', 'sts_')),
 ]
 
 

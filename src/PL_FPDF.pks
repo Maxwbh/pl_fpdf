@@ -2451,5 +2451,76 @@ FUNCTION VerifyStamp(p_pdf     IN BLOB,
                      p_key     IN RAW DEFAULT NULL,
                      p_require IN VARCHAR2 DEFAULT NULL) RETURN JSON_OBJECT_T;
 
+/**
+ * Carimbo de status na página corrente do documento em geração: APROVADO,
+ * REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO ou
+ * PERSONALIZADO (os nomes em inglês também valem). Desenhado no conteúdo da
+ * página, com moldura, ângulo livre e opacidade; cada status já traz cor,
+ * estilo e texto em pt-BR e em inglês. Fonte, cores e espessura de linha
+ * voltam ao que eram.
+ *
+ * @param p_status o status; em inglês (APPROVED, VOID, DRAFT...), o texto sai
+ *        em inglês
+ * @param p_options aparência e posição, em JSON; NULL para os padrões. Chaves:
+ *        text (até 30 caracteres), language ('pt-BR' ou 'en'), style
+ *        ('carimbo', 'selo' ou 'faixa'), color ('RRGGBB'), angle (-90..90),
+ *        border ('simples', 'dupla', 'tracejada' ou 'nenhuma'), radius
+ *        (0..40 pt), opacity (0.05..1), size (corpo do título), lines (até 3
+ *        textos; 2 no selo), texture e seed (desgaste reprodutível), strike
+ *        (X de canto a canto), background (fundo branco), position
+ *        ('centro', 'topo-direita', 'topo-esquerda', 'base-direita',
+ *        'base-esquerda' ou {x, y}: o centro do carimbo, em mm a partir do
+ *        canto superior esquerdo)
+ * @raises -20910 status desconhecido, ou PERSONALIZADO sem text
+ * @raises -20911 texto vazio, com mais de 30 caracteres ou fora de WinAnsi
+ * @raises -20912 opção desconhecida, de tipo errado ou com valor fora da lista
+ * @raises -20913 cor fora do formato RRGGBB
+ * @raises -20914 ângulo, raio, opacidade, corpo ou semente fora da faixa
+ * @raises -20915 linhas de apoio demais, vazias, longas ou fora de WinAnsi
+ * @raises -20916 sem página aberta, ou sem PDF carregado no AddStatusStamp
+ * @raises -20918 centro do carimbo fora da página
+ * @since 3.5.0
+ * @example
+ *   PL_FPDF.AddPage;
+ *   -- verde, inclinado, com a data e quem aprovou
+ *   PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
+ *     '{"position": "topo-direita",'
+ *     || ' "lines": ["' || TO_CHAR(SYSDATE, 'DD/MM/YYYY HH24:MI') || '",'
+ *     || ' "por ' || l_usuario || '"]}'));
+ *   -- rascunho: faixa na diagonal, cinza e quase transparente
+ *   PL_FPDF.StatusStamp('RASCUNHO');
+ */
+PROCEDURE StatusStamp(p_status  IN VARCHAR2,
+                      p_options IN JSON_OBJECT_T DEFAULT NULL);
+
+/**
+ * Carimbo de status sobre o PDF carregado: as mesmas opções do StatusStamp,
+ * mais pages ('ALL', '1-5', '1,3,5'). Desenhado pelo OutputModifiedPDF por
+ * cima da marca d'água e dos overlays, na orientação de leitura mesmo em
+ * página com /Rotate. Para usar com o carimbo de integridade, carimbe o
+ * status antes do StampPDF.
+ *
+ * @param p_status o status, como no StatusStamp
+ * @param p_options as opções do StatusStamp, mais pages; NULL para os padrões
+ * @raises -20910 status desconhecido, ou PERSONALIZADO sem text
+ * @raises -20911 texto vazio, com mais de 30 caracteres ou fora de WinAnsi
+ * @raises -20912 opção desconhecida, de tipo errado ou com valor fora da lista
+ * @raises -20913 cor fora do formato RRGGBB
+ * @raises -20914 ângulo, raio, opacidade, corpo ou semente fora da faixa
+ * @raises -20915 linhas de apoio demais, vazias, longas ou fora de WinAnsi
+ * @raises -20916 nenhum PDF carregado -- chame LoadPDF antes
+ * @raises -20917 desenho de uma página acima de 32 KB, no OutputModifiedPDF
+ * @raises -20918 centro do carimbo fora da página, no OutputModifiedPDF
+ * @since 3.5.0
+ * @example
+ *   PL_FPDF.LoadPDF(l_pdf);
+ *   -- cancelado: vermelho, desgastado e riscado, com o motivo
+ *   PL_FPDF.AddStatusStamp('CANCELADO', JSON_OBJECT_T(
+ *     '{"lines": ["emitido em duplicidade"], "pages": "1"}'));
+ *   l_cancelado := PL_FPDF.OutputModifiedPDF();
+ */
+PROCEDURE AddStatusStamp(p_status  IN VARCHAR2,
+                         p_options IN JSON_OBJECT_T DEFAULT NULL);
+
 END PL_FPDF;
 /

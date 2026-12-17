@@ -3,7 +3,7 @@
 [**Português**](TROUBLESHOOTING.md) · [Documentation index](README.md)
 
 Organized by what you **see**: the error message or the symptom. For the full
-list of codes, by range, see the [error codes](DOCUMENTATION_EN.md#19-error-codes);
+list of codes, by range, see the [error codes](DOCUMENTATION_EN.md#20-error-codes);
 per API, the [reference](API_REFERENCE_EN.md).
 
 First of all, the installed version — many symptoms below depend on it:
@@ -77,6 +77,24 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `VerifyStamp` returns `LATER_REVISION` on a file you did not touch | the file was opened and saved in a reader, annotated or signed after the stamp | the original matches; deliver the file as it came out of `StampPDF` |
 | `VerifyStamp` returns `AUTHENTICATION_FAILED` with the right key | the key was rotated after the stamp, or the stamp was changed | check which key stamped the document; if it is the same, the file was tampered with |
 | The stamp covers part of the content | the library does not look for free space: the default position is 10 mm from the bottom and left edges | keep room at the foot, pass `position` or use `placement: new_page` |
+
+## Status stamp
+
+| You see | Cause | What to do |
+|---------|-------|------------|
+| `PLS-00302: component 'STATUSSTAMP' must be declared` (or `ADDSTATUSSTAMP`) | the installed PL_FPDF predates the status stamp | install the version with the status stamp |
+| `ORA-20910` | status not in the list, or `CUSTOM` without `text` | use one of the [ready-made statuses](DOCUMENTATION_EN.md#17-status-stamp) or pass `text` |
+| `ORA-20911` | `text` empty, longer than 30 characters or with a character outside WinAnsi | shorten the text; replace emoji, rare typographic quotes and the like |
+| `ORA-20912` | an option key that does not exist, a wrong type or a value outside the list (`style`, `border`, `position`, `language`); or `pages` passed to `StatusStamp` | check the spelling against the options table; `pages` only applies to `AddStatusStamp` |
+| `ORA-20913` | `color` that is not `RRGGBB` | six hex digits, with or without `#`: `"C62828"` |
+| `ORA-20914` | number out of range: `angle`, `radius`, `opacity`, `size` | the ranges are in the options table |
+| `ORA-20915` | `lines` that is not a list of texts, too many lines (3; 2 on the seal), a line over 60 characters or outside WinAnsi | cut or merge lines |
+| `ORA-20916` | `StatusStamp` with no open page, or `AddStatusStamp` with no loaded PDF | call it after `AddPage`, or after `LoadPDF` |
+| `ORA-20917` in `OutputModifiedPDF` | the stamps on one page exceed 32 KB of operators | fewer worn stamps on the same page, or `texture: false` |
+| `ORA-20918` | `position` `{"x", "y"}` negative or outside the page | the point is the centre of the stamp, in mm from the top-left corner |
+| The stamp shows on a PDF where you did not request it | `LoadPDF` does not yet discard the previous document's requests ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26)) | call `ClearPDFCache` between one document and the next |
+| The stamped PDF lost its title and author | `OutputModifiedPDF` does not yet copy `/Info` ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27)) | no workaround in the library for now; follow the issue |
+| `VerifyStamp` stopped matching after the status | the status was applied after `StampPDF` and changed the document | apply the status first and stamp last |
 
 ## PIX/Boleto extension
 

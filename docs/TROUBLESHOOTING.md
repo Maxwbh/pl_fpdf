@@ -4,7 +4,7 @@
 
 Organizado pelo que você **vê**: a mensagem de erro ou o sintoma. Para a lista
 completa de códigos, por faixa, veja os
-[códigos de erro](DOCUMENTATION.md#19-códigos-de-erro); por API, a
+[códigos de erro](DOCUMENTATION.md#20-códigos-de-erro); por API, a
 [referência](API_REFERENCE.md).
 
 Antes de tudo, a versão instalada — muitos sintomas abaixo dependem dela:
@@ -78,6 +78,24 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `VerifyStamp` dá `LATER_REVISION` num arquivo que você não mexeu | o arquivo foi aberto e salvo num leitor, anotado ou assinado depois do carimbo | o original confere; entregue o arquivo como saiu do `StampPDF` |
 | `VerifyStamp` dá `AUTHENTICATION_FAILED` com a chave certa | a chave foi trocada depois do carimbo, ou o carimbo foi mexido | confira qual chave carimbou o documento; se for a mesma, o arquivo foi adulterado |
 | O carimbo cobre parte do conteúdo | a biblioteca não procura área livre: a posição padrão é 10 mm da borda de baixo e da esquerda | reserve o espaço no rodapé, passe `position` ou use `placement: new_page` |
+
+## Carimbo de status
+
+| Você vê | Causa | O que fazer |
+|---------|-------|-------------|
+| `PLS-00302: component 'STATUSSTAMP' must be declared` (ou `ADDSTATUSSTAMP`) | o PL_FPDF instalado é anterior ao carimbo de status | instale a versão com o carimbo de status |
+| `ORA-20910` | status fora da lista, ou `PERSONALIZADO` sem `text` | use um dos [status prontos](DOCUMENTATION.md#17-carimbo-de-status) ou passe `text` |
+| `ORA-20911` | `text` vazio, com mais de 30 caracteres ou com caractere fora do WinAnsi | encurte o texto; troque emoji, aspas tipográficas raras e afins |
+| `ORA-20912` | chave de opção que não existe, tipo errado ou valor fora da lista (`style`, `border`, `position`, `language`); ou `pages` passado ao `StatusStamp` | confira a grafia contra a tabela de opções; `pages` só vale no `AddStatusStamp` |
+| `ORA-20913` | `color` que não é `RRGGBB` | seis dígitos hexadecimais, com ou sem `#`: `"C62828"` |
+| `ORA-20914` | número fora da faixa: `angle`, `radius`, `opacity`, `size` | as faixas estão na tabela de opções |
+| `ORA-20915` | `lines` que não é lista de textos, com linhas demais (3; 2 no selo), linha acima de 60 caracteres ou fora do WinAnsi | corte ou junte linhas |
+| `ORA-20916` | `StatusStamp` sem página aberta, ou `AddStatusStamp` sem PDF carregado | chame depois do `AddPage`, ou depois do `LoadPDF` |
+| `ORA-20917` no `OutputModifiedPDF` | os carimbos de uma página passam de 32 KB de operadores | menos carimbos com desgaste na mesma página, ou `texture: false` |
+| `ORA-20918` | `position` `{"x", "y"}` negativo ou fora da página | o ponto é o centro do carimbo, em mm a partir do canto superior esquerdo |
+| O carimbo aparece num PDF em que você não o pediu | o `LoadPDF` ainda não descarta os pedidos do documento anterior ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26)) | chame `ClearPDFCache` entre um documento e outro |
+| O PDF carimbado perdeu título e autor | o `OutputModifiedPDF` ainda não copia o `/Info` ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27)) | nenhum contorno pela biblioteca por enquanto; acompanhe a issue |
+| O `VerifyStamp` deixou de conferir depois do status | o status foi aplicado depois do `StampPDF` e mudou o documento | aplique o status antes e carimbe por último |
 
 ## Extensão PIX/Boleto
 

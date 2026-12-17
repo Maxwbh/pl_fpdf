@@ -16,12 +16,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `VerifyStamp` gera a revisão de novo e compara byte a byte; documento que não confere devolve `valid` falso e um de 12 motivos, sem levantar erro
   - Limite de 50 MB por documento; erros na faixa `ORA-20900` a `ORA-20909`. SHA-256 e HMAC em PL/SQL, sem `DBMS_CRYPTO`
 - Exemplo `examples/carimbo.sql`: relatório de uma página carimbado no nível B e conferido
+- **Carimbo de status** (HU-11): `StatusStamp`, no documento em geração, e `AddStatusStamp`, sobre um PDF carregado. Desenhado no conteúdo da página, não como anotação
+  - Status prontos em português e inglês: `APROVADO`/`APPROVED`, `PAGO`/`PAID`, `REPROVADO`/`REJECTED`, `CANCELADO`/`VOID`, `VENCIDO`/`EXPIRED`, `RASCUNHO`/`DRAFT`, `CONFIDENCIAL`/`CONFIDENTIAL` e `PERSONALIZADO`/`CUSTOM`
+  - Estilos carimbo, selo circular (texto curvo) e faixa diagonal; cor, ângulo, moldura, cantos, opacidade, tamanho, até 3 linhas, desgaste de tinta determinístico e X de cancelado
+  - Posição por atalho de canto (12 mm da caixa já inclinada) ou pelo centro em mm; em página com `/Rotate`, sai de pé na orientação de leitura
+  - Erros na faixa `ORA-20910` a `ORA-20918`
+- Exemplo `examples/carimbo_status.sql`: pedido aprovado, minuta em rascunho, laudo conferido e nota cancelada depois de emitida
 
 > Homologado no Oracle 19c e no 26ai: saída idêntica byte a byte à da referência em Python em 111 cenários.
 
 ### Corrigido
 - Título, autor, assunto, palavras-chave e criador com acento iam para o `/Info` no charset do banco: o leitor mostrava `Ã³` no lugar de `ó`, e cada acento deslocava em um byte a xref, a ponto de o `StampPDF` recusar o próprio PDF. Texto com caractere fora do ASCII sai em UTF-16BE com BOM; texto só ASCII não muda ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19))
 - A URI de um `Link` com acento sai com `%XX` dos bytes UTF-8, e não mais crua
+- Modificar de novo um PDF já modificado (marca d'água ou overlay sobre a saída de outro `OutputModifiedPDF`) gerava chave repetida nos dicionários do `/Resources` da página (`/GSwm030` duas vezes no `/ExtGState`, por exemplo); as chaves que já existem não são mais acrescentadas ([#24](https://github.com/Maxwbh/pl_fpdf/issues/24))
+- O `OutputModifiedPDF` lia toda página como Letter (612 × 792): o `TO_NUMBER` com `'TM9'` sempre falhava, e a marca d'água numa página A4 saía 8,4 pt à direita e 25 pt abaixo do centro ([#25](https://github.com/Maxwbh/pl_fpdf/issues/25))
+
+### Problemas conhecidos
+- O `LoadPDF` não descarta os pedidos pendentes do PDF anterior (marca d'água, overlay, `RemovePage`, `RotatePage`, carimbo de status); chame `ClearPDFCache` entre documentos ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26))
+- O `OutputModifiedPDF` não copia o `/Info` do documento carregado: título e autor somem do PDF modificado ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27))
 
 ---
 

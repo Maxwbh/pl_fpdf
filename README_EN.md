@@ -273,6 +273,29 @@ l_res := PL_FPDF.VerifyStamp(l_carimbado, l_chave);
 DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));
 ```
 
+### And the state of the document: the status stamp
+
+<p align="center">
+  <img src="site/assets/exemplo-status.png" alt="Four pages: purchase order with a green APROVADO stamp, draft with a diagonal RASCUNHO band, report with a circular CONFERIDO seal and debit note with a red CANCELADO stamp and an X" width="560">
+</p>
+
+<p align="center"><sub>
+  Real output of <code>examples/carimbo_status.sql</code>: the first three
+  pages stamped while generating, the fourth voided after it was issued.
+</sub></p>
+
+`StatusStamp` draws approved, paid, void, draft or confidential on the page
+being generated; `AddStatusStamp` does the same on a PDF already issued.
+Stamp, circular seal and diagonal band styles, with colour, angle, supporting
+lines and ink wear. If the document also carries the integrity stamp, the
+status comes first.
+
+```sql
+PL_FPDF.StatusStamp('APPROVED', JSON_OBJECT_T(
+  '{"position": "top-right", "lines": ["2026-12-17 14:32", "by Finance Board"]}'));
+PL_FPDF.StatusStamp('DRAFT');   -- grey diagonal band, almost transparent
+```
+
 ---
 
 Manipulating existing PDFs, merge/split, encryption, QR codes, watermarks and the

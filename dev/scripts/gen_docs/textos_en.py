@@ -56,6 +56,7 @@ CATEGORIAS_EN = {
     "Multi-PDF (merge, split, extract)": "Multi-PDF (merge, split, extract)",
     "Segurança e criptografia": "Security and encryption",
     "Carimbo de integridade": "Integrity stamp",
+    "Carimbo de status": "Status stamp",
     "Diagnóstico e utilidades": "Diagnostics and utilities",
 }
 
@@ -64,6 +65,28 @@ CATEGORIAS_EN = {
 # API: -20100 é "qualquer falha na escrita" no Cell e "sempre; é
 # o que esta rotina faz" no Error.
 ERROS = {
+    ("20910", "status desconhecido, ou PERSONALIZADO sem text"):
+        "unknown status, or PERSONALIZADO without text",
+    ("20911", "texto vazio, com mais de 30 caracteres ou fora de WinAnsi"):
+        "empty text, longer than 30 characters or outside WinAnsi",
+    ("20912", "opção desconhecida, de tipo errado ou com valor fora da lista"):
+        "unknown option, of the wrong type or with a value outside the list",
+    ("20913", "cor fora do formato RRGGBB"):
+        "colour not in RRGGBB format",
+    ("20914", "ângulo, raio, opacidade, corpo ou semente fora da faixa"):
+        "angle, radius, opacity, size or seed out of range",
+    ("20915", "linhas de apoio demais, vazias, longas ou fora de WinAnsi"):
+        "too many supporting lines, or an empty, long or non-WinAnsi one",
+    ("20916", "sem página aberta, ou sem PDF carregado no AddStatusStamp"):
+        "no open page, or no PDF loaded for AddStatusStamp",
+    ("20916", "nenhum PDF carregado -- chame LoadPDF antes"):
+        "no PDF loaded -- call LoadPDF first",
+    ("20917", "desenho de uma página acima de 32 KB, no OutputModifiedPDF"):
+        "drawing of one page above 32 KB, in OutputModifiedPDF",
+    ("20918", "centro do carimbo fora da página"):
+        "stamp centre outside the page",
+    ("20918", "centro do carimbo fora da página, no OutputModifiedPDF"):
+        "stamp centre outside the page, in OutputModifiedPDF",
     ("20900", "p_pdf nulo ou vazio"):
         "p_pdf null or empty",
     ("20900", "p_pdf nulo ou vazio, ou p_require fora de 'A' e 'B'"):
@@ -1574,6 +1597,26 @@ TEXTOS = {
         "retorno": ("JSON_OBJECT_T - as informações do carimbo",
                     "JSON_OBJECT_T — the stamp details."),
     },
+    "StatusStamp": {
+        "descricao": ("Carimbo de status na página corrente do documento em geração: APROVADO, REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO ou PERSONALIZADO (os nomes em inglês também valem). Desenhado no conteúdo da página, com moldura, ângulo livre e opacidade; cada status já traz cor, estilo e texto em pt-BR e em inglês. Fonte, cores e espessura de linha voltam ao que eram.",
+                      "Status stamp on the current page of the document being built: APROVADO, REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO or PERSONALIZADO (the English names work too: APPROVED, REJECTED, VOID, DRAFT, PAID, CONFIDENTIAL, EXPIRED, CUSTOM). Drawn in the page content, with a frame, any angle and opacity; each status brings its own colour, style and text in pt-BR and English. Font, colours and line width go back to what they were."),
+        "params": {
+            "p_status": ("o status; em inglês (APPROVED, VOID, DRAFT...), o texto sai em inglês",
+                         "The status; in English (APPROVED, VOID, DRAFT...), the text comes out in English"),
+            "p_options": ("aparência e posição, em JSON; NULL para os padrões. Chaves: text (até 30 caracteres), language ('pt-BR' ou 'en'), style ('carimbo', 'selo' ou 'faixa'), color ('RRGGBB'), angle (-90..90), border ('simples', 'dupla', 'tracejada' ou 'nenhuma'), radius (0..40 pt), opacity (0.05..1), size (corpo do título), lines (até 3 textos; 2 no selo), texture e seed (desgaste reprodutível), strike (X de canto a canto), background (fundo branco), position ('centro', 'topo-direita', 'topo-esquerda', 'base-direita', 'base-esquerda' ou {x, y}: o centro do carimbo, em mm a partir do canto superior esquerdo)",
+                          "Appearance and position, as JSON; NULL for the defaults. Keys: text (up to 30 characters), language ('pt-BR' or 'en'), style ('carimbo'/'stamp', 'selo'/'seal' or 'faixa'/'band'), color ('RRGGBB'), angle (-90..90), border ('simples'/'single', 'dupla'/'double', 'tracejada'/'dashed' or 'nenhuma'/'none'), radius (0..40 pt), opacity (0.05..1), size (title size), lines (up to 3 texts; 2 on the seal), texture and seed (reproducible wear), strike (corner-to-corner X), background (white backing), position ('centro'/'center', 'topo-direita'/'top-right', 'topo-esquerda'/'top-left', 'base-direita'/'bottom-right', 'base-esquerda'/'bottom-left' or {x, y}: the centre of the stamp, in mm from the top-left corner)"),
+        },
+    },
+    "AddStatusStamp": {
+        "descricao": ("Carimbo de status sobre o PDF carregado: as mesmas opções do StatusStamp, mais pages ('ALL', '1-5', '1,3,5'). Desenhado pelo OutputModifiedPDF por cima da marca d'água e dos overlays, na orientação de leitura mesmo em página com /Rotate. Para usar com o carimbo de integridade, carimbe o status antes do StampPDF.",
+                      "Status stamp over the loaded PDF: the same options as StatusStamp, plus pages ('ALL', '1-5', '1,3,5'). Drawn by OutputModifiedPDF on top of the watermark and the overlays, upright in reading orientation even on a page with /Rotate. To use it with the integrity stamp, apply the status before StampPDF."),
+        "params": {
+            "p_status": ("o status, como no StatusStamp",
+                         "The status, as in StatusStamp"),
+            "p_options": ("as opções do StatusStamp, mais pages; NULL para os padrões",
+                          "The StatusStamp options, plus pages; NULL for the defaults"),
+        },
+    },
     "IsEncrypted": {
         "descricao": ("Verificar se PDF está criptografado",
                       "Checks whether a PDF is encrypted."),
@@ -1729,6 +1772,26 @@ def traduzir(api, subitens):
 # chave é a linha inteira como está na spec: mudou o exemplo, a entrada não
 # casa e o gerador para.
 EXEMPLOS = {
+ ('StatusStamp', "  PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T("):
+     "  PL_FPDF.StatusStamp('APPROVED', JSON_OBJECT_T(",
+ ('StatusStamp', "    '{\"position\": \"topo-direita\",'"):
+     "    '{\"position\": \"top-right\",'",
+ ('StatusStamp', "  PL_FPDF.StatusStamp('RASCUNHO');"):
+     "  PL_FPDF.StatusStamp('DRAFT');",
+ ('AddStatusStamp', "  PL_FPDF.AddStatusStamp('CANCELADO', JSON_OBJECT_T("):
+     "  PL_FPDF.AddStatusStamp('VOID', JSON_OBJECT_T(",
+ ('AddStatusStamp', "  l_cancelado := PL_FPDF.OutputModifiedPDF();"):
+     "  l_void := PL_FPDF.OutputModifiedPDF();",
+ ('StatusStamp', "  -- verde, inclinado, com a data e quem aprovou"):
+     "  -- green, tilted, with the date and who approved it",
+ ('StatusStamp', "    || ' \"por ' || l_usuario || '\"]}'));"):
+     "    || ' \"by ' || l_user || '\"]}'));",
+ ('StatusStamp', "  -- rascunho: faixa na diagonal, cinza e quase transparente"):
+     "  -- draft: a diagonal band, grey and almost transparent",
+ ('AddStatusStamp', "  -- cancelado: vermelho, desgastado e riscado, com o motivo"):
+     "  -- void: red, worn and crossed out, with the reason",
+ ('AddStatusStamp', "    '{\"lines\": [\"emitido em duplicidade\"], \"pages\": \"1\"}'));"):
+     "    '{\"lines\": [\"issued twice\"], \"pages\": \"1\"}'));",
  ('StampPDF', "  -- nível A, layout de uma linha"):
      "  -- level A, one-line layout",
  ('StampPDF', "  -- nível B, quatro linhas e QR com o endereço de validação de quem emite;"):

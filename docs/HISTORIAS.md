@@ -46,8 +46,8 @@ HU-06  carimbo de integridade   IMPLEMENTADO, homologado no 19c e no 26ai;
 HU-07  tabela com paginacao automatica; independente
 HU-08  homologacao APEX   CONCLUIDA
 HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
-HU-11  carimbo de status (aprovado, cancelado, rascunho); independente,
-       pedido do mantenedor; reaproveita o overlay e combina com a HU-06
+HU-11  carimbo de status (aprovado, cancelado, rascunho)   IMPLEMENTADO no
+       26ai; falta homologar no 19c; independente, pedido do mantenedor
 ```
 
 ---
@@ -1478,8 +1478,9 @@ instância de verdade,
 
 ## HU-11 — Carimbo de status: Aprovado, Cancelado, Rascunho
 
-**Estado:** proposta; pronta para desenvolvimento quando a API e as decisões
-pendentes forem aprovadas · **Iniciativa:** R-20 · **Prioridade:** P2
+**Estado:** **implementada** na branch de desenvolvimento, sem release;
+testada no Oracle 26ai (Oracle Free); falta homologar no 19c. API e decisões
+aprovadas pelo mantenedor · **Iniciativa:** R-20 · **Prioridade:** P2
 (proposta); pedido do mantenedor, não medido.
 
 **Como** quem emite documento pelo banco (pedido, nota, contrato, relatório),
@@ -1611,31 +1612,31 @@ Cores dos predefinidos: verde `1E7B34` (aprovado, pago), vermelho `C62828`
 - **Fora:** anotação `/Stamp` interativa, imagem de carimbo (logotipo),
   fonte TrueType no carimbo, data dinâmica calculada pelo leitor.
 
-### Decisões pendentes
+### Decisões tomadas
 
-- Aprovar a API e as opções acima.
-- **Conteúdo da página ou anotação `/Stamp`.** Proposta: conteúdo da página.
-  Anotação pode ser movida ou apagada no leitor e nem sempre é impressa; como
-  opção futura, levar junto o `/Name` da norma para leitores que listam
-  carimbos.
-- **Status depois do `StampPDF`:** documento novo (proposta da primeira
-  entrega) ou revisão incremental (o `VerifyStamp` passaria a responder
-  `LATER_REVISION`).
-- A faixa de códigos de erro: proposta **-20910 a -20919**, livre hoje; vai
-  para `check_error_codes.py` antes do código, como a da HU-06.
+- API e opções aprovadas como acima, com três acréscimos na implementação: os
+  nomes em inglês dos status (`APPROVED`, `VOID`, `DRAFT`...) e das opções de
+  valor (`stamp`, `double`, `top-right`...), os atalhos `base-direita` e
+  `base-esquerda`, a borda `nenhuma` e a opção `size`.
+- **Conteúdo da página**, não anotação `/Stamp`.
+- **Status depois do `StampPDF`:** documento novo. O `VerifyStamp` do
+  original continua valendo só para o original.
+- Erros na faixa **-20910 a -20919** (-20919 reservado), registrada no
+  `check_error_codes.py`.
 
 ### Critério de aceite
 
-- [ ] Os três estilos nos dois caminhos, com qualquer ângulo de -90 a 90
-- [ ] Moldura dimensionada pelo texto: título e linhas nunca saem da borda
-- [ ] Mesmo documento e mesma `seed`: bytes idênticos em duas execuções
-- [ ] `/Resources` compartilhado entre páginas não é contaminado
-- [ ] Estado gráfico devolvido como estava no documento em geração
-- [ ] `qpdf --check` limpo; o texto do status extraído pelo MuPDF
-- [ ] Régua de geometria: o centro e o retângulo envolvente do carimbo
+- [x] Os três estilos nos dois caminhos, com qualquer ângulo de -90 a 90
+- [x] Moldura dimensionada pelo texto: título e linhas nunca saem da borda
+- [x] Mesmo documento e mesma `seed`: bytes idênticos em duas execuções
+- [x] `/Resources` compartilhado entre páginas não é contaminado
+- [x] Estado gráfico devolvido como estava no documento em geração
+- [x] `qpdf --check` limpo; o texto do status extraído pelo MuPDF
+- [x] Régua de geometria: o centro e o retângulo envolvente do carimbo
       conferidos no PDF lido pelo MuPDF, com e sem rotação de página
-- [ ] Status antes do `StampPDF`: `VerifyStamp` responde `OK`
-- [ ] Exemplo executável no guia, em pt-BR e em inglês
+- [x] Status antes do `StampPDF`: `VerifyStamp` responde `OK`
+- [x] Exemplo executável no guia, em pt-BR e em inglês
+- [ ] Homologado no Oracle 19c
 
 ### Cenários de teste essenciais
 
@@ -1652,6 +1653,20 @@ Cores dos predefinidos: verde `1E7B34` (aprovado, pago), vermelho `C62828`
 
 **Estimativa:** média. Os dois caminhos já existem; o trabalho novo é a
 geometria (moldura, Bézier, texto curvo) e o recorte do desgaste.
+
+### Onde está
+
+- `StatusStamp` e `AddStatusStamp` em `src/PL_FPDF.pks`; no corpo, o bloco
+  `sts_*` no fim de `src/PL_FPDF.pkb` (um só desenho para os dois caminhos) e
+  o laço do carimbo no `OutputModifiedPDF`.
+- Testes: `dev/tests/test_status_stamp.sql`; régua de geometria nas amostras
+  `status` e `carimbo_status` de `dev/scripts/run_tests.py`.
+- Exemplo: `examples/carimbo_status.sql`, imagem em
+  `site/assets/exemplo-status.png`.
+- Guia: seção 17 do `DOCUMENTATION.md` e do `DOCUMENTATION_EN.md`; erros no
+  `TROUBLESHOOTING`.
+- Defeitos achados no caminho, todos registrados como issue: #24 e #25
+  (corrigidos na branch), #26 e #27 (abertos).
 
 ---
 
@@ -1670,3 +1685,7 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) | `fsType` da `OS/2` ignorado | lido no código; falta o teste | HU-02 |
 | [#22](https://github.com/Maxwbh/pl_fpdf/issues/22) | links e marcadores de PDF carregado podem ficar pendurados | não medido | HU-03 |
 | [#23](https://github.com/Maxwbh/pl_fpdf/issues/23) | referência do carimbo reporta dependência ausente como -20903 | reproduzido | HU-06 |
+| [#24](https://github.com/Maxwbh/pl_fpdf/issues/24) | `/Resources` com chave repetida ao modificar de novo um PDF já modificado | **corrigido** na branch, sem release; teste em `test_status_stamp.sql` | HU-11 |
+| [#25](https://github.com/Maxwbh/pl_fpdf/issues/25) | `OutputModifiedPDF` lê toda página como Letter (`TO_NUMBER` com `'TM9'`) | **corrigido** na branch, sem release; régua na amostra `status` | HU-11 |
+| [#26](https://github.com/Maxwbh/pl_fpdf/issues/26) | `LoadPDF` não descarta os pedidos pendentes do PDF anterior | reproduzido; decisão pendente | HU-11 |
+| [#27](https://github.com/Maxwbh/pl_fpdf/issues/27) | `OutputModifiedPDF` descarta o `/Info` do documento carregado | reproduzido | HU-11 |

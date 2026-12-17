@@ -28,6 +28,7 @@ return, errors raised and an example.
 **Multi-PDF (merge, split, extract)** — [ExtractPages](#extractpages) · [GetLoadedPDFs](#getloadedpdfs) · [LoadPDFWithID](#loadpdfwithid) · [MergePDFs](#mergepdfs) · [SplitPDF](#splitpdf) · [UnloadPDF](#unloadpdf)  
 **Security and encryption** — [DecryptPDF](#decryptpdf) · [EncryptPDF](#encryptpdf) · [GetPDFVersion](#getpdfversion) · [GetSecurityInfo](#getsecurityinfo) · [IsEncrypted](#isencrypted) · [SetEncryption](#setencryption) · [SetPDFVersion](#setpdfversion) · [SetPermissions](#setpermissions)  
 **Integrity stamp** — [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)  
+**Status stamp** — [StatusStamp](#statusstamp) · [AddStatusStamp](#addstatusstamp)  
 **Diagnostics and utilities** — [DebugDisabled](#debugdisabled) · [DebugEnabled](#debugenabled) · [Error](#error) · [GetLogLevel](#getloglevel) · [GetScaleFactor](#getscalefactor) · [SetLogLevel](#setloglevel)  
 
 ---
@@ -4498,6 +4499,108 @@ VALUES (l_info.get_string('original_sha256'),
 ```
 
 **See also:** [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp)
+
+---
+
+## Status stamp
+
+### StatusStamp
+
+Status stamp on the current page of the document being built: APROVADO, REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO or PERSONALIZADO (the English names work too: APPROVED, REJECTED, VOID, DRAFT, PAID, CONFIDENTIAL, EXPIRED, CUSTOM). Drawn in the page content, with a frame, any angle and opacity; each status brings its own colour, style and text in pt-BR and English. Font, colours and line width go back to what they were.
+
+*Since version 3.5.0* — **only in 3.5.0, still a candidate — not in 3.4.0, the stable one**
+
+#### Syntax
+
+```sql
+PROCEDURE PL_FPDF.StatusStamp(
+    p_status  VARCHAR2,
+    p_options JSON_OBJECT_T DEFAULT NULL);
+```
+
+#### Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|--------|-----------|
+| `p_status` | VARCHAR2 | — | The status; in English (APPROVED, VOID, DRAFT...), the text comes out in English |
+| `p_options` | JSON_OBJECT_T | `NULL` | Appearance and position, as JSON; NULL for the defaults. Keys: text (up to 30 characters), language ('pt-BR' or 'en'), style ('carimbo'/'stamp', 'selo'/'seal' or 'faixa'/'band'), color ('RRGGBB'), angle (-90..90), border ('simples'/'single', 'dupla'/'double', 'tracejada'/'dashed' or 'nenhuma'/'none'), radius (0..40 pt), opacity (0.05..1), size (title size), lines (up to 3 texts; 2 on the seal), texture and seed (reproducible wear), strike (corner-to-corner X), background (white backing), position ('centro'/'center', 'topo-direita'/'top-right', 'topo-esquerda'/'top-left', 'base-direita'/'bottom-right', 'base-esquerda'/'bottom-left' or {x, y}: the centre of the stamp, in mm from the top-left corner) |
+
+#### Errors
+
+| Code | When |
+|--------|--------|
+| `ORA-20910` | unknown status, or PERSONALIZADO without text |
+| `ORA-20911` | empty text, longer than 30 characters or outside WinAnsi |
+| `ORA-20912` | unknown option, of the wrong type or with a value outside the list |
+| `ORA-20913` | colour not in RRGGBB format |
+| `ORA-20914` | angle, radius, opacity, size or seed out of range |
+| `ORA-20915` | too many supporting lines, or an empty, long or non-WinAnsi one |
+| `ORA-20916` | no open page, or no PDF loaded for AddStatusStamp |
+| `ORA-20918` | stamp centre outside the page |
+
+#### Example
+
+```sql
+PL_FPDF.AddPage;
+-- green, tilted, with the date and who approved it
+PL_FPDF.StatusStamp('APPROVED', JSON_OBJECT_T(
+  '{"position": "top-right",'
+  || ' "lines": ["' || TO_CHAR(SYSDATE, 'DD/MM/YYYY HH24:MI') || '",'
+  || ' "by ' || l_user || '"]}'));
+-- draft: a diagonal band, grey and almost transparent
+PL_FPDF.StatusStamp('DRAFT');
+```
+
+**See also:** [AddStatusStamp](#addstatusstamp) · [StampPDF](#stamppdf) · [AddWatermark](#addwatermark)
+
+---
+
+### AddStatusStamp
+
+Status stamp over the loaded PDF: the same options as StatusStamp, plus pages ('ALL', '1-5', '1,3,5'). Drawn by OutputModifiedPDF on top of the watermark and the overlays, upright in reading orientation even on a page with /Rotate. To use it with the integrity stamp, apply the status before StampPDF.
+
+*Since version 3.5.0* — **only in 3.5.0, still a candidate — not in 3.4.0, the stable one**
+
+#### Syntax
+
+```sql
+PROCEDURE PL_FPDF.AddStatusStamp(
+    p_status  VARCHAR2,
+    p_options JSON_OBJECT_T DEFAULT NULL);
+```
+
+#### Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|--------|-----------|
+| `p_status` | VARCHAR2 | — | The status, as in StatusStamp |
+| `p_options` | JSON_OBJECT_T | `NULL` | The StatusStamp options, plus pages; NULL for the defaults |
+
+#### Errors
+
+| Code | When |
+|--------|--------|
+| `ORA-20910` | unknown status, or PERSONALIZADO without text |
+| `ORA-20911` | empty text, longer than 30 characters or outside WinAnsi |
+| `ORA-20912` | unknown option, of the wrong type or with a value outside the list |
+| `ORA-20913` | colour not in RRGGBB format |
+| `ORA-20914` | angle, radius, opacity, size or seed out of range |
+| `ORA-20915` | too many supporting lines, or an empty, long or non-WinAnsi one |
+| `ORA-20916` | no PDF loaded -- call LoadPDF first |
+| `ORA-20917` | drawing of one page above 32 KB, in OutputModifiedPDF |
+| `ORA-20918` | stamp centre outside the page, in OutputModifiedPDF |
+
+#### Example
+
+```sql
+PL_FPDF.LoadPDF(l_pdf);
+-- void: red, worn and crossed out, with the reason
+PL_FPDF.AddStatusStamp('VOID', JSON_OBJECT_T(
+  '{"lines": ["issued twice"], "pages": "1"}'));
+l_void := PL_FPDF.OutputModifiedPDF();
+```
+
+**See also:** [StatusStamp](#statusstamp) · [OutputModifiedPDF](#outputmodifiedpdf) · [AddWatermark](#addwatermark)
 
 ---
 

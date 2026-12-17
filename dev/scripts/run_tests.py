@@ -66,6 +66,7 @@ import datetime
 import getpass
 import glob
 import io
+import math
 import os
 import re
 import shutil
@@ -306,8 +307,10 @@ CODIGO_BARRAS_BOLETO = '34197167700000150001090000012323073123451000'
 
 # A instrução depois da qual o `l_pdf` de cada exemplo está pronto. O padrão é
 # o OutputBlob; o carimbo só fica pronto depois do StampPDF, e o bind entra
-# depois da conferência.
-SAIDA_EXEMPLO = {'carimbo': 'l_res := PL_FPDF.VerifyStamp(l_pdf, l_chave);'}
+# depois da conferência. O de status termina no OutputModifiedPDF, porque a
+# última página é carimbada depois de emitida.
+SAIDA_EXEMPLO = {'carimbo': 'l_res := PL_FPDF.VerifyStamp(l_pdf, l_chave);',
+                 'carimbo_status': 'l_pdf := PL_FPDF.OutputModifiedPDF();'}
 
 
 def exemplo(nome):
@@ -668,6 +671,75 @@ AMOSTRAS = [
       'imagens': {1: 0},
       'carimbo': {'chave': b'chave-de-demonstracao-com-32-bytes',
                   'url': 'https://exemplo.com.br/valida?h={hash}'}}),
+
+    # ── carimbo de status (HU-11) ────────────────────────────────────────────
+    # Os dois caminhos: StatusStamp na geração (páginas 1 a 3) e
+    # AddStatusStamp sobre o PDF carregado (página 4, girada com /Rotate 90).
+    # A régua confere, no espaço de LEITURA de cada página, o ângulo do título,
+    # o centro pedido em mm e a margem de 12 mm dos atalhos de canto — esta
+    # última pela caixa da moldura, que é o que mostra se a conta da caixa
+    # girada está certa.
+    ('status', """
+        DECLARE l_pdf BLOB; BEGIN
+          PL_FPDF.ClearPDFCache;
+          PL_FPDF.Init('P','mm','A4'); PL_FPDF.SetFont('Arial','',11);
+          PL_FPDF.AddPage(); PL_FPDF.Cell(0,8,'Pedido 4471 aprovado',0,1);
+          PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
+            '{"position": "topo-direita", "lines": ["17/12/2026 14:32", "por Diretoria"]}'));
+          PL_FPDF.Cell(0,8,'Fonte de volta ao normal',0,1);
+          PL_FPDF.AddPage(); PL_FPDF.Cell(0,8,'Minuta do contrato',0,1);
+          PL_FPDF.StatusStamp('RASCUNHO');
+          PL_FPDF.AddPage(); PL_FPDF.Cell(0,8,'Conferencia de estoque',0,1);
+          PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
+            '{"style": "selo", "color": "1F4E9C", "position": {"x": 105, "y": 148.5},'
+            || ' "lines": ["CONFERIDO", "17 DEZ 2026"], "angle": 0}'));
+          PL_FPDF.AddPage(); PL_FPDF.Cell(0,8,'Recibo de pagamento',0,1);
+          l_pdf := PL_FPDF.OutputBlob(); PL_FPDF.Reset;
+
+          PL_FPDF.LoadPDF(l_pdf);
+          PL_FPDF.RotatePage(4, 90);
+          PL_FPDF.AddStatusStamp('PAGO', JSON_OBJECT_T(
+            '{"pages": "4", "position": "topo-direita", "angle": 0}'));
+          PL_FPDF.AddStatusStamp('CANCELADO', JSON_OBJECT_T(
+            '{"pages": "4", "position": {"x": 148.5, "y": 105}, "angle": -15}'));
+          :saida := PL_FPDF.OutputModifiedPDF();
+          PL_FPDF.ClearPDFCache; PL_FPDF.Reset;
+        END;""",
+     {'paginas': 4,
+      'textos': [['Pedido 4471 aprovado', 'APROVADO', '17/12/2026 14:32',
+                  'Fonte de volta ao normal'],
+                 ['Minuta do contrato', 'RASCUNHO'],
+                 ['Conferencia de estoque', 'APROVADO'],
+                 ['Recibo de pagamento', 'PAGO', 'CANCELADO']],
+      # (página, título, ângulo, onde): onde é ('xy', x_mm, y_mm) para o
+      # centro, ou ('topo-direita', 'RRGGBB') para a moldura daquela cor
+      'status': [(1, 'APROVADO', 12, ('topo-direita', '1E7B34')),
+                 (2, 'RASCUNHO', 54.74, None),
+                 (3, 'APROVADO', 0, ('xy', 105, 148.5)),
+                 (4, 'PAGO', 0, ('topo-direita', '1E7B34')),
+                 (4, 'CANCELADO', -15, ('xy', 148.5, 105))]}),
+
+    # O exemplo publicado (`examples/carimbo_status.sql`): os mesmos dois
+    # caminhos, com documentos de verdade. A régua do status confere o ângulo
+    # de cada um, a diagonal do RASCUNHO e o centro do selo; os carimbos com
+    # linhas embaixo têm o título acima do centro, por isso só o ângulo.
+    ('carimbo_status', exemplo('carimbo_status'),
+     {'paginas': 4,
+      'textos': [['Pedido de compra', 'PC-2026/4471', 'APROVADO',
+                  'por Diretoria Financeira'],
+                 ['Minuta de contrato', 'RASCUNHO'],
+                 # as linhas do selo correm na curva, letra a letra: o
+                 # extrator não as devolve como palavra
+                 ['Laudo de recebimento', 'CONFERIDO'],
+                 ['Nota de débito', 'ND-2026/0007', 'CANCELADO',
+                  'emitida em duplicidade']],
+      # sem 'metadados': o OutputModifiedPDF ainda descarta o /Info (#27)
+      # o centro do CANCELADO é o do carimbo, não o do título, que sobe para
+      # dar lugar à linha de baixo; por isso só o ângulo
+      'status': [(1, 'APROVADO', 12, None),
+                 (2, 'RASCUNHO', 54.74, None),
+                 (3, 'CONFERIDO', -10, ('xy', 160, 95)),
+                 (4, 'CANCELADO', 12, None)]}),
 
     # ── as quatro orientações do Triangle ────────────────────────────────────
     #
@@ -1490,6 +1562,51 @@ def validar_amostras(geradas, verboso=False):
             lidos = {r.text for r in zxingcpp.read_barcodes(img)}
             conf(url in lidos, 'QR leva o SHA-256 do original',
                  f'QR não leva {url!r} (lidos: {sorted(lidos)})')
+
+        # Carimbo de status: tudo no espaço de leitura. O MuPDF devolve texto e
+        # desenho nas coordenadas da página crua; a rotation_matrix leva ao que
+        # o leitor mostra, que é onde o carimbo tem de estar de pé.
+        for pag, titulo, ang, onde in exp.get('status', []):
+            pg = doc[pag - 1]
+            rm = pg.rotation_matrix
+            linhas = [(ln, sp) for b in pg.get_text('dict')['blocks']
+                      for ln in b.get('lines', []) for sp in ln['spans']
+                      if sp['text'].strip() == titulo]
+            if not linhas:
+                conf(False, '', f'p{pag}: título {titulo!r} não achado')
+                continue
+            ln, sp = linhas[0]
+            dx, dy = ln['dir']
+            # dir é da página crua; o leitor gira a página /Rotate graus no
+            # sentido horário, o que tira esse tanto do ângulo de leitura
+            visto = (math.degrees(math.atan2(-dy, dx)) - pg.rotation + 180) % 360 - 180
+            conf(abs(visto - ang) < 0.5,
+                 f'p{pag} {titulo}: ângulo {visto:.1f}° na leitura',
+                 f'p{pag} {titulo}: ângulo {visto:.1f}°, esperado {ang}°')
+            if onde and onde[0] == 'xy':
+                r = pymupdf.Rect(sp['bbox']) * rm
+                cx, cy = (r.x0 + r.x1) / 2 / MM_PT, (r.y0 + r.y1) / 2 / MM_PT
+                conf(abs(cx - onde[1]) < 3 and abs(cy - onde[2]) < 3,
+                     f'p{pag} {titulo}: centro em ({cx:.1f}, {cy:.1f}) mm',
+                     f'p{pag} {titulo}: centro em ({cx:.1f}, {cy:.1f}) mm, '
+                     f'esperado ({onde[1]}, {onde[2]})')
+            elif onde:
+                cor = tuple(int(onde[1][i:i + 2], 16) / 255 for i in (0, 2, 4))
+                caixa = pymupdf.Rect()
+                for dr in pg.get_drawings():
+                    if dr.get('color') and all(abs(a - b) < 0.01 for a, b
+                                               in zip(dr['color'], cor)):
+                        caixa |= dr['rect'] * rm
+                larg = pg.rect.width
+                folga_d = (larg - caixa.x1) / MM_PT
+                folga_t = caixa.y0 / MM_PT
+                # 12 mm até o eixo do traço; metade da espessura do traço fica
+                # para fora da caixa geométrica
+                conf(abs(folga_d - 12) < 1 and abs(folga_t - 12) < 1,
+                     f'p{pag} {titulo}: moldura a {folga_d:.1f} mm da direita '
+                     f'e {folga_t:.1f} mm do topo',
+                     f'p{pag} {titulo}: moldura a {folga_d:.1f} mm da direita '
+                     f'e {folga_t:.1f} mm do topo, esperado 12 mm')
 
         # Quatro triângulos iguais emitiriam quatro caminhos de três linhas,
         # exatamente como quatro triângulos diferentes: contar operadores não

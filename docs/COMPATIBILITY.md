@@ -136,6 +136,7 @@ independentes — não basta "não deu erro".
 | Leitura de PDF | `test_leitura_pdf`, `test_leitura_paginas` |
 | Criptografia | `test_seguranca` |
 | Carimbo de integridade | `test_carimbo` |
+| Carimbo de status | `test_status_stamp` |
 | Metadados | `test_metadados_config` |
 | Regressões | `test_regressoes_revisao` |
 

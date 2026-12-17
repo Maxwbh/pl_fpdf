@@ -56,6 +56,8 @@ CATEGORIAS = [
      ['DecryptPDF', 'EncryptPDF', 'GetPDFVersion', 'GetSecurityInfo', 'IsEncrypted', 'SetEncryption', 'SetPDFVersion', 'SetPermissions']),
     ('Carimbo de integridade',
      ['StampPDF', 'VerifyStamp', 'GetStampInfo']),
+    ('Carimbo de status',
+     ['StatusStamp', 'AddStatusStamp']),
     ('Diagnóstico e utilidades',
      ['DebugDisabled', 'DebugEnabled', 'Error', 'GetLogLevel', 'GetScaleFactor', 'SetLogLevel']),
 ]
@@ -82,6 +84,7 @@ SLUG_GRUPO = {
     'Multi-PDF (merge, split, extract)': 'grp-multi',
     'Segurança e criptografia': 'grp-security',
     'Carimbo de integridade': 'grp-stamp',
+    'Carimbo de status': 'grp-status',
     'Diagnóstico e utilidades': 'grp-diag',
 }
 
@@ -149,6 +152,8 @@ VEJA_TAMBEM = {
     'StampPDF': ['VerifyStamp', 'GetStampInfo'],
     'VerifyStamp': ['StampPDF', 'GetStampInfo'],
     'GetStampInfo': ['StampPDF', 'VerifyStamp'],
+    'StatusStamp': ['AddStatusStamp', 'StampPDF', 'AddWatermark'],
+    'AddStatusStamp': ['StatusStamp', 'OutputModifiedPDF', 'AddWatermark'],
     'EncryptPDF': ['DecryptPDF', 'IsEncrypted', 'SetEncryption', 'SetPermissions'],
     'ExtractPages': ['SplitPDF', 'MergePDFs'],
     'FlateDecode': ['LoadPDF'],

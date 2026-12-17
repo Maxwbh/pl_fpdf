@@ -24,9 +24,10 @@
 14. [Multi-PDF: merge, split and extraction](#14-multi-pdf-merge-split-and-extraction)
 15. [Security and encryption](#15-security-and-encryption)
 16. [Integrity stamp](#16-integrity-stamp)
-17. [Diagnostics and utilities](#17-diagnostics-and-utilities)
-18. [Migrating between versions](#18-migrating-between-versions)
-19. [Error codes](#19-error-codes)
+17. [Status stamp](#17-status-stamp)
+18. [Diagnostics and utilities](#18-diagnostics-and-utilities)
+19. [Migrating between versions](#19-migrating-between-versions)
+20. [Error codes](#20-error-codes)
 
 ---
 
@@ -1175,7 +1176,165 @@ application `DBMS_SCHEDULER` job, for instance) is the caller's decision.
 
 ---
 
-## 17. Diagnostics and utilities
+## 17. Status stamp
+
+The status stamp marks the **state** of a document: approved, paid, void,
+draft, confidential. It is drawn in the page content, not as an annotation: it
+shows in every viewer, prints, and does not disappear when someone flattens
+the PDF. It works on the document being generated (`StatusStamp`) and on a
+PDF already issued (`AddStatusStamp`).
+
+<p align="center">
+  <img src="../site/assets/exemplo-status.png" alt="Four pages: purchase order with a green APROVADO stamp, draft with a grey diagonal RASCUNHO band, report with a blue circular CONFERIDO seal and debit note with a red CANCELADO stamp and an X from corner to corner" width="560">
+</p>
+
+> **Full example:** [`examples/carimbo_status.sql`](../examples/carimbo_status.sql)
+> generates an approved order, a draft contract and a checked receiving
+> report, and voids a debit note after it was issued.
+
+| Function | Does |
+|----------|------|
+| `StatusStamp(p_status, p_options)` | draws the stamp on the current page of the document being generated. It does not touch the caller's cursor position, font or colours |
+| `AddStatusStamp(p_status, p_options)` | requests the stamp on the PDF loaded with `LoadPDF`; it is drawn by `OutputModifiedPDF`, on the pages in `pages` (default: all) |
+
+### Getting started
+
+```sql
+DECLARE
+  l_pdf BLOB;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Purchase order 2026/4471', '0', 1);
+
+  -- green stamp in the corner, with the date and who approved
+  PL_FPDF.StatusStamp('APPROVED', JSON_OBJECT_T(
+    '{"position": "top-right",'
+    || ' "lines": ["' || TO_CHAR(SYSDATE, 'YYYY-MM-DD HH24:MI') || '",'
+    || ' "by Finance Board"]}'));
+
+  -- the text carries on where it was, with the same font
+  PL_FPDF.Cell(0, 10, 'Order items...', '0', 1);
+
+  -- on the next page, the diagonal draft band
+  PL_FPDF.AddPage;
+  PL_FPDF.Cell(0, 10, 'Draft contract', '0', 1);
+  PL_FPDF.StatusStamp('DRAFT');
+
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+END;
+/
+```
+
+### Ready-made statuses
+
+Each status brings a colour, a style and a text. The language of the text
+follows the name passed: `APPROVED` writes "APPROVED", `APROVADO` writes
+"APROVADO". The `language` option changes the language without changing the
+status.
+
+| Status | Also accepted | Style | Colour | Text (pt-BR / en) |
+|--------|---------------|-------|--------|-------------------|
+| `APROVADO` | `APPROVED` | stamp | green `1E7B34` | APROVADO / APPROVED |
+| `PAGO` | `PAID` | stamp | green `1E7B34` | PAGO / PAID |
+| `REPROVADO` | `REJECTED` | stamp | red `C62828` | REPROVADO / REJECTED |
+| `CANCELADO` | `VOID`, `CANCELLED`, `CANCELED` | stamp, worn and with an X | red `C62828` | CANCELADO / VOID |
+| `VENCIDO` | `EXPIRED` | stamp | red `C62828` | VENCIDO / EXPIRED |
+| `RASCUNHO` | `DRAFT` | diagonal band, opacity 0.18 | grey `6B7280` | RASCUNHO / DRAFT |
+| `CONFIDENCIAL` | `CONFIDENTIAL` | stamp | blue `1F4E9C` | CONFIDENCIAL / CONFIDENTIAL |
+| `PERSONALIZADO` | `CUSTOM` | stamp | blue `1F4E9C` | the one in `text`, required |
+
+### Options
+
+Everything in `p_options` is optional and overrides what the status brings. A
+key that does not exist is rejected (`-20912`), so a typo does not go
+unnoticed.
+
+| Option | Values | Default |
+|--------|--------|---------|
+| `text` | up to 30 characters, WinAnsi | the status's |
+| `language` | `pt-BR`, `en` | the one of the status name |
+| `style` | `stamp` (`carimbo`), `seal` (`selo`, circular), `band` (`faixa`, diagonal) | the status's |
+| `color` | `RRGGBB`, with or without `#` | the status's |
+| `angle` | -90 to 90 degrees, anticlockwise | 12; for the band, the page diagonal |
+| `border` | `double` (`dupla`), `single` (`simples`), `dashed` (`tracejada`), `none` (`nenhuma`) | `double`; for the band, `single` |
+| `radius` | 0 to 40 pt, frame corners | 8 |
+| `opacity` | 0.05 to 1 | 0.85; for DRAFT, 0.18 |
+| `size` | title size in pt: stamp 10–120, seal 8–60, band 20–300 | 30; seal 14; band fitted to 62% of the diagonal |
+| `lines` | up to 3 lines below the title (2 on the seal), 60 characters each | none |
+| `texture` | `true`/`false`: ink gaps, like a rubber stamp | `true` only for VOID |
+| `seed` | integer: the same seed gives the same wear, byte for byte | 1217 |
+| `strike` | `true`/`false`: an X from corner to corner of the page | `true` only for VOID |
+| `background` | `true`/`false`: translucent white background behind the stamp | `false` |
+| `position` | `center`, `top-right`, `top-left`, `bottom-right`, `bottom-left` (in Portuguese: `centro`, `topo-direita`...), or `{"x": mm, "y": mm}` | `center` |
+| `pages` | `AddStatusStamp` only: `"1"`, `"1,3"`, `"2-4"`, `"ALL"` | all |
+
+The corner shortcuts leave a 12 mm margin to the box of the stamp **already
+tilted**. With `{"x", "y"}`, the point is the **centre** of the stamp, in mm
+from the top-left corner, as in the rest of the library. On a page with
+`/Rotate`, everything is measured in reading orientation: the stamp comes out
+upright for the reader.
+
+### On a PDF already issued
+
+```sql
+DECLARE
+  l_original BLOB;
+  l_pdf      BLOB;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Debit note 2026/0007', '0', 1);
+  l_original := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  -- days later: the note was issued twice
+  PL_FPDF.LoadPDF(l_original);
+  PL_FPDF.AddStatusStamp('VOID', JSON_OBJECT_T(
+    '{"pages": "1", "lines": ["issued twice"]}'));
+  l_pdf := PL_FPDF.OutputModifiedPDF();
+  PL_FPDF.ClearPDFCache;
+END;
+/
+```
+
+### With the integrity stamp
+
+The status changes the page content; the integrity stamp proves the content
+has not changed. So the status comes **first**, and `StampPDF` is the last
+step:
+
+<!-- exemplo-ilustrativo: fragment; l_pdf, l_doc and l_key come from the context -->
+```sql
+PL_FPDF.StatusStamp('APPROVED');                -- while generating
+l_pdf := PL_FPDF.OutputBlob;
+l_doc := PL_FPDF.StampPDF(l_pdf, NULL, l_key);  -- last
+```
+
+A status applied **after** `StampPDF` produces a new document: its
+`VerifyStamp` no longer matches the old stamp, and that is how it should be.
+
+### Limits
+
+- **WinAnsi text**: Portuguese accents work; characters outside WinAnsi are
+  rejected (`-20911`, `-20915`). The stamp uses the core Helvetica, with no
+  embedded font.
+- **Title** of up to 30 characters and up to 3 lines of 60 (2 on the seal).
+- **32 KB of operators** per page in `AddStatusStamp`, adding up all the
+  stamps on the page (`-20917`). A worn stamp takes about 7 KB.
+- **One document at a time**: `LoadPDF` does not yet discard the requests of
+  the previous PDF ([#26](https://github.com/maxwbh/pl_fpdf/issues/26)). Call
+  `ClearPDFCache` between one document and the next.
+- **Metadata**: `OutputModifiedPDF` does not yet copy the original's `/Info`
+  ([#27](https://github.com/maxwbh/pl_fpdf/issues/27)); title and author are
+  lost in the modified PDF.
+
+---
+
+## 18. Diagnostics and utilities
 
 ```sql
 PL_FPDF.SetLogLevel(3);              -- 0=off … verbosity levels
@@ -1185,7 +1344,7 @@ PL_FPDF.DebugDisabled;
 
 ---
 
-## 18. Migrating between versions
+## 19. Migrating between versions
 
 What changes from one version to the next — what stops compiling, what starts
 raising an error, and what changes in the PDF with no error at all, from 0.9.4
@@ -1193,7 +1352,7 @@ to 3.4.0 — is in [MIGRATION_EN.md](MIGRATION_EN.md).
 
 ---
 
-## 19. Error codes
+## 20. Error codes
 
 | Range | Area | Examples |
 |-------|------|----------|
@@ -1210,6 +1369,7 @@ to 3.4.0 — is in [MIGRATION_EN.md](MIGRATION_EN.md).
 | -20880…-20889 | Barcode | empty code, dimensions, symbology, digits |
 | -20890…-20894 | `FlateDecode` | invalid stream, or output above the ceiling |
 | -20900…-20909 | Integrity stamp | invalid options, short key, encrypted, signed or already stamped PDF, unsupported structure, operational limit |
+| -20910…-20918 | Status stamp | unknown status, text, option, colour, value out of range, lines, no page or PDF, 32 KB per page, centre outside the page |
 
 The complete list, error by error and API by API, is in
 [API_REFERENCE_EN.md](API_REFERENCE_EN.md).

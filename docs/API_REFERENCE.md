@@ -28,6 +28,7 @@ erros levantados e exemplo.
 **Multi-PDF (merge, split, extract)** — [ExtractPages](#extractpages) · [GetLoadedPDFs](#getloadedpdfs) · [LoadPDFWithID](#loadpdfwithid) · [MergePDFs](#mergepdfs) · [SplitPDF](#splitpdf) · [UnloadPDF](#unloadpdf)  
 **Segurança e criptografia** — [DecryptPDF](#decryptpdf) · [EncryptPDF](#encryptpdf) · [GetPDFVersion](#getpdfversion) · [GetSecurityInfo](#getsecurityinfo) · [IsEncrypted](#isencrypted) · [SetEncryption](#setencryption) · [SetPDFVersion](#setpdfversion) · [SetPermissions](#setpermissions)  
 **Carimbo de integridade** — [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp) · [GetStampInfo](#getstampinfo)  
+**Carimbo de status** — [StatusStamp](#statusstamp) · [AddStatusStamp](#addstatusstamp)  
 **Diagnóstico e utilidades** — [DebugDisabled](#debugdisabled) · [DebugEnabled](#debugenabled) · [Error](#error) · [GetLogLevel](#getloglevel) · [GetScaleFactor](#getscalefactor) · [SetLogLevel](#setloglevel)  
 
 ---
@@ -4498,6 +4499,108 @@ VALUES (l_info.get_string('original_sha256'),
 ```
 
 **Veja também:** [StampPDF](#stamppdf) · [VerifyStamp](#verifystamp)
+
+---
+
+## Carimbo de status
+
+### StatusStamp
+
+Carimbo de status na página corrente do documento em geração: APROVADO, REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO ou PERSONALIZADO (os nomes em inglês também valem). Desenhado no conteúdo da página, com moldura, ângulo livre e opacidade; cada status já traz cor, estilo e texto em pt-BR e em inglês. Fonte, cores e espessura de linha voltam ao que eram.
+
+*Desde a versão 3.5.0* — **só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável**
+
+#### Sintaxe
+
+```sql
+PROCEDURE PL_FPDF.StatusStamp(
+    p_status  VARCHAR2,
+    p_options JSON_OBJECT_T DEFAULT NULL);
+```
+
+#### Parâmetros
+
+| Parâmetro | Tipo | Padrão | Descrição |
+|-----------|------|--------|-----------|
+| `p_status` | VARCHAR2 | — | o status; em inglês (APPROVED, VOID, DRAFT...), o texto sai em inglês |
+| `p_options` | JSON_OBJECT_T | `NULL` | aparência e posição, em JSON; NULL para os padrões. Chaves: text (até 30 caracteres), language ('pt-BR' ou 'en'), style ('carimbo', 'selo' ou 'faixa'), color ('RRGGBB'), angle (-90..90), border ('simples', 'dupla', 'tracejada' ou 'nenhuma'), radius (0..40 pt), opacity (0.05..1), size (corpo do título), lines (até 3 textos; 2 no selo), texture e seed (desgaste reprodutível), strike (X de canto a canto), background (fundo branco), position ('centro', 'topo-direita', 'topo-esquerda', 'base-direita', 'base-esquerda' ou {x, y}: o centro do carimbo, em mm a partir do canto superior esquerdo) |
+
+#### Erros
+
+| Código | Quando |
+|--------|--------|
+| `ORA-20910` | status desconhecido, ou PERSONALIZADO sem text |
+| `ORA-20911` | texto vazio, com mais de 30 caracteres ou fora de WinAnsi |
+| `ORA-20912` | opção desconhecida, de tipo errado ou com valor fora da lista |
+| `ORA-20913` | cor fora do formato RRGGBB |
+| `ORA-20914` | ângulo, raio, opacidade, corpo ou semente fora da faixa |
+| `ORA-20915` | linhas de apoio demais, vazias, longas ou fora de WinAnsi |
+| `ORA-20916` | sem página aberta, ou sem PDF carregado no AddStatusStamp |
+| `ORA-20918` | centro do carimbo fora da página |
+
+#### Exemplo
+
+```sql
+PL_FPDF.AddPage;
+-- verde, inclinado, com a data e quem aprovou
+PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
+  '{"position": "topo-direita",'
+  || ' "lines": ["' || TO_CHAR(SYSDATE, 'DD/MM/YYYY HH24:MI') || '",'
+  || ' "por ' || l_usuario || '"]}'));
+-- rascunho: faixa na diagonal, cinza e quase transparente
+PL_FPDF.StatusStamp('RASCUNHO');
+```
+
+**Veja também:** [AddStatusStamp](#addstatusstamp) · [StampPDF](#stamppdf) · [AddWatermark](#addwatermark)
+
+---
+
+### AddStatusStamp
+
+Carimbo de status sobre o PDF carregado: as mesmas opções do StatusStamp, mais pages ('ALL', '1-5', '1,3,5'). Desenhado pelo OutputModifiedPDF por cima da marca d'água e dos overlays, na orientação de leitura mesmo em página com /Rotate. Para usar com o carimbo de integridade, carimbe o status antes do StampPDF.
+
+*Desde a versão 3.5.0* — **só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável**
+
+#### Sintaxe
+
+```sql
+PROCEDURE PL_FPDF.AddStatusStamp(
+    p_status  VARCHAR2,
+    p_options JSON_OBJECT_T DEFAULT NULL);
+```
+
+#### Parâmetros
+
+| Parâmetro | Tipo | Padrão | Descrição |
+|-----------|------|--------|-----------|
+| `p_status` | VARCHAR2 | — | o status, como no StatusStamp |
+| `p_options` | JSON_OBJECT_T | `NULL` | as opções do StatusStamp, mais pages; NULL para os padrões |
+
+#### Erros
+
+| Código | Quando |
+|--------|--------|
+| `ORA-20910` | status desconhecido, ou PERSONALIZADO sem text |
+| `ORA-20911` | texto vazio, com mais de 30 caracteres ou fora de WinAnsi |
+| `ORA-20912` | opção desconhecida, de tipo errado ou com valor fora da lista |
+| `ORA-20913` | cor fora do formato RRGGBB |
+| `ORA-20914` | ângulo, raio, opacidade, corpo ou semente fora da faixa |
+| `ORA-20915` | linhas de apoio demais, vazias, longas ou fora de WinAnsi |
+| `ORA-20916` | nenhum PDF carregado -- chame LoadPDF antes |
+| `ORA-20917` | desenho de uma página acima de 32 KB, no OutputModifiedPDF |
+| `ORA-20918` | centro do carimbo fora da página, no OutputModifiedPDF |
+
+#### Exemplo
+
+```sql
+PL_FPDF.LoadPDF(l_pdf);
+-- cancelado: vermelho, desgastado e riscado, com o motivo
+PL_FPDF.AddStatusStamp('CANCELADO', JSON_OBJECT_T(
+  '{"lines": ["emitido em duplicidade"], "pages": "1"}'));
+l_cancelado := PL_FPDF.OutputModifiedPDF();
+```
+
+**Veja também:** [StatusStamp](#statusstamp) · [OutputModifiedPDF](#outputmodifiedpdf) · [AddWatermark](#addwatermark)
 
 ---
 

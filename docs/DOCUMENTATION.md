@@ -24,9 +24,10 @@
 14. [Multi-PDF: merge, split e extração](#14-multi-pdf-merge-split-e-extração)
 15. [Segurança e criptografia](#15-segurança-e-criptografia)
 16. [Carimbo de integridade](#16-carimbo-de-integridade)
-17. [Diagnóstico e utilidades](#17-diagnóstico-e-utilidades)
-18. [Migração entre versões](#18-migração-entre-versões)
-19. [Códigos de erro](#19-códigos-de-erro)
+17. [Carimbo de status](#17-carimbo-de-status)
+18. [Diagnóstico e utilidades](#18-diagnóstico-e-utilidades)
+19. [Migração entre versões](#19-migração-entre-versões)
+20. [Códigos de erro](#20-códigos-de-erro)
 
 ---
 
@@ -1170,7 +1171,164 @@ A biblioteca não cria job nem fila: rodar fora da requisição (um
 
 ---
 
-## 17. Diagnóstico e utilidades
+## 17. Carimbo de status
+
+O carimbo de status marca o **estado** do documento: aprovado, pago,
+cancelado, rascunho, confidencial. Fica desenhado no conteúdo da página, não
+como anotação: aparece em qualquer leitor, sai na impressão e não some quando
+alguém achata o PDF. Vale para o documento em geração (`StatusStamp`) e para
+um PDF já emitido (`AddStatusStamp`).
+
+<p align="center">
+  <img src="../site/assets/exemplo-status.png" alt="Quatro páginas: pedido de compra com carimbo verde APROVADO, minuta com faixa diagonal cinza RASCUNHO, laudo com selo circular azul CONFERIDO e nota de débito com carimbo vermelho CANCELADO e um X de canto a canto" width="560">
+</p>
+
+> **Exemplo completo:** [`examples/carimbo_status.sql`](../examples/carimbo_status.sql)
+> gera um pedido aprovado, uma minuta em rascunho e um laudo conferido, e
+> cancela uma nota de débito depois de emitida.
+
+| Função | Faz |
+|--------|-----|
+| `StatusStamp(p_status, p_options)` | desenha o carimbo na página atual do documento em geração. Não mexe na posição do cursor, na fonte nem nas cores de quem chama |
+| `AddStatusStamp(p_status, p_options)` | pede o carimbo sobre o PDF carregado com `LoadPDF`; ele é desenhado no `OutputModifiedPDF`, nas páginas de `pages` (padrão: todas) |
+
+### Primeiros passos
+
+```sql
+DECLARE
+  l_pdf BLOB;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Pedido de compra 2026/4471', '0', 1);
+
+  -- carimbo verde no canto, com data e quem aprovou
+  PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
+    '{"position": "topo-direita",'
+    || ' "lines": ["' || TO_CHAR(SYSDATE, 'DD/MM/YYYY HH24:MI') || '",'
+    || ' "por Diretoria Financeira"]}'));
+
+  -- o texto continua de onde estava, com a mesma fonte
+  PL_FPDF.Cell(0, 10, 'Itens do pedido...', '0', 1);
+
+  -- na página seguinte, a faixa diagonal de rascunho
+  PL_FPDF.AddPage;
+  PL_FPDF.Cell(0, 10, 'Minuta de contrato', '0', 1);
+  PL_FPDF.StatusStamp('RASCUNHO');
+
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+END;
+/
+```
+
+### Status prontos
+
+Cada status traz cor, estilo e texto. O idioma do texto segue o nome passado:
+`APROVADO` escreve "APROVADO", `APPROVED` escreve "APPROVED". A opção
+`language` troca o idioma sem trocar o status.
+
+| Status | Também aceito | Estilo | Cor | Texto (pt-BR / en) |
+|--------|---------------|--------|-----|--------------------|
+| `APROVADO` | `APPROVED` | carimbo | verde `1E7B34` | APROVADO / APPROVED |
+| `PAGO` | `PAID` | carimbo | verde `1E7B34` | PAGO / PAID |
+| `REPROVADO` | `REJECTED` | carimbo | vermelho `C62828` | REPROVADO / REJECTED |
+| `CANCELADO` | `VOID`, `CANCELLED`, `CANCELED` | carimbo, com desgaste e X | vermelho `C62828` | CANCELADO / VOID |
+| `VENCIDO` | `EXPIRED` | carimbo | vermelho `C62828` | VENCIDO / EXPIRED |
+| `RASCUNHO` | `DRAFT` | faixa diagonal, opacidade 0,18 | cinza `6B7280` | RASCUNHO / DRAFT |
+| `CONFIDENCIAL` | `CONFIDENTIAL` | carimbo | azul `1F4E9C` | CONFIDENCIAL / CONFIDENTIAL |
+| `PERSONALIZADO` | `CUSTOM` | carimbo | azul `1F4E9C` | o de `text`, obrigatório |
+
+### Opções
+
+Tudo em `p_options` é opcional e sobrepõe o que o status traz. Chave que não
+existe é recusada (`-20912`), para que um erro de digitação não passe calado.
+
+| Opção | Valores | Padrão |
+|-------|---------|--------|
+| `text` | até 30 caracteres, WinAnsi | o do status |
+| `language` | `pt-BR`, `en` | o do nome do status |
+| `style` | `carimbo` (`stamp`), `selo` (`seal`, circular), `faixa` (`band`, diagonal) | o do status |
+| `color` | `RRGGBB`, com ou sem `#` | o do status |
+| `angle` | -90 a 90 graus, anti-horário | 12; na faixa, a diagonal da página |
+| `border` | `dupla` (`double`), `simples` (`single`), `tracejada` (`dashed`), `nenhuma` (`none`) | `dupla`; na faixa, `simples` |
+| `radius` | 0 a 40 pt, cantos da moldura | 8 |
+| `opacity` | 0,05 a 1 | 0,85; no RASCUNHO, 0,18 |
+| `size` | corpo do título em pt: carimbo 10–120, selo 8–60, faixa 20–300 | 30; selo 14; faixa ajustada a 62% da diagonal |
+| `lines` | até 3 linhas abaixo do título (2 no selo), 60 caracteres cada | nenhuma |
+| `texture` | `true`/`false`: falhas de tinta, como um carimbo de borracha | `true` só no CANCELADO |
+| `seed` | inteiro: a mesma semente dá o mesmo desgaste, byte a byte | 1217 |
+| `strike` | `true`/`false`: X de canto a canto da página | `true` só no CANCELADO |
+| `background` | `true`/`false`: fundo branco translúcido atrás do carimbo | `false` |
+| `position` | `centro`, `topo-direita`, `topo-esquerda`, `base-direita`, `base-esquerda` (em inglês: `center`, `top-right`...), ou `{"x": mm, "y": mm}` | `centro` |
+| `pages` | só no `AddStatusStamp`: `"1"`, `"1,3"`, `"2-4"`, `"ALL"` | todas |
+
+Os atalhos de canto deixam 12 mm de margem até a caixa do carimbo **já
+inclinado**. Em `{"x", "y"}`, o ponto é o **centro** do carimbo, em mm a partir
+do canto superior esquerdo, como no resto da biblioteca. Numa página com
+`/Rotate`, tudo é contado na orientação de leitura: o carimbo sai de pé para
+quem lê.
+
+### Sobre um PDF já emitido
+
+```sql
+DECLARE
+  l_original BLOB;
+  l_pdf      BLOB;
+BEGIN
+  PL_FPDF.Init('P', 'mm', 'A4');
+  PL_FPDF.AddPage;
+  PL_FPDF.SetFont('Helvetica', '', 12);
+  PL_FPDF.Cell(0, 10, 'Nota de débito 2026/0007', '0', 1);
+  l_original := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  -- dias depois: a nota foi emitida em duplicidade
+  PL_FPDF.LoadPDF(l_original);
+  PL_FPDF.AddStatusStamp('CANCELADO', JSON_OBJECT_T(
+    '{"pages": "1", "lines": ["emitida em duplicidade"]}'));
+  l_pdf := PL_FPDF.OutputModifiedPDF();
+  PL_FPDF.ClearPDFCache;
+END;
+/
+```
+
+### Com o carimbo de integridade
+
+O status muda o conteúdo da página; o carimbo de integridade prova que o
+conteúdo não mudou. Por isso o status vem **antes**, e o `StampPDF` é o último
+passo:
+
+<!-- exemplo-ilustrativo: trecho; l_pdf, l_doc e l_chave vêm do contexto -->
+```sql
+PL_FPDF.StatusStamp('APROVADO');                -- durante a geração
+l_pdf := PL_FPDF.OutputBlob;
+l_doc := PL_FPDF.StampPDF(l_pdf, NULL, l_chave); -- por último
+```
+
+Um status aplicado **depois** do `StampPDF` produz um documento novo: o
+`VerifyStamp` dele não confere mais com o carimbo antigo, e é assim que deve
+ser.
+
+### Limites
+
+- **Texto WinAnsi**: acentos do português passam; caracteres fora do WinAnsi
+  são recusados (`-20911`, `-20915`). O carimbo usa a Helvetica das fontes
+  core, sem embutir fonte.
+- **Título** de até 30 caracteres e até 3 linhas de 60 (2 no selo).
+- **32 KB de operadores** por página no `AddStatusStamp`, somados todos os
+  carimbos da página (`-20917`). Um carimbo com desgaste ocupa cerca de 7 KB.
+- **Um documento por vez**: o `LoadPDF` ainda não descarta os pedidos do PDF
+  anterior ([#26](https://github.com/maxwbh/pl_fpdf/issues/26)). Chame
+  `ClearPDFCache` entre um documento e outro.
+- **Metadados**: o `OutputModifiedPDF` ainda não copia o `/Info` do original
+  ([#27](https://github.com/maxwbh/pl_fpdf/issues/27)); título e autor somem
+  do PDF modificado.
+
+---
+
+## 18. Diagnóstico e utilidades
 
 ```sql
 PL_FPDF.SetLogLevel(3);              -- 0=off … níveis de verbosidade
@@ -1180,7 +1338,7 @@ PL_FPDF.DebugDisabled;
 
 ---
 
-## 18. Migração entre versões
+## 19. Migração entre versões
 
 O que muda de uma versão para outra — o que deixa de compilar, o que passa a
 levantar erro e o que muda no PDF sem erro nenhum, da 0.9.4 até a 3.4.0 — está
@@ -1188,7 +1346,7 @@ em [MIGRATION.md](MIGRATION.md).
 
 ---
 
-## 19. Códigos de erro
+## 20. Códigos de erro
 
 | Faixa | Área | Exemplos |
 |-------|------|----------|
@@ -1205,6 +1363,7 @@ em [MIGRATION.md](MIGRATION.md).
 | -20880…-20889 | Código de barras | código vazio, dimensões, simbologia, dígitos |
 | -20890…-20894 | `FlateDecode` | stream inválido ou saída acima do teto |
 | -20900…-20909 | Carimbo de integridade | opções inválidas, chave curta, PDF cifrado, assinado ou já carimbado, estrutura não suportada, limite operacional |
+| -20910…-20918 | Carimbo de status | status desconhecido, texto, opção, cor, valor fora da faixa, linhas, sem página ou PDF, 32 KB por página, centro fora da página |
 
 A lista completa, erro a erro e por API, está em
 [API_REFERENCE.md](API_REFERENCE.md).

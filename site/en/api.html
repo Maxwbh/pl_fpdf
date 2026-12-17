@@ -196,6 +196,7 @@
     <a href="#multi"><span class="n">13</span> Merge / Split</a>
     <a href="#seguranca"><span class="n">14</span> Security</a>
     <a href="#carimbo"><span class="n">15</span> Stamp</a>
+    <a href="#status"><span class="n">16</span> Status</a>
   </div>
 
   <p class="note"><b>How to pass parameters:</b> every API accepts positional notation
@@ -526,6 +527,38 @@ l_res := PL_FPDF.VerifyStamp(l_received, l_key, <span class="s">&#x27;B&#x27;</s
   does not attest authorship to third parties. A certificate signature (PAdES, ICP-Brasil) is
   something else, and the stamp refuses an already signed PDF — adding a revision after the
   signature would break it.</p>
+</section>
+
+<section id="status">
+  <h2><span class="n">16</span> Status stamp</h2>
+  <p class="desc">Marks the state of the document like a rubber stamp: <code>APPROVED</code>,
+  <code>VOID</code>, <code>DRAFT</code>, <code>PAID</code>, <code>REJECTED</code>,
+  <code>CONFIDENTIAL</code>, <code>EXPIRED</code> or your own text. Three styles — a framed
+  stamp, a round seal and a diagonal band —, with any angle, colour, opacity, date and
+  signer lines, reproducible ink wear and a cancellation X.</p>
+  <div class="tbl"><table><thead><tr><th>API</th><th>What it does</th></tr></thead><tbody>
+    <tr><td><a href="reference.html#statusstamp">StatusStamp</a>(status, options)</td><td>On the current page of the document being built. Font, colours and line width go back to what they were</td></tr>
+    <tr><td><a href="reference.html#addstatusstamp">AddStatusStamp</a>(status, options)</td><td>Over the loaded PDF, on the pages in <code>pages</code>; drawn by <code>OutputModifiedPDF</code>, upright even on a rotated page</td></tr>
+  </tbody></table></div>
+<div class="window"><div class="win-bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="win-t">status.sql</span></div>
+<pre><span class="c">-- approved: green, tilted, in the corner, with date and signer</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;APPROVED&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;position&quot;: &quot;top-right&quot;,&#x27;</span>
+  || <span class="s">&#x27; &quot;lines&quot;: [&quot;2026-12-17 14:32&quot;, &quot;by Finance Board&quot;]}&#x27;</span>));
+
+<span class="c">-- draft: a grey diagonal band, almost transparent</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;DRAFT&#x27;</span>);
+
+<span class="c">-- voiding a PDF already issued: wear and X come by default</span>
+PL_FPDF.LoadPDF(l_issued);
+PL_FPDF.AddStatusStamp(<span class="s">&#x27;VOID&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;lines&quot;: [&quot;issued twice&quot;]}&#x27;</span>));
+l_void := PL_FPDF.OutputModifiedPDF();</pre></div>
+  <p class="note"><b>With the integrity stamp, the status comes first.</b> Apply the status and then
+  call <code>StampPDF</code>: <code>VerifyStamp</code> checks the document with the status on it.
+  A status added to an already stamped PDF makes a new document, and the original's integrity
+  stamp no longer applies to it. Options and examples in the
+  <a href="https://github.com/Maxwbh/pl_fpdf/blob/master/docs/DOCUMENTATION_EN.md#17-status-stamp">status stamp guide</a>.</p>
 </section>
 
 

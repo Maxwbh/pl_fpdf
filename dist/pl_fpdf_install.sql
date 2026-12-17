@@ -5957,6 +5957,77 @@ FUNCTION VerifyStamp(p_pdf     IN BLOB,
                      p_key     IN RAW DEFAULT NULL,
                      p_require IN VARCHAR2 DEFAULT NULL) RETURN JSON_OBJECT_T;
 
+/**
+ * Carimbo de status na página corrente do documento em geração: APROVADO,
+ * REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO ou
+ * PERSONALIZADO (os nomes em inglês também valem). Desenhado no conteúdo da
+ * página, com moldura, ângulo livre e opacidade; cada status já traz cor,
+ * estilo e texto em pt-BR e em inglês. Fonte, cores e espessura de linha
+ * voltam ao que eram.
+ *
+ * @param p_status o status; em inglês (APPROVED, VOID, DRAFT...), o texto sai
+ *        em inglês
+ * @param p_options aparência e posição, em JSON; NULL para os padrões. Chaves:
+ *        text (até 30 caracteres), language ('pt-BR' ou 'en'), style
+ *        ('carimbo', 'selo' ou 'faixa'), color ('RRGGBB'), angle (-90..90),
+ *        border ('simples', 'dupla', 'tracejada' ou 'nenhuma'), radius
+ *        (0..40 pt), opacity (0.05..1), size (corpo do título), lines (até 3
+ *        textos; 2 no selo), texture e seed (desgaste reprodutível), strike
+ *        (X de canto a canto), background (fundo branco), position
+ *        ('centro', 'topo-direita', 'topo-esquerda', 'base-direita',
+ *        'base-esquerda' ou {x, y}: o centro do carimbo, em mm a partir do
+ *        canto superior esquerdo)
+ * @raises -20910 status desconhecido, ou PERSONALIZADO sem text
+ * @raises -20911 texto vazio, com mais de 30 caracteres ou fora de WinAnsi
+ * @raises -20912 opção desconhecida, de tipo errado ou com valor fora da lista
+ * @raises -20913 cor fora do formato RRGGBB
+ * @raises -20914 ângulo, raio, opacidade, corpo ou semente fora da faixa
+ * @raises -20915 linhas de apoio demais, vazias, longas ou fora de WinAnsi
+ * @raises -20916 sem página aberta, ou sem PDF carregado no AddStatusStamp
+ * @raises -20918 centro do carimbo fora da página
+ * @since 3.5.0
+ * @example
+ *   PL_FPDF.AddPage;
+ *   -- verde, inclinado, com a data e quem aprovou
+ *   PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
+ *     '{"position": "topo-direita",'
+ *     || ' "lines": ["' || TO_CHAR(SYSDATE, 'DD/MM/YYYY HH24:MI') || '",'
+ *     || ' "por ' || l_usuario || '"]}'));
+ *   -- rascunho: faixa na diagonal, cinza e quase transparente
+ *   PL_FPDF.StatusStamp('RASCUNHO');
+ */
+PROCEDURE StatusStamp(p_status  IN VARCHAR2,
+                      p_options IN JSON_OBJECT_T DEFAULT NULL);
+
+/**
+ * Carimbo de status sobre o PDF carregado: as mesmas opções do StatusStamp,
+ * mais pages ('ALL', '1-5', '1,3,5'). Desenhado pelo OutputModifiedPDF por
+ * cima da marca d'água e dos overlays, na orientação de leitura mesmo em
+ * página com /Rotate. Para usar com o carimbo de integridade, carimbe o
+ * status antes do StampPDF.
+ *
+ * @param p_status o status, como no StatusStamp
+ * @param p_options as opções do StatusStamp, mais pages; NULL para os padrões
+ * @raises -20910 status desconhecido, ou PERSONALIZADO sem text
+ * @raises -20911 texto vazio, com mais de 30 caracteres ou fora de WinAnsi
+ * @raises -20912 opção desconhecida, de tipo errado ou com valor fora da lista
+ * @raises -20913 cor fora do formato RRGGBB
+ * @raises -20914 ângulo, raio, opacidade, corpo ou semente fora da faixa
+ * @raises -20915 linhas de apoio demais, vazias, longas ou fora de WinAnsi
+ * @raises -20916 nenhum PDF carregado -- chame LoadPDF antes
+ * @raises -20917 desenho de uma página acima de 32 KB, no OutputModifiedPDF
+ * @raises -20918 centro do carimbo fora da página, no OutputModifiedPDF
+ * @since 3.5.0
+ * @example
+ *   PL_FPDF.LoadPDF(l_pdf);
+ *   -- cancelado: vermelho, desgastado e riscado, com o motivo
+ *   PL_FPDF.AddStatusStamp('CANCELADO', JSON_OBJECT_T(
+ *     '{"lines": ["emitido em duplicidade"], "pages": "1"}'));
+ *   l_cancelado := PL_FPDF.OutputModifiedPDF();
+ */
+PROCEDURE AddStatusStamp(p_status  IN VARCHAR2,
+                         p_options IN JSON_OBJECT_T DEFAULT NULL);
+
 END PL_FPDF;
 /
 
@@ -6363,6 +6434,38 @@ g_overlays overlay_list;
 g_overlay_count PLS_INTEGER := 0;
 
 -- =============================================================================
+-- Carimbo de status (HU-11): Aprovado, Cancelado, Rascunho...
+-- =============================================================================
+-- A configuração já validada e normalizada: StatusStamp a desenha na hora,
+-- AddStatusStamp a guarda para o OutputModifiedPDF. Validar no pedido, e não
+-- na hora de desenhar, faz o erro aparecer na linha de quem errou.
+TYPE sts_cfg IS RECORD (
+  status  VARCHAR2(20),      -- o status normalizado, em português
+  texto   VARCHAR2(200),     -- o título que sai no carimbo
+  estilo  VARCHAR2(10),      -- carimbo, selo ou faixa
+  r       NUMBER,            -- cor, de 0 a 1
+  g       NUMBER,
+  b       NUMBER,
+  angulo  NUMBER,            -- NULL na faixa: a diagonal da página
+  borda   VARCHAR2(10),      -- simples, dupla, tracejada ou nenhuma
+  raio    NUMBER,            -- canto do carimbo, em pontos
+  opac    NUMBER,
+  tamanho NUMBER,            -- corpo do título; NULL na faixa: ajusta à página
+  linhas  tv4000,            -- linhas de apoio: data, usuário, motivo
+  textura BOOLEAN,
+  semente NUMBER,
+  riscado BOOLEAN,
+  fundo   BOOLEAN,
+  pos     VARCHAR2(20),      -- centro, topo-direita... ou XY
+  pos_x   NUMBER,            -- XY: centro do carimbo, em mm do canto superior
+  pos_y   NUMBER,            --     esquerdo da página
+  paginas VARCHAR2(4000)     -- só no PDF carregado: a faixa já interpretada
+);
+TYPE sts_lista IS TABLE OF sts_cfg INDEX BY PLS_INTEGER;
+g_sts    sts_lista;          -- carimbos pedidos sobre o PDF carregado
+g_sts_gs tbool;              -- opacidades (x100) usadas no documento em geração
+
+-- =============================================================================
 -- Vários documentos abertos ao mesmo tempo: mesclar, dividir e extrair
 -- =============================================================================
 
@@ -6598,6 +6701,13 @@ function ovl_gs_entrada(p_opac in number) return varchar2;
 function ovl_fonte_nome(p_fonte in varchar2, p_bold in boolean) return varchar2;
 function ovl_fonte_entrada(p_fonte in varchar2, p_bold in boolean)
   return varchar2;
+-- Carimbo de status: o desenho mora no fim do body, junto da API; quem o chama
+-- antes são o OutputModifiedPDF e o dicionário de recursos da geração.
+function sts_desenho(p_c in sts_cfg, p_lv in number, p_av in number,
+                     p_rot in number, p_w in number, p_h in number,
+                     p_fb in varchar2, p_fr in varchar2) return varchar2;
+function sts_opacidades(p_c in sts_cfg) return tn;
+procedure sts_acrescentar(p_ops in out nocopy varchar2, p_novo in varchar2);
 procedure ovl_img_xobject(p_img in blob, o_dic out varchar2,
                           o_dados in out nocopy blob,
                           o_larg out number, o_alt out number,
@@ -7866,6 +7976,7 @@ end p_putxobjectdict;
 -- p_putresourcedict: o dicionário de recursos -- /ProcSet, /Font e /XObject.
 procedure p_putresourcedict is
 v varchar2(200);
+l_o pls_integer;
 begin
 	p_out('/ProcSet [/PDF /Text /ImageB /ImageC /ImageI]');
 	p_out('/Font <<');
@@ -7879,6 +7990,18 @@ begin
 	p_out('/XObject <<');
 	p_putxobjectdict();
 	p_out('>>');
+	-- Opacidades do carimbo de status (HU-11). O dicionário de recursos da
+	-- geração é um só para todas as páginas, então entra toda opacidade usada
+	-- no documento; sem carimbo, nada muda no arquivo.
+	if g_sts_gs.count > 0 then
+		p_out('/ExtGState <<');
+		l_o := g_sts_gs.first;
+		while l_o is not null loop
+			p_out(ovl_gs_entrada(l_o / 100));
+			l_o := g_sts_gs.next(l_o);
+		end loop;
+		p_out('>>');
+	end if;
 exception 
   when others then
    error('p_putresourcedict : '||sqlerrm);
@@ -9773,6 +9896,10 @@ begin
   log_message(3, 'Resetting PL_FPDF engine...');
   -- GetStampInfo: o carimbo do documento anterior não vale para o próximo
   g_cb_info := NULL;
+  -- carimbo de status: as opacidades do documento anterior e os pedidos
+  -- pendentes sobre o PDF carregado
+  g_sts_gs.DELETE;
+  g_sts.DELETE;
 
   -- esvazia as tabelas e libera os CLOBs
   begin
@@ -13440,9 +13567,13 @@ FUNCTION OutputModifiedPDF RETURN BLOB IS
   -- para PDFs com caixa deslocada.
   PROCEDURE medidas(p_mb IN VARCHAR2) IS
     l_p tv4000;
+    -- 'TM9' só existe no TO_CHAR: no TO_NUMBER ele levanta ORA-01722, o
+    -- WHEN OTHERS devolvia NULL e TODA página caía no Letter de baixo — a
+    -- marca d'água de uma página A4 saía 8,4 pt à direita e 25 pt abaixo do
+    -- centro (issue #25). O tonumber do package lê o ponto decimal em qualquer NLS.
     FUNCTION n(p IN VARCHAR2) RETURN NUMBER IS
     BEGIN
-      RETURN TO_NUMBER(TRIM(p), 'TM9', co_nls_num);
+      RETURN tonumber(TRIM(p));
     EXCEPTION
       WHEN OTHERS THEN RETURN NULL;
     END;
@@ -13650,6 +13781,39 @@ BEGIN
         END LOOP;
       END;
 
+      -- Carimbo de status (HU-11): por cima de tudo, na orientação de leitura.
+      -- O /Rotate que vale é o que o arquivo final terá: o do RotatePage, se
+      -- houver, senão o herdado da árvore de páginas.
+      DECLARE
+        l_rot  NUMBER;
+        l_txt  VARCHAR2(100);
+        l_opcs tn;
+      BEGIN
+        l_idx := g_sts.FIRST;
+        WHILE l_idx IS NOT NULL LOOP
+          IF is_page_in_range(i, g_sts(l_idx).paginas) THEN
+            l_txt := CASE WHEN l_srcs(1).rot_force.EXISTS(l_oid)
+                          THEN l_srcs(1).rot_force(l_oid)
+                          WHEN l_srcs(1).rotate.EXISTS(l_oid)
+                          THEN l_srcs(1).rotate(l_oid) END;
+            -- /Rotate é inteiro múltiplo de 90 pela especificação; o que não
+            -- for número conta como 0, como o leitor faria
+            l_rot := TO_NUMBER(REGEXP_SUBSTR(l_txt, '-?[0-9]+'));
+            sts_acrescentar(l_ops, sts_desenho(g_sts(l_idx), NULL, NULL,
+                              NVL(l_rot, 0), l_larg, l_alt,
+                              ovl_fonte_nome('Helvetica', TRUE),
+                              ovl_fonte_nome('Helvetica', FALSE)));
+            usar_fonte('Helvetica', TRUE);
+            usar_fonte('Helvetica', FALSE);
+            l_opcs := sts_opacidades(g_sts(l_idx));
+            FOR o IN 1 .. l_opcs.COUNT LOOP
+              usar_opacidade(l_opcs(o));
+            END LOOP;
+          END IF;
+          l_idx := g_sts.NEXT(l_idx);
+        END LOOP;
+      END;
+
       IF l_ops IS NOT NULL THEN
         l_srcs(1).ovl_ops(l_oid) := l_ops;
         l_srcs(1).ovl_res(l_oid) := ovl_recursos_texto(l_gs, l_fontes);
@@ -13732,6 +13896,7 @@ BEGIN
   g_removed_pages.DELETE;
   g_watermarks.DELETE;
   g_overlays.DELETE;
+  g_sts.DELETE;
   g_pdf_version := NULL;
   g_xref_offset := NULL;
   g_root_obj_id := NULL;
@@ -16283,6 +16448,41 @@ BEGIN
     'Formato de imagem nao reconhecido (use JPEG ou PNG)');
 END ovl_img_xobject;
 
+-- ovl_sem_repetidas: as entradas '/Nome valor' de p_novas cujo nome ainda não
+-- existe no dicionário p_dic
+FUNCTION ovl_sem_repetidas(p_novas IN VARCHAR2, p_dic IN VARCHAR2)
+  RETURN VARCHAR2 IS
+  l_out  VARCHAR2(32767);
+  l_i    PLS_INTEGER := 1;
+  l_n    PLS_INTEGER := NVL(LENGTHB(p_novas), 0);
+  l_ini  PLS_INTEGER;
+  l_nome VARCHAR2(200);
+  l_val  VARCHAR2(32767);
+BEGIN
+  WHILE l_i <= l_n LOOP
+    WHILE l_i <= l_n AND pdf_is_ws(SUBSTRB(p_novas, l_i, 1)) LOOP
+      l_i := l_i + 1;
+    END LOOP;
+    EXIT WHEN l_i > l_n OR SUBSTRB(p_novas, l_i, 1) != '/';
+    l_ini := l_i;
+    l_i := l_i + 1;
+    WHILE l_i <= l_n AND pdf_is_alnum(SUBSTRB(p_novas, l_i, 1)) LOOP
+      l_i := l_i + 1;
+    END LOOP;
+    l_nome := SUBSTRB(p_novas, l_ini, l_i - l_ini);
+    l_val  := pdf_dict_value(SUBSTRB(p_novas, l_ini), l_nome);
+    IF l_val IS NULL THEN
+      -- o que não se sabe ler vai inteiro, como ia antes
+      RETURN l_out || ' ' || SUBSTRB(p_novas, l_ini);
+    END IF;
+    l_i := l_ini + INSTRB(SUBSTRB(p_novas, l_ini), l_val) - 1 + LENGTHB(l_val);
+    IF pdf_dict_value(p_dic, l_nome) IS NULL THEN
+      l_out := l_out || ' ' || l_nome || ' ' || l_val;
+    END IF;
+  END LOOP;
+  RETURN TRIM(l_out);
+END ovl_sem_repetidas;
+
 --------------------------------------------------------------------------------
 -- ovl_mesclar: junta as entradas novas num /Resources existente
 --
@@ -16328,6 +16528,13 @@ BEGIN
 
     l_atual := pdf_dict_value(l_out, l_chave);
     IF l_atual IS NOT NULL AND SUBSTRB(l_atual, 1, 2) = '<<' THEN
+      -- Nome que a página já declara não entra de novo. Um PDF que já passou
+      -- pelo OutputModifiedPDF (ou um gerado com StatusStamp) traz /GSwm030,
+      -- /FwmH...; mesclar sem olhar gravava a mesma chave duas vezes no
+      -- dicionário, o que a especificação não permite. O nome codifica o
+      -- conteúdo (a opacidade, a fonte base), então manter o que já existe
+      -- não muda o desenho.
+      l_ent := ovl_sem_repetidas(l_ent, l_atual);
       l_p := INSTRB(l_out, l_atual);
       l_out := SUBSTRB(l_out, 1, l_p + 1) || ' ' || l_ent || ' '
             || SUBSTRB(l_out, l_p + 2);
@@ -21222,6 +21429,821 @@ BEGIN
   DBMS_LOB.FREETEMPORARY(l_rev);
   RETURN carimbo_vf_fim('OK');
 END VerifyStamp;
+
+--------------------------------------------------------------------------------
+-- Carimbo de status (HU-11): Aprovado, Cancelado, Rascunho...
+--
+-- Um montador só de operadores para os dois caminhos: o documento em geração
+-- (StatusStamp, na página corrente) e o PDF carregado (AddStatusStamp, pelo
+-- OutputModifiedPDF). O desenho é feito no espaço de LEITURA da página —
+-- largura e altura como o leitor mostra — e, se a página tem /Rotate, uma
+-- matriz leva esse espaço ao da página crua. Assim o carimbo sai sempre de pé.
+--
+-- Tudo em pontos. Os códigos de erro são -20910 a -20919, um assunto só, como
+-- exige o check_error_codes.py.
+--------------------------------------------------------------------------------
+
+-- número na sintaxe do fluxo de conteúdo, com duas casas
+FUNCTION sts_n(p_v IN NUMBER) RETURN VARCHAR2 IS
+BEGIN
+  RETURN TO_CHAR(ROUND(NVL(p_v, 0), 2), 'TM9', co_nls_num);
+END sts_n;
+
+-- retângulo de canto arredondado: quatro retas e quatro arcos de Bézier, com a
+-- constante 0,5523 do quarto de círculo. Raio zero é o 're' comum.
+FUNCTION sts_ret(p_x IN NUMBER, p_y IN NUMBER, p_w IN NUMBER, p_h IN NUMBER,
+                 p_r IN NUMBER) RETURN VARCHAR2 IS
+  l_r NUMBER := LEAST(GREATEST(NVL(p_r, 0), 0), p_w / 2, p_h / 2);
+  l_c NUMBER := l_r * 0.5523;
+BEGIN
+  IF l_r <= 0 THEN
+    RETURN sts_n(p_x) || ' ' || sts_n(p_y) || ' ' || sts_n(p_w) || ' '
+        || sts_n(p_h) || ' re ';
+  END IF;
+  RETURN sts_n(p_x + l_r) || ' ' || sts_n(p_y) || ' m '
+      || sts_n(p_x + p_w - l_r) || ' ' || sts_n(p_y) || ' l '
+      || sts_n(p_x + p_w - l_r + l_c) || ' ' || sts_n(p_y) || ' '
+      || sts_n(p_x + p_w) || ' ' || sts_n(p_y + l_r - l_c) || ' '
+      || sts_n(p_x + p_w) || ' ' || sts_n(p_y + l_r) || ' c '
+      || sts_n(p_x + p_w) || ' ' || sts_n(p_y + p_h - l_r) || ' l '
+      || sts_n(p_x + p_w) || ' ' || sts_n(p_y + p_h - l_r + l_c) || ' '
+      || sts_n(p_x + p_w - l_r + l_c) || ' ' || sts_n(p_y + p_h) || ' '
+      || sts_n(p_x + p_w - l_r) || ' ' || sts_n(p_y + p_h) || ' c '
+      || sts_n(p_x + l_r) || ' ' || sts_n(p_y + p_h) || ' l '
+      || sts_n(p_x + l_r - l_c) || ' ' || sts_n(p_y + p_h) || ' '
+      || sts_n(p_x) || ' ' || sts_n(p_y + p_h - l_r + l_c) || ' '
+      || sts_n(p_x) || ' ' || sts_n(p_y + p_h - l_r) || ' c '
+      || sts_n(p_x) || ' ' || sts_n(p_y + l_r) || ' l '
+      || sts_n(p_x) || ' ' || sts_n(p_y + l_r - l_c) || ' '
+      || sts_n(p_x + l_r - l_c) || ' ' || sts_n(p_y) || ' '
+      || sts_n(p_x + l_r) || ' ' || sts_n(p_y) || ' c h ';
+END sts_ret;
+
+-- círculo de centro (0, 0): quatro arcos de Bézier
+FUNCTION sts_circ(p_r IN NUMBER) RETURN VARCHAR2 IS
+  l_c NUMBER := p_r * 0.5523;
+BEGIN
+  RETURN sts_n(p_r) || ' 0 m '
+      || sts_n(p_r) || ' ' || sts_n(l_c) || ' ' || sts_n(l_c) || ' '
+      || sts_n(p_r) || ' 0 ' || sts_n(p_r) || ' c '
+      || sts_n(-l_c) || ' ' || sts_n(p_r) || ' ' || sts_n(-p_r) || ' '
+      || sts_n(l_c) || ' ' || sts_n(-p_r) || ' 0 c '
+      || sts_n(-p_r) || ' ' || sts_n(-l_c) || ' ' || sts_n(-l_c) || ' '
+      || sts_n(-p_r) || ' 0 ' || sts_n(-p_r) || ' c '
+      || sts_n(l_c) || ' ' || sts_n(-p_r) || ' ' || sts_n(p_r) || ' '
+      || sts_n(-l_c) || ' ' || sts_n(p_r) || ' 0 c h ';
+END sts_circ;
+
+-- matriz de rotação, em graus, no sentido anti-horário
+FUNCTION sts_giro(p_graus IN NUMBER) RETURN VARCHAR2 IS
+  l_a NUMBER := NVL(p_graus, 0) * 3.14159265358979 / 180;
+BEGIN
+  RETURN TO_CHAR(ROUND(COS(l_a), 5), 'TM9', co_nls_num) || ' '
+      || TO_CHAR(ROUND(SIN(l_a), 5), 'TM9', co_nls_num) || ' '
+      || TO_CHAR(ROUND(-SIN(l_a), 5), 'TM9', co_nls_num) || ' '
+      || TO_CHAR(ROUND(COS(l_a), 5), 'TM9', co_nls_num) || ' 0 0 cm ';
+END sts_giro;
+
+-- largura de um texto em Helvetica, normal ou negrito
+FUNCTION sts_larg(p_txt IN VARCHAR2, p_corpo IN NUMBER, p_bold IN BOOLEAN)
+  RETURN NUMBER IS
+BEGIN
+  RETURN ovl_largura(p_txt, p_corpo, 'Helvetica', p_bold);
+END sts_larg;
+
+-- um texto numa posição, em coordenadas já giradas
+FUNCTION sts_txt(p_fonte IN VARCHAR2, p_corpo IN NUMBER, p_x IN NUMBER,
+                 p_y IN NUMBER, p_txt IN VARCHAR2) RETURN VARCHAR2 IS
+BEGIN
+  RETURN 'BT /' || p_fonte || ' ' || sts_n(p_corpo) || ' Tf ' || sts_n(p_x)
+      || ' ' || sts_n(p_y) || ' Td (' || p_texto_pdf(p_txt) || ') Tj ET ';
+END sts_txt;
+
+-- corpo do título quando não foi pedido: carimbo 30, selo 14; a faixa ajusta o
+-- texto a 62% da diagonal da página, até 200 pontos
+FUNCTION sts_corpo(p_c IN sts_cfg, p_lv IN NUMBER, p_av IN NUMBER)
+  RETURN NUMBER IS
+BEGIN
+  IF p_c.tamanho IS NOT NULL THEN
+    RETURN p_c.tamanho;
+  END IF;
+  RETURN CASE p_c.estilo
+           WHEN 'selo' THEN 14
+           WHEN 'faixa' THEN
+             LEAST(200, SQRT(p_lv * p_lv + p_av * p_av) * 0.62
+                        / GREATEST(sts_larg(p_c.texto, 1, TRUE), 0.001))
+           ELSE 30
+         END;
+END sts_corpo;
+
+-- As opacidades que o desenho usa: a do carimbo, a do fundo e a do X. Quem
+-- monta o /ExtGState precisa da lista antes de desenhar.
+FUNCTION sts_opacidades(p_c IN sts_cfg) RETURN tn IS
+  l_o tn;
+BEGIN
+  l_o(1) := p_c.opac;
+  IF p_c.fundo THEN
+    l_o(l_o.COUNT + 1) := 0.7;
+  END IF;
+  IF p_c.riscado THEN
+    l_o(l_o.COUNT + 1) := ROUND(p_c.opac * 0.6, 2);
+  END IF;
+  RETURN l_o;
+END sts_opacidades;
+
+-- O OutputModifiedPDF monta os operadores de uma página num VARCHAR2 de 32
+-- KB. Marca d'água, overlays e carimbos somados podem passar disso, e o
+-- ORA-06502 que viria não diria o que fazer.
+PROCEDURE sts_acrescentar(p_ops IN OUT NOCOPY VARCHAR2, p_novo IN VARCHAR2) IS
+BEGIN
+  IF NVL(LENGTHB(p_ops), 0) + NVL(LENGTHB(p_novo), 0) > 32767 THEN
+    raise_application_error(-20917,
+      'Desenho da página excede 32 KB: use menos carimbos por página ou '
+      || 'desligue a textura');
+  END IF;
+  p_ops := p_ops || p_novo;
+END sts_acrescentar;
+
+--------------------------------------------------------------------------------
+-- sts_desenho: os operadores de um carimbo
+--
+-- p_lv, p_av   largura e altura de leitura; NULL calcula de p_w, p_h e p_rot
+-- p_rot        /Rotate da página (0, 90, 180, 270)
+-- p_w, p_h     largura e altura da página crua (MediaBox)
+-- p_fb, p_fr   nomes de recurso da Helvetica negrito e normal
+--------------------------------------------------------------------------------
+FUNCTION sts_desenho(p_c IN sts_cfg, p_lv IN NUMBER, p_av IN NUMBER,
+                     p_rot IN NUMBER, p_w IN NUMBER, p_h IN NUMBER,
+                     p_fb IN VARCHAR2, p_fr IN VARCHAR2) RETURN VARCHAR2 IS
+  co_mm   CONSTANT NUMBER := 72 / 25.4;
+  co_marg CONSTANT NUMBER := 34;              -- 12 mm da borda, nos atalhos
+  l_rot   PLS_INTEGER := MOD(MOD(ROUND(NVL(p_rot, 0) / 90) * 90, 360) + 360, 360);
+  l_lv    NUMBER := p_lv;
+  l_av    NUMBER := p_av;
+  l_s     NUMBER;                             -- corpo do título
+  l_ls    NUMBER;                             -- corpo das linhas de apoio
+  l_tw    NUMBER;                             -- largura do título
+  l_ang   NUMBER;
+  l_w     NUMBER;                             -- caixa do desenho, sem giro
+  l_alt   NUMBER;
+  l_x0    NUMBER;
+  l_y0    NUMBER;
+  l_cx    NUMBER;                             -- centro, no espaço de leitura
+  l_cy    NUMBER;
+  l_ex    NUMBER;
+  l_ey    NUMBER;
+  l_ri    NUMBER;                             -- selo: raio interno e externo
+  l_re    NUMBER;
+  l_ty    NUMBER;
+  l_cor   VARCHAR2(60);
+  l_out   VARCHAR2(32767);
+  l_sem   NUMBER;
+  l_aux   NUMBER;
+
+  -- gerador congruencial com semente fixa: o mesmo documento sai sempre com
+  -- os mesmos bytes, o que o carimbo de integridade e os testes exigem.
+  -- DBMS_RANDOM.SEED mexeria no gerador da sessão de quem chama.
+  FUNCTION sts_sorteio RETURN NUMBER IS
+  BEGIN
+    l_sem := MOD(l_sem * 1103515245 + 12345, 2147483648);
+    RETURN l_sem / 2147483648;
+  END sts_sorteio;
+
+  -- n com uma casa: o desgaste tem centenas de pontos, e a segunda casa só
+  -- engordaria o fluxo
+  FUNCTION sts_n1(p_v IN NUMBER) RETURN VARCHAR2 IS
+  BEGIN
+    RETURN TO_CHAR(ROUND(p_v, 1), 'TM9', co_nls_num);
+  END sts_n1;
+
+  -- Desgaste: recorte par-ímpar (W*) de um retângulo maior que o desenho,
+  -- menos pontos e riscos. O carimbo só deixa de ser pintado ali; o conteúdo
+  -- de baixo não é apagado.
+  FUNCTION sts_desgaste RETURN VARCHAR2 IS
+    l_u   NUMBER := LEAST(l_s, 40);
+    l_qt  PLS_INTEGER := LEAST(300, GREATEST(40,
+                           ROUND(l_w * l_alt / (l_u * l_u * 0.067))));
+    l_r   VARCHAR2(32767);
+    l_px  NUMBER;
+    l_py  NUMBER;
+    l_t   NUMBER;
+    l_a   NUMBER;
+    l_dx  NUMBER;
+    l_dy  NUMBER;
+    l_nx  NUMBER;
+    l_ny  NUMBER;
+  BEGIN
+    l_r := sts_n(l_x0 - 6) || ' ' || sts_n(l_y0 - 6) || ' '
+        || sts_n(l_w + 12) || ' ' || sts_n(l_alt + 12) || ' re ';
+    FOR i IN 1 .. l_qt LOOP
+      l_px := l_x0 + sts_sorteio * l_w;
+      l_py := l_y0 + sts_sorteio * l_alt;
+      l_t  := l_u * (0.025 + 0.075 * sts_sorteio);
+      l_r  := l_r || sts_n1(l_px) || ' ' || sts_n1(l_py) || ' ' || sts_n1(l_t) || ' '
+           || sts_n1(l_t) || ' re ';
+    END LOOP;
+    FOR i IN 1 .. 10 LOOP                     -- riscos finos
+      l_px := l_x0 + sts_sorteio * l_w;
+      l_py := l_y0 + sts_sorteio * l_alt;
+      l_t  := l_u * (0.2 + 0.4 * sts_sorteio);
+      l_a  := sts_sorteio * 3.14159265358979;
+      l_dx := COS(l_a) * l_t;
+      l_dy := SIN(l_a) * l_t;
+      l_nx := -SIN(l_a) * l_u * 0.025;
+      l_ny := COS(l_a) * l_u * 0.025;
+      l_r  := l_r || sts_n1(l_px) || ' ' || sts_n1(l_py) || ' m '
+           || sts_n1(l_px + l_dx) || ' ' || sts_n1(l_py + l_dy) || ' l '
+           || sts_n1(l_px + l_dx + l_nx) || ' ' || sts_n1(l_py + l_dy + l_ny) || ' l '
+           || sts_n1(l_px + l_nx) || ' ' || sts_n1(l_py + l_ny) || ' l h ';
+    END LOOP;
+    RETURN l_r || 'W* n ';
+  END sts_desgaste;
+
+  -- texto ao longo de um arco do selo, um caractere por vez, cada um girado
+  -- pela tangente. Em cima, lê-se da esquerda para a direita com o pé para
+  -- dentro; embaixo, também da esquerda para a direita, com a cabeça para dentro.
+  FUNCTION sts_arco(p_txt IN VARCHAR2, p_rc IN NUMBER, p_cima IN BOOLEAN)
+    RETURN VARCHAR2 IS
+    l_cs   NUMBER := l_s * 0.62;
+    l_esp  NUMBER;
+    l_tot  NUMBER := 0;
+    l_rad  NUMBER;
+    l_cur  NUMBER;
+    l_cw   NUMBER;
+    l_mid  NUMBER;
+    l_t    NUMBER;
+    l_g    NUMBER;
+    l_px   NUMBER;
+    l_py   NUMBER;
+    l_ch   VARCHAR2(4 CHAR);
+    l_r    VARCHAR2(32767);
+  BEGIN
+    IF p_txt IS NULL THEN
+      RETURN NULL;
+    END IF;
+    FOR k IN 1 .. 2 LOOP                      -- 2ª volta: corpo reduzido
+      l_esp := l_cs * 0.12;
+      l_tot := sts_larg(p_txt, l_cs, TRUE) + (LENGTH(p_txt) - 1) * l_esp;
+      l_rad := CASE WHEN p_cima THEN p_rc - l_cs * 0.36 ELSE p_rc + l_cs * 0.36 END;
+      EXIT WHEN l_tot / l_rad <= 2.7;         -- até uns 155 graus de arco
+      l_cs := l_cs * 2.7 * l_rad / l_tot;
+    END LOOP;
+    l_cur := -l_tot / 2 / l_rad;
+    l_r := 'BT /' || p_fb || ' ' || sts_n(l_cs) || ' Tf ';
+    FOR i IN 1 .. LENGTH(p_txt) LOOP
+      l_ch  := SUBSTR(p_txt, i, 1);
+      l_cw  := sts_larg(l_ch, l_cs, TRUE);
+      l_mid := l_cur + l_cw / 2 / l_rad;
+      IF p_cima THEN
+        l_t := 3.14159265358979 / 2 - l_mid;
+        l_g := l_t - 3.14159265358979 / 2;
+      ELSE
+        l_t := -3.14159265358979 / 2 + l_mid;
+        l_g := l_t + 3.14159265358979 / 2;
+      END IF;
+      l_px := l_rad * COS(l_t) - l_cw / 2 * COS(l_g);
+      l_py := l_rad * SIN(l_t) - l_cw / 2 * SIN(l_g);
+      l_r := l_r
+          || TO_CHAR(ROUND(COS(l_g), 4), 'TM9', co_nls_num) || ' '
+          || TO_CHAR(ROUND(SIN(l_g), 4), 'TM9', co_nls_num) || ' '
+          || TO_CHAR(ROUND(-SIN(l_g), 4), 'TM9', co_nls_num) || ' '
+          || TO_CHAR(ROUND(COS(l_g), 4), 'TM9', co_nls_num) || ' '
+          || sts_n(l_px) || ' ' || sts_n(l_py) || ' Tm ('
+          || p_texto_pdf(l_ch) || ') Tj ';
+      l_cur := l_cur + (l_cw + l_esp) / l_rad;
+    END LOOP;
+    RETURN l_r || 'ET ';
+  END sts_arco;
+BEGIN
+  IF l_lv IS NULL THEN
+    l_lv := CASE WHEN l_rot IN (90, 270) THEN p_h ELSE p_w END;
+    l_av := CASE WHEN l_rot IN (90, 270) THEN p_w ELSE p_h END;
+  END IF;
+  l_s   := sts_corpo(p_c, l_lv, l_av);
+  l_tw  := sts_larg(p_c.texto, l_s, TRUE);
+  l_cor := sts_n(p_c.r) || ' ' || sts_n(p_c.g) || ' ' || sts_n(p_c.b);
+  l_sem := NVL(p_c.semente, 1217);
+
+  -- ── a caixa do desenho, centrada na origem ───────────────────────────────
+  IF p_c.estilo = 'carimbo' THEN
+    l_ls := GREATEST(6, l_s * 0.28);
+    l_w  := l_tw;
+    FOR i IN 1 .. p_c.linhas.COUNT LOOP
+      l_w := GREATEST(l_w, sts_larg(p_c.linhas(i), l_ls, FALSE));
+    END LOOP;
+    l_w   := l_w + 2 * l_s * 0.55;
+    l_alt := l_s * 0.35 + l_s * 0.72
+          + CASE WHEN p_c.linhas.COUNT > 0
+                 THEN l_s * 0.2 + l_ls * 1.4 + (p_c.linhas.COUNT - 1) * l_ls * 1.3
+                      + l_ls * 0.5 + l_s * 0.3
+                 ELSE l_s * 0.38 END;
+  ELSIF p_c.estilo = 'selo' THEN
+    l_ri  := l_tw / 2 + l_s * 0.45;
+    l_re  := l_ri + l_s * 1.45;
+    l_w   := 2 * l_re;
+    l_alt := 2 * l_re;
+  ELSE                                        -- faixa
+    l_ls  := GREATEST(6, l_s * 0.16);
+    l_w   := l_tw + l_s * 0.36;
+    l_alt := l_s * 1.33 + p_c.linhas.COUNT * l_ls * 1.4;
+  END IF;
+  l_x0 := -l_w / 2;
+  l_y0 := -l_alt / 2;
+
+  -- ── ângulo e centro ───────────────────────────────────────────────────────
+  l_ang := CASE WHEN p_c.angulo IS NOT NULL THEN p_c.angulo
+                WHEN p_c.estilo = 'faixa'
+                THEN ATAN2(l_av, l_lv) * 180 / 3.14159265358979
+                ELSE 12 END;
+  l_aux := l_ang * 3.14159265358979 / 180;
+  l_ex  := (ABS(l_w * COS(l_aux)) + ABS(l_alt * SIN(l_aux))) / 2;
+  l_ey  := (ABS(l_w * SIN(l_aux)) + ABS(l_alt * COS(l_aux))) / 2;
+  CASE p_c.pos
+    WHEN 'topo-direita'  THEN l_cx := l_lv - co_marg - l_ex; l_cy := l_av - co_marg - l_ey;
+    WHEN 'topo-esquerda' THEN l_cx := co_marg + l_ex;        l_cy := l_av - co_marg - l_ey;
+    WHEN 'base-direita'  THEN l_cx := l_lv - co_marg - l_ex; l_cy := co_marg + l_ey;
+    WHEN 'base-esquerda' THEN l_cx := co_marg + l_ex;        l_cy := co_marg + l_ey;
+    WHEN 'XY'            THEN l_cx := p_c.pos_x * co_mm;     l_cy := l_av - p_c.pos_y * co_mm;
+    ELSE                      l_cx := l_lv / 2;              l_cy := l_av / 2;
+  END CASE;
+  IF l_cx < 0 OR l_cx > l_lv OR l_cy < 0 OR l_cy > l_av THEN
+    raise_application_error(-20918,
+      'Centro do carimbo fora da página: ' || sts_n(l_cx / co_mm) || ' x '
+      || sts_n((l_av - l_cy) / co_mm) || ' mm numa página de '
+      || sts_n(l_lv / co_mm) || ' x ' || sts_n(l_av / co_mm) || ' mm');
+  END IF;
+
+  -- ── da leitura para a página crua ─────────────────────────────────────────
+  l_out := 'q ' || CASE l_rot
+                     WHEN 90  THEN '0 1 -1 0 ' || sts_n(p_w) || ' 0 cm '
+                     WHEN 180 THEN '-1 0 0 -1 ' || sts_n(p_w) || ' ' || sts_n(p_h) || ' cm '
+                     WHEN 270 THEN '0 -1 1 0 0 ' || sts_n(p_h) || ' cm '
+                   END;
+
+  -- o X de canto a canto, antes do carimbo para ficar por baixo dele
+  IF p_c.riscado THEN
+    l_out := l_out || 'q /' || ovl_gs_nome(ROUND(p_c.opac * 0.6, 2)) || ' gs '
+          || l_cor || ' RG 2 w 1 J 28 28 m ' || sts_n(l_lv - 28) || ' '
+          || sts_n(l_av - 28) || ' l S 28 ' || sts_n(l_av - 28) || ' m '
+          || sts_n(l_lv - 28) || ' 28 l S Q ';
+  END IF;
+
+  l_out := l_out || 'q 1 0 0 1 ' || sts_n(l_cx) || ' ' || sts_n(l_cy) || ' cm '
+        || sts_giro(l_ang);
+
+  -- fundo branco semitransparente, para tabela densa
+  IF p_c.fundo THEN
+    l_out := l_out || 'q /' || ovl_gs_nome(0.7) || ' gs 1 1 1 rg '
+          || CASE p_c.estilo
+               WHEN 'selo' THEN sts_circ(l_re)
+               WHEN 'faixa' THEN sts_ret(l_x0, l_y0, l_w, l_alt, 0)
+               ELSE sts_ret(l_x0, l_y0, l_w, l_alt, p_c.raio)
+             END || 'f Q ';
+  END IF;
+
+  l_out := l_out || '/' || ovl_gs_nome(p_c.opac) || ' gs ';
+  IF p_c.textura THEN
+    l_out := l_out || sts_desgaste;
+  END IF;
+  l_out := l_out || l_cor || ' RG ' || l_cor || ' rg ';
+
+  -- ── o desenho ─────────────────────────────────────────────────────────────
+  IF p_c.estilo = 'carimbo' THEN
+    IF p_c.borda <> 'nenhuma' THEN
+      l_out := l_out || sts_n(GREATEST(1.2, l_s * 0.085)) || ' w '
+            || CASE WHEN p_c.borda = 'tracejada'
+                    THEN '[' || sts_n(l_s * 0.2) || ' ' || sts_n(l_s * 0.1) || '] 0 d '
+               END
+            || sts_ret(l_x0, l_y0, l_w, l_alt, p_c.raio) || 'S ';
+      IF p_c.borda = 'dupla' THEN
+        l_aux := l_s * 0.13;
+        l_out := l_out || sts_n(l_s * 0.03) || ' w '
+              || sts_ret(l_x0 + l_aux, l_y0 + l_aux, l_w - 2 * l_aux,
+                         l_alt - 2 * l_aux, GREATEST(p_c.raio - l_aux, 0)) || 'S ';
+      END IF;
+      l_out := l_out || '[] 0 d ';
+    END IF;
+    l_ty  := l_alt / 2 - l_s * 0.35 - l_s * 0.72;
+    l_out := l_out || sts_txt(p_fb, l_s, -l_tw / 2, l_ty, p_c.texto);
+    IF p_c.linhas.COUNT > 0 THEN
+      l_out := l_out || sts_n(l_s * 0.025) || ' w '
+            || sts_n(l_x0 + l_s * 0.33) || ' ' || sts_n(l_ty - l_s * 0.2) || ' m '
+            || sts_n(-l_x0 - l_s * 0.33) || ' ' || sts_n(l_ty - l_s * 0.2) || ' l S ';
+      FOR i IN 1 .. p_c.linhas.COUNT LOOP
+        l_out := l_out || sts_txt(p_fr, l_ls,
+                   -sts_larg(p_c.linhas(i), l_ls, FALSE) / 2,
+                   l_ty - l_s * 0.2 - l_ls * 1.4 - (i - 1) * l_ls * 1.3,
+                   p_c.linhas(i));
+      END LOOP;
+    END IF;
+
+  ELSIF p_c.estilo = 'selo' THEN
+    IF p_c.borda <> 'nenhuma' THEN
+      l_out := l_out || sts_n(l_s * 0.18) || ' w '
+            || CASE WHEN p_c.borda = 'tracejada'
+                    THEN '[' || sts_n(l_s * 0.4) || ' ' || sts_n(l_s * 0.2) || '] 0 d '
+               END
+            || sts_circ(l_re) || 'S [] 0 d ';
+      IF p_c.borda = 'dupla' THEN
+        l_out := l_out || sts_n(l_s * 0.065) || ' w ' || sts_circ(l_re - l_s * 0.36) || 'S ';
+      END IF;
+    END IF;
+    l_out := l_out || sts_n(l_s * 0.065) || ' w ' || sts_circ(l_ri) || 'S '
+          || sts_txt(p_fb, l_s, -l_tw / 2, -l_s * 0.36, p_c.texto);
+    IF p_c.linhas.COUNT >= 1 THEN
+      l_out := l_out || sts_arco(p_c.linhas(1), (l_ri + l_re - l_s * 0.3) / 2, TRUE);
+    END IF;
+    IF p_c.linhas.COUNT >= 2 THEN
+      l_out := l_out || sts_arco(p_c.linhas(2), (l_ri + l_re - l_s * 0.3) / 2, FALSE);
+    END IF;
+
+  ELSE                                        -- faixa
+    l_ty := l_alt / 2 - l_s * 0.22 - l_s * 0.72;
+    IF p_c.borda <> 'nenhuma' THEN
+      l_out := l_out || sts_n(l_s * 0.027) || ' w '
+            || CASE WHEN p_c.borda = 'tracejada'
+                    THEN '[' || sts_n(l_s * 0.15) || ' ' || sts_n(l_s * 0.08) || '] 0 d '
+               END
+            || sts_n(l_x0) || ' ' || sts_n(l_alt / 2) || ' m '
+            || sts_n(-l_x0) || ' ' || sts_n(l_alt / 2) || ' l S '
+            || sts_n(l_x0) || ' ' || sts_n(l_ty - l_s * 0.22) || ' m '
+            || sts_n(-l_x0) || ' ' || sts_n(l_ty - l_s * 0.22) || ' l S [] 0 d ';
+      IF p_c.borda = 'dupla' THEN
+        l_out := l_out || sts_n(l_s * 0.01) || ' w '
+              || sts_n(l_x0) || ' ' || sts_n(l_alt / 2 - l_s * 0.06) || ' m '
+              || sts_n(-l_x0) || ' ' || sts_n(l_alt / 2 - l_s * 0.06) || ' l S '
+              || sts_n(l_x0) || ' ' || sts_n(l_ty - l_s * 0.16) || ' m '
+              || sts_n(-l_x0) || ' ' || sts_n(l_ty - l_s * 0.16) || ' l S ';
+      END IF;
+    END IF;
+    l_out := l_out || sts_txt(p_fb, l_s, -l_tw / 2, l_ty, p_c.texto);
+    FOR i IN 1 .. p_c.linhas.COUNT LOOP
+      l_out := l_out || sts_txt(p_fr, l_ls,
+                 -sts_larg(p_c.linhas(i), l_ls, FALSE) / 2,
+                 l_ty - l_s * 0.22 - i * l_ls * 1.4 + l_ls * 0.25,
+                 p_c.linhas(i));
+    END LOOP;
+  END IF;
+
+  RETURN l_out || 'Q Q' || CHR(10);
+END sts_desenho;
+
+--------------------------------------------------------------------------------
+-- sts_config: o pedido validado e normalizado
+--
+-- Opção desconhecida é recusada, e não ignorada: 'colour' no lugar de 'color'
+-- sairia na cor padrão sem aviso nenhum.
+--------------------------------------------------------------------------------
+FUNCTION sts_config(p_status    IN VARCHAR2,
+                    p_options   IN JSON_OBJECT_T,
+                    p_carregado IN BOOLEAN) RETURN sts_cfg IS
+  l_c     sts_cfg;
+  l_st    VARCHAR2(100) := UPPER(TRIM(p_status));
+  l_en    BOOLEAN := FALSE;
+  l_lang  VARCHAR2(10);
+  l_cor   VARCHAR2(10);
+  l_texto VARCHAR2(4000);
+  l_chaves JSON_KEY_LIST;
+  l_el    JSON_ELEMENT_T;
+  l_arr   JSON_ARRAY_T;
+  l_obj   JSON_OBJECT_T;
+  l_v     VARCHAR2(4000);
+  co_chaves CONSTANT VARCHAR2(400) :=
+    ',text,language,style,color,angle,border,radius,opacity,size,lines,'
+    || 'texture,seed,strike,background,position,pages,';
+
+  -- a opção veio, e não é null
+  FUNCTION sts_tem(p_k IN VARCHAR2) RETURN BOOLEAN IS
+  BEGIN
+    RETURN p_options IS NOT NULL AND p_options.has(p_k)
+       AND NOT p_options.get(p_k).is_null;
+  END sts_tem;
+
+  -- o valor texto de uma opção; outro tipo é recusado com p_cod
+  FUNCTION sts_texto_de(p_k IN VARCHAR2, p_cod IN PLS_INTEGER) RETURN VARCHAR2 IS
+  BEGIN
+    IF NOT p_options.get(p_k).is_string THEN
+      raise_application_error(p_cod, 'Opção ' || p_k || ' tem de ser texto');
+    END IF;
+    RETURN p_options.get_string(p_k);
+  END sts_texto_de;
+
+  -- o valor numérico de uma opção, dentro de [p_min, p_max]
+  FUNCTION sts_numero_de(p_k IN VARCHAR2, p_min IN NUMBER, p_max IN NUMBER)
+    RETURN NUMBER IS
+    l_n NUMBER;
+  BEGIN
+    IF NOT p_options.get(p_k).is_number THEN
+      raise_application_error(-20914, 'Opção ' || p_k || ' tem de ser número');
+    END IF;
+    l_n := p_options.get_number(p_k);
+    IF l_n < p_min OR l_n > p_max THEN
+      raise_application_error(-20914, 'Opção ' || p_k || ' fora de '
+        || TO_CHAR(p_min, 'TM9', co_nls_num) || '..'
+        || TO_CHAR(p_max, 'TM9', co_nls_num) || ': '
+        || TO_CHAR(l_n, 'TM9', co_nls_num));
+    END IF;
+    RETURN l_n;
+  END sts_numero_de;
+
+  -- o valor true/false de uma opção
+  FUNCTION sts_logico_de(p_k IN VARCHAR2) RETURN BOOLEAN IS
+  BEGIN
+    IF NOT p_options.get(p_k).is_boolean THEN
+      raise_application_error(-20912, 'Opção ' || p_k
+        || ' tem de ser true ou false');
+    END IF;
+    RETURN p_options.get_boolean(p_k);
+  END sts_logico_de;
+
+  -- só WinAnsi: as fontes do carimbo são as core, como no resto do package
+  PROCEDURE sts_winansi(p_t IN VARCHAR2, p_cod IN PLS_INTEGER, p_o IN VARCHAR2) IS
+  BEGIN
+    FOR i IN 1 .. NVL(LENGTH(p_t), 0) LOOP
+      IF p_winansi_byte(SUBSTR(p_t, i, 1)) IS NULL THEN
+        raise_application_error(p_cod, p_o || ': caractere fora de WinAnsi '
+          || 'na posição ' || i);
+      END IF;
+    END LOOP;
+  END sts_winansi;
+BEGIN
+  -- ── status: português ou inglês ──────────────────────────────────────────
+  l_c.status := CASE l_st
+    WHEN 'APROVADO' THEN 'APROVADO'         WHEN 'APPROVED' THEN 'APROVADO'
+    WHEN 'REPROVADO' THEN 'REPROVADO'       WHEN 'REJECTED' THEN 'REPROVADO'
+    WHEN 'CANCELADO' THEN 'CANCELADO'       WHEN 'VOID' THEN 'CANCELADO'
+    WHEN 'CANCELLED' THEN 'CANCELADO'       WHEN 'CANCELED' THEN 'CANCELADO'
+    WHEN 'RASCUNHO' THEN 'RASCUNHO'         WHEN 'DRAFT' THEN 'RASCUNHO'
+    WHEN 'PAGO' THEN 'PAGO'                 WHEN 'PAID' THEN 'PAGO'
+    WHEN 'CONFIDENCIAL' THEN 'CONFIDENCIAL' WHEN 'CONFIDENTIAL' THEN 'CONFIDENCIAL'
+    WHEN 'VENCIDO' THEN 'VENCIDO'           WHEN 'EXPIRED' THEN 'VENCIDO'
+    WHEN 'PERSONALIZADO' THEN 'PERSONALIZADO' WHEN 'CUSTOM' THEN 'PERSONALIZADO'
+  END;
+  IF l_c.status IS NULL THEN
+    raise_application_error(-20910, 'Status desconhecido: ' || SUBSTR(p_status, 1, 40)
+      || '. Use APROVADO, REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, '
+      || 'VENCIDO ou PERSONALIZADO');
+  END IF;
+  l_en := l_st IN ('APPROVED', 'REJECTED', 'VOID', 'CANCELLED', 'CANCELED',
+                   'DRAFT', 'PAID', 'CONFIDENTIAL', 'EXPIRED', 'CUSTOM');
+
+  -- ── opção desconhecida ────────────────────────────────────────────────────
+  IF p_options IS NOT NULL THEN
+    l_chaves := p_options.get_keys;
+    IF l_chaves IS NOT NULL THEN
+      FOR i IN 1 .. l_chaves.COUNT LOOP
+        IF INSTR(co_chaves, ',' || l_chaves(i) || ',') = 0 THEN
+          raise_application_error(-20912, 'Opção desconhecida: '
+            || SUBSTR(l_chaves(i), 1, 40));
+        END IF;
+      END LOOP;
+    END IF;
+  END IF;
+  IF NOT p_carregado AND sts_tem('pages') THEN
+    raise_application_error(-20912, 'Opção pages só vale no AddStatusStamp: o '
+      || 'StatusStamp desenha na página corrente');
+  END IF;
+
+  -- ── idioma e texto ────────────────────────────────────────────────────────
+  l_lang := CASE WHEN sts_tem('language') THEN LOWER(sts_texto_de('language', -20912))
+                 WHEN l_en THEN 'en' ELSE 'pt-br' END;
+  IF l_lang NOT IN ('pt-br', 'en') THEN
+    raise_application_error(-20912, 'Opção language: use pt-BR ou en');
+  END IF;
+  l_en := l_lang = 'en';
+
+  IF sts_tem('text') THEN
+    l_texto := TRIM(sts_texto_de('text', -20911));
+  ELSIF l_c.status = 'PERSONALIZADO' THEN
+    raise_application_error(-20910, 'Status PERSONALIZADO exige a opção text');
+  ELSE
+    l_texto := CASE l_c.status
+      WHEN 'APROVADO'     THEN CASE WHEN l_en THEN 'APPROVED' ELSE 'APROVADO' END
+      WHEN 'REPROVADO'    THEN CASE WHEN l_en THEN 'REJECTED' ELSE 'REPROVADO' END
+      WHEN 'CANCELADO'    THEN CASE WHEN l_en THEN 'VOID' ELSE 'CANCELADO' END
+      WHEN 'RASCUNHO'     THEN CASE WHEN l_en THEN 'DRAFT' ELSE 'RASCUNHO' END
+      WHEN 'PAGO'         THEN CASE WHEN l_en THEN 'PAID' ELSE 'PAGO' END
+      WHEN 'CONFIDENCIAL' THEN CASE WHEN l_en THEN 'CONFIDENTIAL' ELSE 'CONFIDENCIAL' END
+      WHEN 'VENCIDO'      THEN CASE WHEN l_en THEN 'EXPIRED' ELSE 'VENCIDO' END
+    END;
+  END IF;
+  IF l_texto IS NULL OR LENGTH(l_texto) > 30 THEN
+    raise_application_error(-20911, 'Texto do carimbo vazio ou com mais de 30 '
+      || 'caracteres');
+  END IF;
+  sts_winansi(l_texto, -20911, 'Texto do carimbo');
+  l_c.texto := l_texto;
+
+  -- ── estilo, cor e acessórios: os padrões vêm do status ────────────────────
+  l_c.estilo := CASE l_c.status WHEN 'RASCUNHO' THEN 'faixa' ELSE 'carimbo' END;
+  IF sts_tem('style') THEN
+    l_v := LOWER(sts_texto_de('style', -20912));
+    l_c.estilo := CASE l_v WHEN 'carimbo' THEN 'carimbo' WHEN 'stamp' THEN 'carimbo'
+                           WHEN 'selo' THEN 'selo'       WHEN 'seal' THEN 'selo'
+                           WHEN 'faixa' THEN 'faixa'     WHEN 'band' THEN 'faixa' END;
+    IF l_c.estilo IS NULL THEN
+      raise_application_error(-20912, 'Opção style: use carimbo, selo ou faixa');
+    END IF;
+  END IF;
+
+  l_cor := CASE l_c.status
+             WHEN 'APROVADO' THEN '1E7B34' WHEN 'PAGO' THEN '1E7B34'
+             WHEN 'RASCUNHO' THEN '6B7280'
+             WHEN 'CONFIDENCIAL' THEN '1F4E9C' WHEN 'PERSONALIZADO' THEN '1F4E9C'
+             ELSE 'C62828' END;
+  IF sts_tem('color') THEN
+    l_cor := UPPER(LTRIM(sts_texto_de('color', -20913), '#'));
+    IF NOT REGEXP_LIKE(l_cor, '^[0-9A-F]{6}$') THEN
+      raise_application_error(-20913, 'Opção color: use hexadecimal RRGGBB, '
+        || 'como 1E7B34');
+    END IF;
+  END IF;
+  l_c.r := TO_NUMBER(SUBSTR(l_cor, 1, 2), 'XX') / 255;
+  l_c.g := TO_NUMBER(SUBSTR(l_cor, 3, 2), 'XX') / 255;
+  l_c.b := TO_NUMBER(SUBSTR(l_cor, 5, 2), 'XX') / 255;
+
+  IF sts_tem('angle') THEN
+    l_c.angulo := sts_numero_de('angle', -90, 90);
+  END IF;
+
+  l_c.borda := CASE l_c.estilo WHEN 'faixa' THEN 'simples' ELSE 'dupla' END;
+  IF sts_tem('border') THEN
+    l_v := LOWER(sts_texto_de('border', -20912));
+    l_c.borda := CASE l_v WHEN 'simples' THEN 'simples' WHEN 'single' THEN 'simples'
+                          WHEN 'dupla' THEN 'dupla'     WHEN 'double' THEN 'dupla'
+                          WHEN 'tracejada' THEN 'tracejada' WHEN 'dashed' THEN 'tracejada'
+                          WHEN 'nenhuma' THEN 'nenhuma' WHEN 'none' THEN 'nenhuma' END;
+    IF l_c.borda IS NULL THEN
+      raise_application_error(-20912, 'Opção border: use simples, dupla, '
+        || 'tracejada ou nenhuma');
+    END IF;
+  END IF;
+
+  l_c.raio := CASE WHEN sts_tem('radius') THEN sts_numero_de('radius', 0, 40) ELSE 8 END;
+  l_c.opac := CASE WHEN sts_tem('opacity') THEN sts_numero_de('opacity', 0.05, 1)
+                   WHEN l_c.estilo = 'faixa' THEN 0.18 ELSE 0.85 END;
+  IF sts_tem('size') THEN
+    l_c.tamanho := CASE l_c.estilo
+                     WHEN 'selo' THEN sts_numero_de('size', 8, 60)
+                     WHEN 'faixa' THEN sts_numero_de('size', 20, 300)
+                     ELSE sts_numero_de('size', 10, 120) END;
+  END IF;
+
+  l_c.textura := CASE WHEN sts_tem('texture') THEN sts_logico_de('texture')
+                      ELSE l_c.status = 'CANCELADO' END;
+  l_c.riscado := CASE WHEN sts_tem('strike') THEN sts_logico_de('strike')
+                      ELSE l_c.status = 'CANCELADO' END;
+  l_c.fundo   := CASE WHEN sts_tem('background') THEN sts_logico_de('background')
+                      ELSE FALSE END;
+  IF sts_tem('seed') THEN
+    l_c.semente := TRUNC(sts_numero_de('seed', 0, 2147483646));
+  END IF;
+
+  -- ── linhas de apoio ───────────────────────────────────────────────────────
+  IF sts_tem('lines') THEN
+    l_el := p_options.get('lines');
+    IF NOT l_el.is_array THEN
+      raise_application_error(-20915, 'Opção lines tem de ser uma lista de textos');
+    END IF;
+    l_arr := TREAT(l_el AS JSON_ARRAY_T);
+    IF l_arr.get_size > CASE WHEN l_c.estilo = 'selo' THEN 2 ELSE 3 END THEN
+      raise_application_error(-20915, 'Opção lines: no máximo '
+        || CASE WHEN l_c.estilo = 'selo' THEN '2 linhas no selo' ELSE '3 linhas' END);
+    END IF;
+    FOR i IN 0 .. l_arr.get_size - 1 LOOP
+      IF NOT l_arr.get(i).is_string THEN
+        raise_application_error(-20915, 'Opção lines: a linha ' || (i + 1)
+          || ' não é texto');
+      END IF;
+      l_v := TRIM(l_arr.get_string(i));
+      IF l_v IS NULL OR LENGTH(l_v) > 60 THEN
+        raise_application_error(-20915, 'Opção lines: a linha ' || (i + 1)
+          || ' está vazia ou tem mais de 60 caracteres');
+      END IF;
+      sts_winansi(l_v, -20915, 'Linha ' || (i + 1));
+      l_c.linhas(i + 1) := l_v;
+    END LOOP;
+  END IF;
+
+  -- ── posição ───────────────────────────────────────────────────────────────
+  l_c.pos := 'centro';
+  IF sts_tem('position') THEN
+    l_el := p_options.get('position');
+    IF l_el.is_object THEN
+      l_obj := TREAT(l_el AS JSON_OBJECT_T);
+      IF NOT (l_obj.has('x') AND l_obj.has('y'))
+         OR NOT l_obj.get('x').is_number OR NOT l_obj.get('y').is_number THEN
+        raise_application_error(-20912, 'Opção position: {x, y} em mm, '
+          || 'os dois números');
+      END IF;
+      l_c.pos   := 'XY';
+      l_c.pos_x := l_obj.get_number('x');
+      l_c.pos_y := l_obj.get_number('y');
+      IF l_c.pos_x < 0 OR l_c.pos_y < 0 THEN
+        raise_application_error(-20918, 'Opção position: x e y não podem ser '
+          || 'negativos');
+      END IF;
+    ELSIF l_el.is_string THEN
+      l_v := LOWER(p_options.get_string('position'));
+      l_c.pos := CASE l_v
+        WHEN 'centro' THEN 'centro'               WHEN 'center' THEN 'centro'
+        WHEN 'topo-direita' THEN 'topo-direita'   WHEN 'top-right' THEN 'topo-direita'
+        WHEN 'topo-esquerda' THEN 'topo-esquerda' WHEN 'top-left' THEN 'topo-esquerda'
+        WHEN 'base-direita' THEN 'base-direita'   WHEN 'bottom-right' THEN 'base-direita'
+        WHEN 'base-esquerda' THEN 'base-esquerda' WHEN 'bottom-left' THEN 'base-esquerda'
+      END;
+      IF l_c.pos IS NULL THEN
+        raise_application_error(-20912, 'Opção position: use centro, '
+          || 'topo-direita, topo-esquerda, base-direita, base-esquerda ou {x, y}');
+      END IF;
+    ELSE
+      raise_application_error(-20912, 'Opção position: texto ou {x, y}');
+    END IF;
+  END IF;
+
+  -- ── páginas: só no PDF carregado ──────────────────────────────────────────
+  IF p_carregado THEN
+    l_v := 'ALL';
+    IF sts_tem('pages') THEN
+      l_v := sts_texto_de('pages', -20912);
+    END IF;
+    l_c.paginas := parse_page_range(l_v, g_loaded_page_count);
+  END IF;
+  RETURN l_c;
+END sts_config;
+
+--------------------------------------------------------------------------------
+-- StatusStamp: o carimbo na página corrente do documento em geração
+--
+-- As fontes são registradas pelo SetFont, que é quem dá o nome /Fn do recurso;
+-- tudo acontece dentro de q ... Q, e o Q devolve ao fluxo a fonte, as cores e
+-- a espessura de antes. As variáveis do package que o SetFont mexeu voltam à
+-- mão, para o próximo Cell não achar que a fonte mudou.
+--------------------------------------------------------------------------------
+PROCEDURE StatusStamp(p_status  IN VARCHAR2,
+                      p_options IN JSON_OBJECT_T DEFAULT NULL) IS
+  l_c     sts_cfg;
+  l_fam   word := FontFamily;
+  l_est   word := FontStyle;
+  l_pt    NUMBER := FontSizePt;
+  l_fs    NUMBER := FontSize;
+  l_cf    recFont := CurrentFont;
+  l_fb    VARCHAR2(20);
+  l_fr    VARCHAR2(20);
+  l_opcs  tn;
+  l_ops   VARCHAR2(32767);
+BEGIN
+  IF NVL(page, 0) = 0 OR NVL(state, 0) <> 2 THEN
+    raise_application_error(-20916, 'StatusStamp sem página aberta: chame '
+      || 'AddPage antes');
+  END IF;
+  l_c := sts_config(p_status, p_options, FALSE);
+
+  p_out('q');
+  SetFont('helvetica', 'B', 12);
+  l_fb := 'F' || CurrentFont.i;
+  SetFont('helvetica', '', 12);
+  l_fr := 'F' || CurrentFont.i;
+  l_ops := sts_desenho(l_c, wPt, hPt, 0, wPt, hPt, l_fb, l_fr);
+  p_out(l_ops);
+  p_out('Q');
+
+  FontFamily  := l_fam;
+  FontStyle   := l_est;
+  FontSizePt  := l_pt;
+  FontSize    := l_fs;
+  CurrentFont := l_cf;
+  IF l_pt IS NOT NULL THEN
+    update_line_spacing;
+  END IF;
+
+  l_opcs := sts_opacidades(l_c);
+  FOR o IN 1 .. l_opcs.COUNT LOOP
+    g_sts_gs(ROUND(LEAST(GREATEST(l_opcs(o), 0), 1) * 100)) := TRUE;
+  END LOOP;
+  log_message(3, 'StatusStamp: ' || l_c.status || ' (' || l_c.estilo
+              || ') na página ' || page);
+END StatusStamp;
+
+--------------------------------------------------------------------------------
+-- AddStatusStamp
+--
+-- Só valida e guarda: a configuração normalizada vai para g_sts, e quem
+-- desenha é o OutputModifiedPDF, página a página, depois dos overlays. A
+-- faixa de páginas é interpretada aqui, contra o PDF carregado agora.
+--------------------------------------------------------------------------------
+PROCEDURE AddStatusStamp(p_status  IN VARCHAR2,
+                         p_options IN JSON_OBJECT_T DEFAULT NULL) IS
+BEGIN
+  IF g_loaded_pdf IS NULL THEN
+    raise_application_error(-20916, 'AddStatusStamp sem PDF carregado: chame '
+      || 'LoadPDF antes');
+  END IF;
+  g_sts(NVL(g_sts.LAST, 0) + 1) := sts_config(p_status, p_options, TRUE);
+  g_pdf_modified := TRUE;
+  log_message(3, 'AddStatusStamp: ' || g_sts(g_sts.LAST).status
+              || ' nas páginas ' || g_sts(g_sts.LAST).paginas);
+END AddStatusStamp;
 
 END PL_FPDF;
 /

@@ -273,6 +273,29 @@ l_res := PL_FPDF.VerifyStamp(l_carimbado, l_chave);
 DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));
 ```
 
+### E o estado do documento: o carimbo de status
+
+<p align="center">
+  <img src="site/assets/exemplo-status.png" alt="Quatro páginas: pedido de compra com carimbo verde APROVADO, minuta com faixa diagonal RASCUNHO, laudo com selo circular CONFERIDO e nota de débito com carimbo vermelho CANCELADO e um X" width="560">
+</p>
+
+<p align="center"><sub>
+  Saída real do <code>examples/carimbo_status.sql</code>: as três primeiras
+  páginas carimbadas na geração, a quarta cancelada depois de emitida.
+</sub></p>
+
+`StatusStamp` desenha aprovado, pago, cancelado, rascunho ou confidencial na
+página que está sendo gerada; `AddStatusStamp` faz o mesmo num PDF já emitido.
+Estilos carimbo, selo circular e faixa diagonal, com cor, ângulo, linhas de
+apoio e desgaste de tinta. Se o documento também leva o carimbo de
+integridade, o status vem antes.
+
+```sql
+PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
+  '{"position": "topo-direita", "lines": ["17/12/2026 14:32", "por Diretoria Financeira"]}'));
+PL_FPDF.StatusStamp('RASCUNHO');   -- faixa diagonal cinza, quase transparente
+```
+
 ---
 
 Manipular PDFs existentes, mesclar, dividir, criptografar, QR Code, marca d'água e

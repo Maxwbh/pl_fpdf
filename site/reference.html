@@ -344,6 +344,10 @@
 <li><a href="#verifystamp">VerifyStamp</a></li>
 <li><a href="#getstampinfo">GetStampInfo</a></li>
 </ul></div>
+<div class="side-group"><h4>Carimbo de status</h4><ul>
+<li><a href="#statusstamp">StatusStamp</a></li>
+<li><a href="#addstatusstamp">AddStatusStamp</a></li>
+</ul></div>
 <div class="side-group"><h4>Diagnóstico e utilidades</h4><ul>
 <li><a href="#debugdisabled">DebugDisabled</a></li>
 <li><a href="#debugenabled">DebugEnabled</a></li>
@@ -2663,6 +2667,69 @@ INSERT <span class="k">INTO</span> documento_emitido (original_sha256, final_sha
 VALUES (l_info.get_string(<span class="s">&#x27;original_sha256&#x27;</span>),
         l_info.get_string(<span class="s">&#x27;final_sha256&#x27;</span>), l_info.get_string(<span class="s">&#x27;issued_at&#x27;</span>));</pre></div>
 <p class="see"><b>Veja também:</b> <a href="#stamppdf">StampPDF</a>, <a href="#verifystamp">VerifyStamp</a></p>
+</article>
+<h2 class="grp" id="grp-status">Carimbo de status</h2>
+<article class="api" id="statusstamp">
+<h3>StatusStamp <span class="kind">Procedure</span><a class="anchor" href="#statusstamp" aria-label="Link permanente para StatusStamp">#</a></h3>
+<p class="d">Carimbo de status na página corrente do documento em geração: APROVADO, REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO ou PERSONALIZADO (os nomes em inglês também valem). Desenhado no conteúdo da página, com moldura, ângulo livre e opacidade; cada status já traz cor, estilo e texto em pt-BR e em inglês. Fonte, cores e espessura de linha voltam ao que eram.</p>
+<p class="since">Desde a versão <b>3.5.0</b> <span class="novo">— só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável</span></p>
+<h4>Sintaxe</h4>
+<div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.StatusStamp(
+    p_status  <span class="k">VARCHAR2</span>,
+    p_options JSON_OBJECT_T <span class="k">DEFAULT</span> <span class="k">NULL</span>);</pre></div>
+<h4>Parâmetros</h4><div class="tbl"><table><thead><tr><th>Parâmetro</th><th>Tipo</th><th>Padrão</th><th>Descrição</th></tr></thead><tbody>
+<tr><td class="pname">p_status</td><td class="ptype">VARCHAR2</td><td>—</td><td>o status; em inglês (APPROVED, VOID, DRAFT...), o texto sai em inglês</td></tr>
+<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>aparência e posição, em JSON; NULL para os padrões. Chaves: text (até 30 caracteres), language (&#x27;pt-BR&#x27; ou &#x27;en&#x27;), style (&#x27;carimbo&#x27;, &#x27;selo&#x27; ou &#x27;faixa&#x27;), color (&#x27;RRGGBB&#x27;), angle (-90..90), border (&#x27;simples&#x27;, &#x27;dupla&#x27;, &#x27;tracejada&#x27; ou &#x27;nenhuma&#x27;), radius (0..40 pt), opacity (0.05..1), size (corpo do título), lines (até 3 textos; 2 no selo), texture e seed (desgaste reprodutível), strike (X de canto a canto), background (fundo branco), position (&#x27;centro&#x27;, &#x27;topo-direita&#x27;, &#x27;topo-esquerda&#x27;, &#x27;base-direita&#x27;, &#x27;base-esquerda&#x27; ou {x, y}: o centro do carimbo, em mm a partir do canto superior esquerdo)</td></tr>
+</tbody></table></div>
+<h4>Erros</h4><div class="tbl"><table><thead><tr><th>Código</th><th>Quando</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20910</td><td>status desconhecido, ou PERSONALIZADO sem text</td></tr>
+<tr><td class="pname">ORA-20911</td><td>texto vazio, com mais de 30 caracteres ou fora de WinAnsi</td></tr>
+<tr><td class="pname">ORA-20912</td><td>opção desconhecida, de tipo errado ou com valor fora da lista</td></tr>
+<tr><td class="pname">ORA-20913</td><td>cor fora do formato RRGGBB</td></tr>
+<tr><td class="pname">ORA-20914</td><td>ângulo, raio, opacidade, corpo ou semente fora da faixa</td></tr>
+<tr><td class="pname">ORA-20915</td><td>linhas de apoio demais, vazias, longas ou fora de WinAnsi</td></tr>
+<tr><td class="pname">ORA-20916</td><td>sem página aberta, ou sem PDF carregado no AddStatusStamp</td></tr>
+<tr><td class="pname">ORA-20918</td><td>centro do carimbo fora da página</td></tr>
+</tbody></table></div>
+<h4>Exemplo</h4><div class="code"><pre>PL_FPDF.AddPage;
+<span class="c">-- verde, inclinado, com a data e quem aprovou</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;APROVADO&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;position&quot;: &quot;topo-direita&quot;,&#x27;</span>
+  || <span class="s">&#x27; &quot;lines&quot;: [&quot;&#x27;</span> || TO_CHAR(SYSDATE, <span class="s">&#x27;DD/MM/YYYY HH24:MI&#x27;</span>) || <span class="s">&#x27;&quot;,&#x27;</span>
+  || <span class="s">&#x27; &quot;por &#x27;</span> || l_usuario || <span class="s">&#x27;&quot;]}&#x27;</span>));
+<span class="c">-- rascunho: faixa na diagonal, cinza e quase transparente</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;RASCUNHO&#x27;</span>);</pre></div>
+<p class="see"><b>Veja também:</b> <a href="#addstatusstamp">AddStatusStamp</a>, <a href="#stamppdf">StampPDF</a>, <a href="#addwatermark">AddWatermark</a></p>
+</article>
+<article class="api" id="addstatusstamp">
+<h3>AddStatusStamp <span class="kind">Procedure</span><a class="anchor" href="#addstatusstamp" aria-label="Link permanente para AddStatusStamp">#</a></h3>
+<p class="d">Carimbo de status sobre o PDF carregado: as mesmas opções do StatusStamp, mais pages (&#x27;ALL&#x27;, &#x27;1-5&#x27;, &#x27;1,3,5&#x27;). Desenhado pelo OutputModifiedPDF por cima da marca d&#x27;água e dos overlays, na orientação de leitura mesmo em página com /Rotate. Para usar com o carimbo de integridade, carimbe o status antes do StampPDF.</p>
+<p class="since">Desde a versão <b>3.5.0</b> <span class="novo">— só na 3.5.0, ainda candidata — não existe na 3.4.0, a estável</span></p>
+<h4>Sintaxe</h4>
+<div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.AddStatusStamp(
+    p_status  <span class="k">VARCHAR2</span>,
+    p_options JSON_OBJECT_T <span class="k">DEFAULT</span> <span class="k">NULL</span>);</pre></div>
+<h4>Parâmetros</h4><div class="tbl"><table><thead><tr><th>Parâmetro</th><th>Tipo</th><th>Padrão</th><th>Descrição</th></tr></thead><tbody>
+<tr><td class="pname">p_status</td><td class="ptype">VARCHAR2</td><td>—</td><td>o status, como no StatusStamp</td></tr>
+<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>as opções do StatusStamp, mais pages; NULL para os padrões</td></tr>
+</tbody></table></div>
+<h4>Erros</h4><div class="tbl"><table><thead><tr><th>Código</th><th>Quando</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20910</td><td>status desconhecido, ou PERSONALIZADO sem text</td></tr>
+<tr><td class="pname">ORA-20911</td><td>texto vazio, com mais de 30 caracteres ou fora de WinAnsi</td></tr>
+<tr><td class="pname">ORA-20912</td><td>opção desconhecida, de tipo errado ou com valor fora da lista</td></tr>
+<tr><td class="pname">ORA-20913</td><td>cor fora do formato RRGGBB</td></tr>
+<tr><td class="pname">ORA-20914</td><td>ângulo, raio, opacidade, corpo ou semente fora da faixa</td></tr>
+<tr><td class="pname">ORA-20915</td><td>linhas de apoio demais, vazias, longas ou fora de WinAnsi</td></tr>
+<tr><td class="pname">ORA-20916</td><td>nenhum PDF carregado -- chame LoadPDF antes</td></tr>
+<tr><td class="pname">ORA-20917</td><td>desenho de uma página acima de 32 KB, no OutputModifiedPDF</td></tr>
+<tr><td class="pname">ORA-20918</td><td>centro do carimbo fora da página, no OutputModifiedPDF</td></tr>
+</tbody></table></div>
+<h4>Exemplo</h4><div class="code"><pre>PL_FPDF.LoadPDF(l_pdf);
+<span class="c">-- cancelado: vermelho, desgastado e riscado, com o motivo</span>
+PL_FPDF.AddStatusStamp(<span class="s">&#x27;CANCELADO&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;lines&quot;: [&quot;emitido em duplicidade&quot;], &quot;pages&quot;: &quot;1&quot;}&#x27;</span>));
+l_cancelado := PL_FPDF.OutputModifiedPDF();</pre></div>
+<p class="see"><b>Veja também:</b> <a href="#statusstamp">StatusStamp</a>, <a href="#outputmodifiedpdf">OutputModifiedPDF</a>, <a href="#addwatermark">AddWatermark</a></p>
 </article>
 <h2 class="grp" id="grp-diag">Diagnóstico e utilidades</h2>
 <article class="api" id="debugdisabled">

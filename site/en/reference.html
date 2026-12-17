@@ -344,6 +344,10 @@
 <li><a href="#verifystamp">VerifyStamp</a></li>
 <li><a href="#getstampinfo">GetStampInfo</a></li>
 </ul></div>
+<div class="side-group"><h4>Status stamp</h4><ul>
+<li><a href="#statusstamp">StatusStamp</a></li>
+<li><a href="#addstatusstamp">AddStatusStamp</a></li>
+</ul></div>
 <div class="side-group"><h4>Diagnostics and utilities</h4><ul>
 <li><a href="#debugdisabled">DebugDisabled</a></li>
 <li><a href="#debugenabled">DebugEnabled</a></li>
@@ -2663,6 +2667,69 @@ INSERT <span class="k">INTO</span> documento_emitido (original_sha256, final_sha
 VALUES (l_info.get_string(<span class="s">&#x27;original_sha256&#x27;</span>),
         l_info.get_string(<span class="s">&#x27;final_sha256&#x27;</span>), l_info.get_string(<span class="s">&#x27;issued_at&#x27;</span>));</pre></div>
 <p class="see"><b>See also:</b> <a href="#stamppdf">StampPDF</a>, <a href="#verifystamp">VerifyStamp</a></p>
+</article>
+<h2 class="grp" id="grp-status">Status stamp</h2>
+<article class="api" id="statusstamp">
+<h3>StatusStamp <span class="kind">Procedure</span><a class="anchor" href="#statusstamp" aria-label="Permanent link to StatusStamp">#</a></h3>
+<p class="d">Status stamp on the current page of the document being built: APROVADO, REPROVADO, CANCELADO, RASCUNHO, PAGO, CONFIDENCIAL, VENCIDO or PERSONALIZADO (the English names work too: APPROVED, REJECTED, VOID, DRAFT, PAID, CONFIDENTIAL, EXPIRED, CUSTOM). Drawn in the page content, with a frame, any angle and opacity; each status brings its own colour, style and text in pt-BR and English. Font, colours and line width go back to what they were.</p>
+<p class="since">Since version <b>3.5.0</b> <span class="novo">— only in 3.5.0, still a candidate — not in 3.4.0, the stable one</span></p>
+<h4>Syntax</h4>
+<div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.StatusStamp(
+    p_status  <span class="k">VARCHAR2</span>,
+    p_options JSON_OBJECT_T <span class="k">DEFAULT</span> <span class="k">NULL</span>);</pre></div>
+<h4>Parameters</h4><div class="tbl"><table><thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead><tbody>
+<tr><td class="pname">p_status</td><td class="ptype">VARCHAR2</td><td>—</td><td>The status; in English (APPROVED, VOID, DRAFT...), the text comes out in English</td></tr>
+<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>Appearance and position, as JSON; NULL for the defaults. Keys: text (up to 30 characters), language (&#x27;pt-BR&#x27; or &#x27;en&#x27;), style (&#x27;carimbo&#x27;/&#x27;stamp&#x27;, &#x27;selo&#x27;/&#x27;seal&#x27; or &#x27;faixa&#x27;/&#x27;band&#x27;), color (&#x27;RRGGBB&#x27;), angle (-90..90), border (&#x27;simples&#x27;/&#x27;single&#x27;, &#x27;dupla&#x27;/&#x27;double&#x27;, &#x27;tracejada&#x27;/&#x27;dashed&#x27; or &#x27;nenhuma&#x27;/&#x27;none&#x27;), radius (0..40 pt), opacity (0.05..1), size (title size), lines (up to 3 texts; 2 on the seal), texture and seed (reproducible wear), strike (corner-to-corner X), background (white backing), position (&#x27;centro&#x27;/&#x27;center&#x27;, &#x27;topo-direita&#x27;/&#x27;top-right&#x27;, &#x27;topo-esquerda&#x27;/&#x27;top-left&#x27;, &#x27;base-direita&#x27;/&#x27;bottom-right&#x27;, &#x27;base-esquerda&#x27;/&#x27;bottom-left&#x27; or {x, y}: the centre of the stamp, in mm from the top-left corner)</td></tr>
+</tbody></table></div>
+<h4>Errors</h4><div class="tbl"><table><thead><tr><th>Code</th><th>When</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20910</td><td>unknown status, or PERSONALIZADO without text</td></tr>
+<tr><td class="pname">ORA-20911</td><td>empty text, longer than 30 characters or outside WinAnsi</td></tr>
+<tr><td class="pname">ORA-20912</td><td>unknown option, of the wrong type or with a value outside the list</td></tr>
+<tr><td class="pname">ORA-20913</td><td>colour not in RRGGBB format</td></tr>
+<tr><td class="pname">ORA-20914</td><td>angle, radius, opacity, size or seed out of range</td></tr>
+<tr><td class="pname">ORA-20915</td><td>too many supporting lines, or an empty, long or non-WinAnsi one</td></tr>
+<tr><td class="pname">ORA-20916</td><td>no open page, or no PDF loaded for AddStatusStamp</td></tr>
+<tr><td class="pname">ORA-20918</td><td>stamp centre outside the page</td></tr>
+</tbody></table></div>
+<h4>Example</h4><div class="code"><pre>PL_FPDF.AddPage;
+<span class="c">-- green, tilted, with the date and who approved it</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;APPROVED&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;position&quot;: &quot;top-right&quot;,&#x27;</span>
+  || <span class="s">&#x27; &quot;lines&quot;: [&quot;&#x27;</span> || TO_CHAR(SYSDATE, <span class="s">&#x27;DD/MM/YYYY HH24:MI&#x27;</span>) || <span class="s">&#x27;&quot;,&#x27;</span>
+  || <span class="s">&#x27; &quot;by &#x27;</span> || l_user || <span class="s">&#x27;&quot;]}&#x27;</span>));
+<span class="c">-- draft: a diagonal band, grey and almost transparent</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;DRAFT&#x27;</span>);</pre></div>
+<p class="see"><b>See also:</b> <a href="#addstatusstamp">AddStatusStamp</a>, <a href="#stamppdf">StampPDF</a>, <a href="#addwatermark">AddWatermark</a></p>
+</article>
+<article class="api" id="addstatusstamp">
+<h3>AddStatusStamp <span class="kind">Procedure</span><a class="anchor" href="#addstatusstamp" aria-label="Permanent link to AddStatusStamp">#</a></h3>
+<p class="d">Status stamp over the loaded PDF: the same options as StatusStamp, plus pages (&#x27;ALL&#x27;, &#x27;1-5&#x27;, &#x27;1,3,5&#x27;). Drawn by OutputModifiedPDF on top of the watermark and the overlays, upright in reading orientation even on a page with /Rotate. To use it with the integrity stamp, apply the status before StampPDF.</p>
+<p class="since">Since version <b>3.5.0</b> <span class="novo">— only in 3.5.0, still a candidate — not in 3.4.0, the stable one</span></p>
+<h4>Syntax</h4>
+<div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.AddStatusStamp(
+    p_status  <span class="k">VARCHAR2</span>,
+    p_options JSON_OBJECT_T <span class="k">DEFAULT</span> <span class="k">NULL</span>);</pre></div>
+<h4>Parameters</h4><div class="tbl"><table><thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Description</th></tr></thead><tbody>
+<tr><td class="pname">p_status</td><td class="ptype">VARCHAR2</td><td>—</td><td>The status, as in StatusStamp</td></tr>
+<tr><td class="pname">p_options</td><td class="ptype">JSON_OBJECT_T</td><td><code>NULL</code></td><td>The StatusStamp options, plus pages; NULL for the defaults</td></tr>
+</tbody></table></div>
+<h4>Errors</h4><div class="tbl"><table><thead><tr><th>Code</th><th>When</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20910</td><td>unknown status, or PERSONALIZADO without text</td></tr>
+<tr><td class="pname">ORA-20911</td><td>empty text, longer than 30 characters or outside WinAnsi</td></tr>
+<tr><td class="pname">ORA-20912</td><td>unknown option, of the wrong type or with a value outside the list</td></tr>
+<tr><td class="pname">ORA-20913</td><td>colour not in RRGGBB format</td></tr>
+<tr><td class="pname">ORA-20914</td><td>angle, radius, opacity, size or seed out of range</td></tr>
+<tr><td class="pname">ORA-20915</td><td>too many supporting lines, or an empty, long or non-WinAnsi one</td></tr>
+<tr><td class="pname">ORA-20916</td><td>no PDF loaded -- call LoadPDF first</td></tr>
+<tr><td class="pname">ORA-20917</td><td>drawing of one page above 32 KB, in OutputModifiedPDF</td></tr>
+<tr><td class="pname">ORA-20918</td><td>stamp centre outside the page, in OutputModifiedPDF</td></tr>
+</tbody></table></div>
+<h4>Example</h4><div class="code"><pre>PL_FPDF.LoadPDF(l_pdf);
+<span class="c">-- void: red, worn and crossed out, with the reason</span>
+PL_FPDF.AddStatusStamp(<span class="s">&#x27;VOID&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;lines&quot;: [&quot;issued twice&quot;], &quot;pages&quot;: &quot;1&quot;}&#x27;</span>));
+l_void := PL_FPDF.OutputModifiedPDF();</pre></div>
+<p class="see"><b>See also:</b> <a href="#statusstamp">StatusStamp</a>, <a href="#outputmodifiedpdf">OutputModifiedPDF</a>, <a href="#addwatermark">AddWatermark</a></p>
 </article>
 <h2 class="grp" id="grp-diag">Diagnostics and utilities</h2>
 <article class="api" id="debugdisabled">

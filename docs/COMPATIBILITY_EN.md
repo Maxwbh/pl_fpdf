@@ -136,6 +136,7 @@ Each set below is a file in `dev/tests/`, and all of them passed on 3.4.0, on
 | Reading PDF | `test_leitura_pdf`, `test_leitura_paginas` |
 | Encryption | `test_seguranca` |
 | Integrity stamp | `test_carimbo` |
+| Status stamp | `test_status_stamp` |
 | Metadata | `test_metadados_config` |
 | Regressions | `test_regressoes_revisao` |
 

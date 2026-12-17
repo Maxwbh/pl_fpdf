@@ -196,6 +196,7 @@
     <a href="#multi"><span class="n">13</span> Merge / Split</a>
     <a href="#seguranca"><span class="n">14</span> Segurança</a>
     <a href="#carimbo"><span class="n">15</span> Carimbo</a>
+    <a href="#status"><span class="n">16</span> Status</a>
   </div>
 
   <p class="note"><b>Como passar parâmetros:</b> toda API aceita notação posicional
@@ -522,6 +523,38 @@ l_res := PL_FPDF.VerifyStamp(l_recebido, l_chave, <span class="s">&#x27;B&#x27;<
   recalcula e regera o carimbo. O nível B detecta adulteração por quem não tem a chave, mas não
   atesta autoria perante terceiros. Assinatura com certificado (PAdES, ICP-Brasil) é outra coisa,
   e o carimbo recusa PDF já assinado — acrescentar uma revisão depois da assinatura a invalidaria.</p>
+</section>
+
+<section id="status">
+  <h2><span class="n">16</span> Carimbo de status</h2>
+  <p class="desc">Marca o estado do documento como um carimbo de borracha: <code>APROVADO</code>,
+  <code>CANCELADO</code>, <code>RASCUNHO</code>, <code>PAGO</code>, <code>REPROVADO</code>,
+  <code>CONFIDENCIAL</code>, <code>VENCIDO</code> ou texto próprio. Três estilos — carimbo com
+  moldura, selo circular e faixa diagonal —, com ângulo livre, cor, opacidade, linhas de data e
+  responsável, desgaste de tinta reprodutível e X de cancelamento.</p>
+  <div class="tbl"><table><thead><tr><th>API</th><th>O que faz</th></tr></thead><tbody>
+    <tr><td><a href="reference.html#statusstamp">StatusStamp</a>(status, opções)</td><td>Na página corrente do documento em geração. Fonte, cores e espessura voltam ao que eram</td></tr>
+    <tr><td><a href="reference.html#addstatusstamp">AddStatusStamp</a>(status, opções)</td><td>Sobre o PDF carregado, nas páginas de <code>pages</code>; desenhado pelo <code>OutputModifiedPDF</code>, de pé mesmo em página girada</td></tr>
+  </tbody></table></div>
+<div class="window"><div class="win-bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="win-t">status.sql</span></div>
+<pre><span class="c">-- aprovado: verde, inclinado, no canto, com data e responsável</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;APROVADO&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;position&quot;: &quot;topo-direita&quot;,&#x27;</span>
+  || <span class="s">&#x27; &quot;lines&quot;: [&quot;17/12/2026 14:32&quot;, &quot;por Diretoria Financeira&quot;]}&#x27;</span>));
+
+<span class="c">-- rascunho: faixa diagonal cinza, quase transparente</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;RASCUNHO&#x27;</span>);
+
+<span class="c">-- cancelar um PDF já emitido: desgaste e X saem por padrão</span>
+PL_FPDF.LoadPDF(l_emitido);
+PL_FPDF.AddStatusStamp(<span class="s">&#x27;CANCELADO&#x27;</span>, JSON_OBJECT_T(
+  <span class="s">&#x27;{&quot;lines&quot;: [&quot;emitido em duplicidade&quot;]}&#x27;</span>));
+l_cancelado := PL_FPDF.OutputModifiedPDF();</pre></div>
+  <p class="note"><b>Com o carimbo de integridade, o status vem antes.</b> Carimbe o status e depois
+  chame o <code>StampPDF</code>: o <code>VerifyStamp</code> confere o documento com o status. Status
+  posto num PDF já carimbado gera documento novo, e o carimbo de integridade do original deixa
+  de valer para ele. Opções e exemplos no
+  <a href="https://github.com/Maxwbh/pl_fpdf/blob/master/docs/DOCUMENTATION.md#17-carimbo-de-status">guia do carimbo de status</a>.</p>
 </section>
 
 
