@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Não lançado]
+
+### Corrigido
+- Título, autor, assunto, palavras-chave e criador com acento iam para o `/Info` no charset do banco: o leitor mostrava `Ã³` no lugar de `ó`, e cada acento deslocava em um byte a xref, a ponto de o `StampPDF` recusar o próprio PDF. Texto com caractere fora do ASCII sai em UTF-16BE com BOM; texto só ASCII não muda ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19))
+- A URI de um `Link` com acento sai com `%XX` dos bytes UTF-8, e não mais crua
+
+---
+
 ## [3.4.0] - 2026-11-07
 
 ### Corrigido

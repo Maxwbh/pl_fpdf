@@ -1745,13 +1745,65 @@ begin
   return replace(replace(replace(p_txt, '\', '\\'), '(', '\('), ')', '\)');
 end p_escapa_pdf;
 
--- p_textstring: um texto pronto para ir entre parênteses num objeto PDF.
+-- p_so_ascii: TRUE quando todo caractere do texto é ASCII (0 a 127). O ASCII()
+-- de um caractere multibyte devolve o código dele inteiro no charset do banco,
+-- sempre acima de 127; num banco de um byte, o acento também passa de 127.
+function p_so_ascii(pstr in varchar2) return boolean is
+begin
+  for i in 1 .. nvl(length(pstr), 0) loop
+    if ascii(substr(pstr, i, 1)) > 127 then
+      return false;
+    end if;
+  end loop;
+  return true;
+end p_so_ascii;
+
+-- p_textstring: uma text string do PDF (ISO 32000-1, 7.9.2.2), como o /Info a
+-- guarda. Texto todo ASCII vai literal, entre parênteses e com escape. Com
+-- qualquer outro caractere, vai em UTF-16BE com o BOM FE FF, numa string
+-- hexadecimal.
+--
+-- Antes ia sempre literal, no charset do banco: em AL32UTF8 o "ó" chegava ao
+-- arquivo como os dois bytes C3 B3, que o leitor lê em PDFDocEncoding como
+-- "Ã³". E pior: o documento é montado num CLOB, e o offset de cada objeto é
+-- contado em CARACTERES; cada acento no /Info deslocava em um byte todos os
+-- objetos seguintes e o startxref. Leitor tolerante reconstrói a xref em
+-- silêncio; o StampPDF recusava o arquivo (issue #19). A string hexadecimal é
+-- ASCII: um caractere por byte, e o offset volta a valer.
 function p_textstring(pstr in varchar2) return varchar2 is
 begin
-	-- Format a text string
-  -- passa pelo UTF8ToPDFString: e ele que escapa parêntese e barra invertida
-	return '(' || UTF8ToPDFString(pstr, true) || ')';
+  if p_so_ascii(pstr) then
+    -- passa pelo UTF8ToPDFString: e ele que escapa parêntese e barra invertida
+    return '(' || UTF8ToPDFString(pstr, true) || ')';
+  end if;
+  return '<FEFF' || rawtohex(utl_i18n.string_to_raw(pstr, 'AL16UTF16')) || '>';
 end p_textstring;
+
+-- p_uristring: a URI de um link. A /URI é string ASCII (ISO 32000-1, 12.6.4.7),
+-- não text string: o que não for ASCII vai como %XX dos bytes UTF-8, como o
+-- RFC 3986 manda para um IRI. Um "ó" no caminho vira %C3%B3; o resto do texto
+-- não muda, inclusive um %XX que já venha codificado.
+function p_uristring(pstr in varchar2) return varchar2 is
+  l_saida varchar2(32767);
+  l_c     varchar2(8 char);
+  l_hex   varchar2(32);
+begin
+  if p_so_ascii(pstr) then
+    return p_textstring(pstr);
+  end if;
+  for i in 1 .. length(pstr) loop
+    l_c := substr(pstr, i, 1);
+    if ascii(l_c) > 127 then
+      l_hex := rawtohex(utl_i18n.string_to_raw(l_c, 'AL32UTF8'));
+      for j in 0 .. length(l_hex) / 2 - 1 loop
+        l_saida := l_saida || '%' || substr(l_hex, 2 * j + 1, 2);
+      end loop;
+    else
+      l_saida := l_saida || l_c;
+    end if;
+  end loop;
+  return p_textstring(l_saida);
+end p_uristring;
 
 ----------------------------------------------------------------------------------------
 -- p_putstream_clob : escreve o conteúdo de uma página (CLOB) no documento em blocos,
@@ -2473,7 +2525,7 @@ begin
 			   annots := annots || '<</Type /Annot /Subtype /Link /Rect [' || rect || 
             '] /Border [0 0 0] ';
          if nao_e_numero(PageLinks(i).quatre) then
-					  annots := annots ||'/A <</S /URI /URI '||p_textstring(PageLinks(i).quatre) 
+					  annots := annots ||'/A <</S /URI /URI '||p_uristring(PageLinks(i).quatre) 
                || '>>>>';
              -- Não há ramo /Dest aqui, e e de propósito. O porte original
              -- deixou um comentado; emiti-lo como estava produzia um /Annot

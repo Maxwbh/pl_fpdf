@@ -1505,7 +1505,7 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16) | `pdf_dict_value` lê a chave em qualquer nível do dicionário | suspeita estrutural; dois casos reproduzidos | ex-HU-10, R-19 |
 | [#17](https://github.com/Maxwbh/pl_fpdf/issues/17) | `ExtractPages` perde o `/CropBox` herdado com `/BoxColorInfo` | reproduzido no 26ai | ex-HU-10, R-19 |
 | [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) | `DecryptPDF` recusa `/Encrypt` direto no trailer (ORA-20861) | reproduzido no 26ai | ex-HU-10, R-19 |
-| [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados com acento gravados em UTF-8 cru no `/Info`: texto errado e xref deslocada | reproduzido no 23ai/26ai; o `StampPDF` recusa o PDF | ex-HU-09, R-18 |
+| [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados com acento gravados em UTF-8 cru no `/Info`: texto errado e xref deslocada | **corrigido** na branch, sem release; teste em `test_metadados_config.sql` | ex-HU-09, R-18 |
 | [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) | OpenType CFF gravada como `/FontFile2` | suspeita, não testada | HU-02 |
 | [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) | `fsType` da `OS/2` ignorado | lido no código; falta o teste | HU-02 |
 | [#22](https://github.com/Maxwbh/pl_fpdf/issues/22) | links e marcadores de PDF carregado podem ficar pendurados | não medido | HU-03 |

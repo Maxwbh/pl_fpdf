@@ -30,6 +30,7 @@ DECLARE
   l_erro   VARCHAR2(400);
   l_json   JSON_OBJECT_T;
   l_fonte  PL_FPDF.recTTFFont;
+  l_xref   NUMBER;
 
   PROCEDURE caso(p_nome VARCHAR2) IS
   BEGIN
@@ -61,6 +62,23 @@ DECLARE
   BEGIN
     RETURN DBMS_LOB.INSTR(p_blob, UTL_RAW.CAST_TO_RAW(p_txt), 1, 1);
   END acha;
+
+  -- TRUE quando o startxref aponta exatamente para a palavra xref. O offset
+  -- é de bytes; um offset contado em caracteres erra um byte por acento.
+  FUNCTION xref_no_lugar(p_blob IN BLOB) RETURN BOOLEAN IS
+    l_ini PLS_INTEGER;
+    l_num VARCHAR2(40);
+  BEGIN
+    l_ini := DBMS_LOB.INSTR(p_blob, UTL_RAW.CAST_TO_RAW('startxref'), 1, 1);
+    IF l_ini = 0 THEN
+      RETURN FALSE;
+    END IF;
+    l_num := TRIM(TRANSLATE(UTL_RAW.CAST_TO_VARCHAR2(
+               DBMS_LOB.SUBSTR(p_blob, 20, l_ini + 9)),
+               CHR(10) || CHR(13) || '%EOF', '      '));
+    l_xref := TO_NUMBER(l_num);
+    RETURN UTL_RAW.CAST_TO_VARCHAR2(DBMS_LOB.SUBSTR(p_blob, 4, l_xref + 1)) = 'xref';
+  END xref_no_lugar;
 
   PROCEDURE novo_doc(p_orient VARCHAR2 DEFAULT 'P') IS
   BEGIN
@@ -236,6 +254,66 @@ BEGIN
   ELSE
     falhou('title veio ' || NVL(l_json.get_String('title'), 'NULL'));
   END IF;
+  PL_FPDF.Reset;
+
+  --------------------------------------------------------------------------
+  caso('Metadados com acento: UTF-16BE no /Info e a xref no lugar (issue #19)');
+  --------------------------------------------------------------------------
+  -- O /Info ia no charset do banco: em AL32UTF8 o "ó" chegava como C3 B3, o
+  -- leitor via "Ã³", e cada acento deslocava em um byte os offsets da xref.
+  -- O StampPDF, que lê a xref ao pé da letra, recusava o próprio PDF.
+  novo_doc;
+  PL_FPDF.SetTitle(UNISTR('Relat\00F3rio \2014 1\00BA tri: \20AC 10 mil'));
+  PL_FPDF.SetAuthor(UNISTR('Equipe \03A9'));
+  PL_FPDF.SetSubject('Somente ASCII (com parenteses)');
+  PL_FPDF.Link(20, 40, 60, 10, UNISTR('https://exemplo.com.br/relat\00F3rio'));
+  PL_FPDF.Cell(50, 10, 'x');
+  l_pdf := PL_FPDF.OutputBlob;
+  PL_FPDF.Reset;
+
+  -- R e l a t ó r i o, em UTF-16BE depois do BOM
+  IF acha(l_pdf, '/Title <FEFF00520065006C0061007400F30072') > 0
+     AND acha(l_pdf, '2014') > 0 AND acha(l_pdf, '20AC') > 0 THEN
+    passou('o titulo saiu em UTF-16BE com BOM, com travessao e euro');
+  ELSE
+    falhou('o titulo com acento nao saiu em UTF-16BE com BOM');
+  END IF;
+
+  IF acha(l_pdf, '/Author <FEFF004500710075006900700065002003A9>') > 0 THEN
+    passou('caractere fora do WinAnsi (omega) aceito no /Info');
+  ELSE
+    falhou('o autor com omega nao saiu em UTF-16BE');
+  END IF;
+
+  IF acha(l_pdf, '/Subject (Somente ASCII \(com parenteses\))') > 0 THEN
+    passou('texto so ASCII continua literal, com escape e sem BOM');
+  ELSE
+    falhou('o texto ASCII mudou de forma');
+  END IF;
+
+  IF acha(l_pdf, '/URI (https://exemplo.com.br/relat%C3%B3rio)') > 0 THEN
+    passou('a URI com acento saiu em ASCII, com %XX dos bytes UTF-8');
+  ELSE
+    falhou('a URI com acento nao saiu codificada');
+  END IF;
+
+  IF xref_no_lugar(l_pdf) THEN
+    passou('o startxref aponta para a palavra xref (offset ' || l_xref || ')');
+  ELSE
+    falhou('o startxref nao aponta para a xref: offset ' || l_xref);
+  END IF;
+
+  BEGIN
+    l_json := PL_FPDF.VerifyStamp(PL_FPDF.StampPDF(l_pdf));
+    IF l_json.get_String('reason') = 'OK' THEN
+      passou('o StampPDF carimba o documento com titulo acentuado');
+    ELSE
+      falhou('o carimbo nao confere: ' || l_json.get_String('reason'));
+    END IF;
+  EXCEPTION
+    WHEN OTHERS THEN
+      falhou('o StampPDF recusou o documento: ' || SQLERRM);
+  END;
   PL_FPDF.Reset;
 
   --------------------------------------------------------------------------

@@ -664,7 +664,7 @@ AMOSTRAS = [
                   'Prefeitura de Sete Lagoas', '181.403,15',
                   'Faturamento por região', 'Carimbo de integridade',
                   'HMAC-SHA256']],
-      'metadados': {'title': 'Relatorio de faturamento - novembro/2026'},
+      'metadados': {'title': 'Relatório de faturamento - novembro/2026'},
       'imagens': {1: 0},
       'carimbo': {'chave': b'chave-de-demonstracao-com-32-bytes',
                   'url': 'https://exemplo.com.br/valida?h={hash}'}}),

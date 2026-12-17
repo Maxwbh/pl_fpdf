@@ -135,10 +135,7 @@ BEGIN
 
   PL_FPDF.ClearPDFCache;
   PL_FPDF.Init('P', 'mm', 'A4');
-  -- Título e autor SEM acento, por enquanto: o /Info ainda grava o texto em
-  -- UTF-8 cru e desloca a xref, e o StampPDF recusa o arquivo (issue #19). O
-  -- texto da PÁGINA pode ter acento: ele passa pela conversão WinAnsi.
-  PL_FPDF.SetTitle('Relatorio de faturamento - novembro/2026');
+  PL_FPDF.SetTitle('Relatório de faturamento - novembro/2026');
   PL_FPDF.SetAuthor('M&S do Brasil Ltda');
   PL_FPDF.SetLineWidth(0.2);
   PL_FPDF.AddPage();
