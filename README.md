@@ -238,16 +238,18 @@ PL_FPDF.AddBarcode(45, 117, 120, 10, l_codigo, 'CODE39', FALSE);
 ### E a prova de que o PDF não mudou: o carimbo de integridade
 
 <p align="center">
-  <img src="site/assets/exemplo-carimbo.png" alt="Os três layouts do carimbo de integridade do PL_FPDF: minimal, compact e complete com QR Code" width="640">
+  <img src="site/assets/exemplo-carimbo.png" alt="Relatório de faturamento gerado pelo PL_FPDF, com tabela, indicadores, gráfico de barras e o carimbo de integridade com QR Code no rodapé" width="520">
 </p>
 
 <p align="center"><sub>
-  Saída real de <code>StampPDF</code>, recortada das amostras de homologação,
-  idênticas byte a byte ao que o Oracle 19c e o 26ai produzem; o zxing lê o QR
-  e a URL leva o SHA-256 do original.
+  Saída real do <code>examples/carimbo.sql</code>, gerada e carimbada dentro do
+  Oracle e conferida aqui: a referência em Python confirma o carimbo com a
+  chave, e o zxing lê no QR o SHA-256 do original.
 </sub></p>
 
-`StampPDF` acrescenta ao fim de um PDF pronto uma revisão incremental com o
+O [`examples/carimbo.sql`](examples/carimbo.sql) monta um relatório de uma
+página (cabeçalho, indicadores, tabela de notas com total e gráfico por região)
+e o carimba. `StampPDF` acrescenta ao fim de um PDF pronto uma revisão incremental com o
 carimbo visível, sem mudar um byte do original. `VerifyStamp` gera a revisão de
 novo e compara byte a byte: documento que não confere devolve `valid` falso e o
 motivo, sem levantar erro.
@@ -256,7 +258,7 @@ motivo, sem levantar erro.
 |---|---|
 | Nível A | SHA-256 e tamanho do original: qualquer um recalcula, sem chave |
 | Nível B | HMAC-SHA256 com chave de no mínimo 32 bytes; a chave nunca vai para o PDF |
-| Layouts | `minimal` (uma linha), `compact` (quadro com título), `complete` (quatro linhas e QR Code), em `pt-BR` ou `en` |
+| Layouts | `minimal` (uma linha), `compact` (quadro com título), `complete` (quatro linhas e QR Code, o da imagem), em `pt-BR` ou `en` |
 | Limite | 50 MB por documento; no 19c, cerca de 4 s/MB no nível A e 8 s/MB no nível B |
 
 ```sql

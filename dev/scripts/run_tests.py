@@ -304,6 +304,12 @@ TITULO_OBJSTM = 'Relatorio (2026) dentro do ObjStm'
 CODIGO_BARRAS_BOLETO = '34197167700000150001090000012323073123451000'
 
 
+# A instrução depois da qual o `l_pdf` de cada exemplo está pronto. O padrão é
+# o OutputBlob; o carimbo só fica pronto depois do StampPDF, e o bind entra
+# depois da conferência.
+SAIDA_EXEMPLO = {'carimbo': 'l_res := PL_FPDF.VerifyStamp(l_pdf, l_chave);'}
+
+
 def exemplo(nome):
     """O bloco PL/SQL de `examples/<nome>.sql`, pronto para o runner.
 
@@ -316,12 +322,15 @@ def exemplo(nome):
     final, que são do arquivo e não do bloco, e acrescenta UMA linha devolvendo
     o BLOB no bind de saída. Se o exemplo deixar de terminar como se espera, o
     erro estoura aqui, e não numa validação seis passos adiante.
+
+    O bind entra depois do `OutputBlob`, ou da instrução que o
+    `SAIDA_EXEMPLO` indicar para o exemplo.
     """
     caminho = do_repo('examples', nome + '.sql')
     texto = io.open(caminho, encoding='utf-8').read()
     corpo = re.sub(r'^(\s*--[^\n]*\n)+', '', texto)      # cabeçalho do arquivo
     corpo = re.sub(r'\n/\s*$', '', corpo.strip())         # o '/' que o SQL exige
-    saida = 'l_pdf := PL_FPDF.OutputBlob();'
+    saida = SAIDA_EXEMPLO.get(nome, 'l_pdf := PL_FPDF.OutputBlob();')
     if corpo.count(saida) != 1:
         raise SystemExit(f'{caminho}: esperava exatamente um {saida!r} '
                          f'para devolver o PDF ao runner')
@@ -640,6 +649,25 @@ AMOSTRAS = [
       # confere painéis, cor do texto, corpo, linha de base e alinhamento
       'layout_ticket': [('Maria Aparecida de Souza', 'UDV2259QK5'),
                         ('Joao Pedro Nogueira', 'PLF7731ZT2')]}),
+
+    # ── relatório de uma página com carimbo de integridade ───────────────────
+    #
+    # O PL/SQL vem de `examples/carimbo.sql`: o relatório é gerado, carimbado
+    # no nível B com layout 'complete' e QR Code, e conferido pelo próprio
+    # VerifyStamp. Aqui a conferência é a da REFERÊNCIA, independente do banco:
+    # o carimbado tem de dar OK com a chave do exemplo, e o QR tem de levar o
+    # SHA-256 do original. O hash muda a cada execução (a data de criação está
+    # no original), por isso o QR é conferido contra o que o carimbo declara.
+    ('carimbo', exemplo('carimbo'),
+     {'paginas': 1,
+      'textos': [['Relatório de faturamento', 'FAT-2026/11',
+                  'Prefeitura de Sete Lagoas', '181.403,15',
+                  'Faturamento por região', 'Carimbo de integridade',
+                  'HMAC-SHA256']],
+      'metadados': {'title': 'Relatorio de faturamento - novembro/2026'},
+      'imagens': {1: 0},
+      'carimbo': {'chave': b'chave-de-demonstracao-com-32-bytes',
+                  'url': 'https://exemplo.com.br/valida?h={hash}'}}),
 
     # ── as quatro orientações do Triangle ────────────────────────────────────
     #
@@ -1447,6 +1475,21 @@ def validar_amostras(geradas, verboso=False):
                         doc[pag], participante, codigo):
                     conf(passou, f'p{pag + 1} {ok_msg}',
                          f'p{pag + 1} {falha_msg}')
+
+        if 'carimbo' in exp:
+            cr = _referencia('carimbo_reference', 'carimbo_reference')
+            car = exp['carimbo']
+            res = cr.verify_stamp(dados, car['chave'])
+            conf(res.get('reason') == 'OK',
+                 'carimbo conferido pela referência: OK',
+                 f'carimbo não confere na referência: {res.get("reason")}')
+            url = car['url'].replace('{hash}', res.get('original_sha256') or '?')
+            pix = doc[0].get_pixmap(dpi=300)
+            from PIL import Image
+            img = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
+            lidos = {r.text for r in zxingcpp.read_barcodes(img)}
+            conf(url in lidos, 'QR leva o SHA-256 do original',
+                 f'QR não leva {url!r} (lidos: {sorted(lidos)})')
 
         # Quatro triângulos iguais emitiriam quatro caminhos de três linhas,
         # exatamente como quatro triângulos diferentes: contar operadores não

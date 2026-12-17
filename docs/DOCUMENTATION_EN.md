@@ -797,6 +797,10 @@ of the original changes.** `VerifyStamp` finds that revision, checks the hash
 and **rebuilds the revision**, comparing byte by byte: a white rectangle over a
 value, hidden in the stamp revision, is caught.
 
+> **Full example:** [`examples/carimbo.sql`](../examples/carimbo.sql) builds a
+> one-page report, stamps it at level B with a QR code and checks it with
+> `VerifyStamp`.
+
 | Level | How | What it guarantees |
 |-------|-----|--------------------|
 | A | no key | the file has not changed since the stamp — but anyone can recompute the hash and rebuild the stamp |

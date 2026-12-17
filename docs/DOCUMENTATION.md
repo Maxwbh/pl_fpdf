@@ -796,6 +796,10 @@ tamanho e o SHA-256 do original. **Nenhum byte do original muda.**
 comparando byte a byte: um retângulo branco por cima de um valor, escondido na
 revisão do carimbo, é pego.
 
+> **Exemplo completo:** [`examples/carimbo.sql`](../examples/carimbo.sql)
+> gera um relatório de uma página, carimba no nível B com QR Code e confere
+> com o `VerifyStamp`.
+
 | Nível | Como | O que garante |
 |-------|------|---------------|
 | A | sem chave | o arquivo não mudou desde o carimbo — mas qualquer um recalcula o hash e regera o carimbo |

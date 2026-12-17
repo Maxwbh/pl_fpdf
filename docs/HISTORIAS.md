@@ -567,9 +567,10 @@ caractere fora do ASCII, e em ASCII puro quando não tiver. Isso cobre também
 o que o WinAnsi não tem — grego, cirílico, símbolos —, que num marcador não
 precisa de fonte.
 
-O `/Info` do documento tem o mesmo problema — passa pelo `UTF8ToPDFString`,
-que converte para WinAnsi — e a correção está na issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19), separada para não
-bloquear esta história.
+O `/Info` do documento tem um problema vizinho e pior: o `UTF8ToPDFString`
+deixa o UTF-8 passar cru, o leitor o lê como PDFDocEncoding, e a xref sai
+deslocada um byte por acento. A correção está na issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19), separada para não
+bloquear esta história; ela escreve a rotina de *text string* que esta usa.
 
 **Passo 5 — o sumário visível é outro problema, e o mais difícil.** A página
 com os títulos e os números exige saber o número da página de cada capítulo,
@@ -1504,7 +1505,7 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16) | `pdf_dict_value` lê a chave em qualquer nível do dicionário | suspeita estrutural; dois casos reproduzidos | ex-HU-10, R-19 |
 | [#17](https://github.com/Maxwbh/pl_fpdf/issues/17) | `ExtractPages` perde o `/CropBox` herdado com `/BoxColorInfo` | reproduzido no 26ai | ex-HU-10, R-19 |
 | [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) | `DecryptPDF` recusa `/Encrypt` direto no trailer (ORA-20861) | reproduzido no 26ai | ex-HU-10, R-19 |
-| [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados do `/Info` gravados em WinAnsi | lido no código; falta o teste | ex-HU-09, R-18 |
+| [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados com acento gravados em UTF-8 cru no `/Info`: texto errado e xref deslocada | reproduzido no 23ai/26ai; o `StampPDF` recusa o PDF | ex-HU-09, R-18 |
 | [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) | OpenType CFF gravada como `/FontFile2` | suspeita, não testada | HU-02 |
 | [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) | `fsType` da `OS/2` ignorado | lido no código; falta o teste | HU-02 |
 | [#22](https://github.com/Maxwbh/pl_fpdf/issues/22) | links e marcadores de PDF carregado podem ficar pendurados | não medido | HU-03 |

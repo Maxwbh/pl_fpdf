@@ -115,7 +115,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-16 | ZUGFeRD / Factur-X | Documento fiscal híbrido europeu | Backlog | Alta | R-12, R-09 | Proposto | — |
 | R-17 | Preparação para assinatura externa | Deixar o PDF pronto para um componente externo assinar, sem certificado nem chave aqui | — | Média | R-07 | Em análise: decisão do mantenedor | — |
 | R-19 | Leitura hierárquica dos dicionários PDF | Correção: chave homônima aninhada lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | P1 | Média | — | A investigar | issues [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
-| R-18 | Codificação dos metadados do documento (`/Info`) | Correção: título com "—" ou "€" sai trocado nas propriedades do PDF | — | Baixa | — | Proposto | issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
+| R-18 | Codificação dos metadados do documento (`/Info`) | Correção: título com acento sai trocado nas propriedades do PDF e desloca a xref; o `StampPDF` recusa o PDF | — | Baixa | — | Proposto | issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
 
 **Sobre cada uma, o que a tabela não comporta:**
 
@@ -134,9 +134,9 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
   ainda exige saber o número da página de cada capítulo, que só existe depois
   de paginar tudo. O título do marcador é *text string* do PDF (UTF-16BE ou
   PDFDocEncoding), não texto de fonte WinAnsi — e a revisão disso achou um
-  defeito latente no `/Info` do documento, que hoje sai em WinAnsi e troca
-  "—" e "€" no título; virou a correção R-18 (issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)), separada para não
-  bloquear os marcadores.
+  defeito no `/Info` do documento, que hoje sai em UTF-8 cru: o título
+  acentuado sai trocado e a xref, deslocada; virou a correção R-18 (issue
+  [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)), separada para não bloquear os marcadores.
 - **R-07** tem a especificação encerrada e o contrato aprovado (D-01 a
   D-09, faixa de erros `-20900` a `-20909`); a referência em Python foi
   aprovada e a porta em PL/SQL está implementada na branch de
@@ -348,7 +348,7 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| R-18 / issue #19: prioridade da correção do `/Info` | É pequena e independente; pode entrar em qualquer versão |
+| R-18 / issue #19: prioridade da correção do `/Info` | É pequena e independente; xref deslocada e `StampPDF` recusando pesam para entrar junto com a HU-06 |
 | R-19 / issues #16 a #18: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
 | Versão da HU-06 | **Decidido:** sem versão própria, sai junto com outras entregas; qual versão fica para o plano da seção 5 (a spec diz `@since 3.5.0` até lá) |
 
