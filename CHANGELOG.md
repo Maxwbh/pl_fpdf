@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### Adicionado
+- **Carimbo de integridade** (HU-06): `StampPDF`, `GetStampInfo` e `VerifyStamp`. O carimbo visível vai numa revisão incremental, sem mudar um byte do original
+  - Nível A: SHA-256 e tamanho do original, que qualquer um recalcula. Nível B: HMAC-SHA256 com chave de no mínimo 32 bytes, que nunca vai para o PDF
+  - Layouts `minimal`, `compact` e `complete` (este com QR Code e URL de validação com o hash), em `pt-BR` ou `en`
+  - `VerifyStamp` gera a revisão de novo e compara byte a byte; documento que não confere devolve `valid` falso e um de 12 motivos, sem levantar erro
+  - Limite de 50 MB por documento; erros na faixa `ORA-20900` a `ORA-20909`. SHA-256 e HMAC em PL/SQL, sem `DBMS_CRYPTO`
+- Exemplo `examples/carimbo.sql`: relatório de uma página carimbado no nível B e conferido
+
+> Homologado no Oracle 19c e no 26ai: saída idêntica byte a byte à da referência em Python em 111 cenários.
+
 ### Corrigido
 - Título, autor, assunto, palavras-chave e criador com acento iam para o `/Info` no charset do banco: o leitor mostrava `Ã³` no lugar de `ó`, e cada acento deslocava em um byte a xref, a ponto de o `StampPDF` recusar o próprio PDF. Texto com caractere fora do ASCII sai em UTF-16BE com BOM; texto só ASCII não muda ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19))
 - A URI de um `Link` com acento sai com `%XX` dos bytes UTF-8, e não mais crua
