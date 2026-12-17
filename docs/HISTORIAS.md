@@ -8,19 +8,17 @@ Aqui está o **como**: uma história por lacuna, com a lógica definida, o caso
 de uso que a justifica e o critério que diz quando acabou. O **o que** e o
 **em que ordem** ficam em `docs/ROADMAP.md`, nas seções de iniciativas e de
 prioridades — cada iniciativa (R-01, R-02…) aponta a sua história. A medição
-de demanda de setembro/2026, que deu origem às primeiras histórias, está no
-histórico técnico do `docs/MANUTENCAO.md`.
+de demanda que deu origem às primeiras histórias está no `docs/MANUTENCAO.md`.
 
 Cada história se pretende auto-suficiente: quem pegar uma não deveria precisar
 reconstruir o raciocínio, só ler e executar.
 
-**O que toda história traz**, desde dezembro/2026: na abertura, uma linha com
-**estado**, **iniciativa** do roadmap e **prioridade**; depois a história
-(como, quero, para), o escopo, a definição técnica, os critérios de aceite,
-os cenários essenciais de teste e, quando houver, as **decisões pendentes**
-que bloqueiam o desenvolvimento. História concluída não é reescrita: o que
-foi especificado antes fica como estava, e a diferença para o que foi
-entregue vem marcada.
+**O que toda história traz:** na abertura, uma linha com **estado**,
+**iniciativa** do roadmap e **prioridade**; depois a história (como, quero,
+para), o escopo, a definição técnica, os critérios de aceite, os cenários
+essenciais de teste e, quando houver, as **decisões pendentes** que bloqueiam
+o desenvolvimento. História concluída diz o que foi entregue e onde está; a
+história de como se chegou lá fica no Git, não aqui.
 
 ---
 
@@ -36,41 +34,27 @@ HU-00 (medicao)      CONCLUIDA
 HU-03  links e marcadores, em tres entregas: 03A link interno --> 03B
        marcadores; 03C sumario depende das duas. Independe da HU-01: o
        /Title do marcador e text string do PDF, nao texto de fonte WinAnsi
-       (a dependencia que este diagrama mostrava foi corrigida em dez/2026)
 
 HU-04  fora da fila — reavaliar so com norma citavel
-HU-05  levantamento; nao bloqueia ninguem
-HU-06  carimbo de integridade; independente, pedido do mantenedor
-       (nao vem da medicao)
+HU-05  API publica sem chamador   CONCLUIDA
+HU-06  carimbo de integridade   IMPLEMENTADO, homologado no 19c e no 26ai;
+       independente, pedido do mantenedor
 HU-07  tabela com paginacao automatica; independente
 HU-08  homologacao APEX; independente, validacao e nao codigo
 HU-09  codificacao das strings de metadados (/Info); correcao, independente
 HU-10  leitura hierarquica dos dicionarios PDF; correcao, a investigar
 ```
 
-HU-00 vinha antes porque podia **mudar o tamanho** da HU-01: se a tabela de
-larguras também estivesse errada, a HU-01 cresceria e deixaria de ser só
-conversão de saída. A medição respondeu que não — a tabela estava intacta —, e
-a HU-01 saiu no tamanho previsto.
-
-**Registro de setembro/2026:** as duas primeiras histórias estão concluídas, e
-vale dizer **como**: nenhuma das duas premissas que as originaram se
-confirmou. A HU-00 supunha colisão de chaves na tabela de larguras, e não
-havia; a HU-01 supunha `ORA-29275` na escrita do texto, e o erro era
-`ORA-06502`, por outro motivo. As histórias continuam aqui inteiras, com o que
-se mediu ao lado do que se supôs, porque é esse par que ensina alguma coisa —
-apagar a suposição deixa só o resultado, que qualquer um refaz.
-
 ---
 
 ## HU-00 — Medir a tabela de larguras antes de mexer em qualquer coisa
 
-**CONCLUÍDA.** Medida em setembro/2026, e o resultado **contradisse a
-suposição**: a tabela de larguras estava correta. Ver "O que a medição
-respondeu", no fim desta história.
+**Estado:** concluída · **Iniciativa:** — · **Tipo:** investigação. A tabela
+de larguras estava correta; o defeito era outro (ver "O que a medição
+respondeu").
 
-**Tipo:** investigação (spike). Não entrega funcionalidade; entrega uma
-resposta que decide o tamanho da HU-01.
+Não entrega funcionalidade; entrega uma resposta que decide o tamanho da
+HU-01.
 
 **Como** mantenedor,
 **quero** saber se `GetStringWidth` erra a largura de caractere acentuado,
@@ -86,7 +70,7 @@ for i in 0..255 loop
 end loop;
 ```
 
-A chave e `chr(i)`. O `docs/MANUTENCAO.md` desta base já documenta que **`CHR(n)` não
+A chave é `chr(i)`. O `docs/MANUTENCAO.md` desta base já documenta que **`CHR(n)` não
 devolve um byte**: devolve o caractere cuja codificação, no charset do banco,
 é o valor `n`. Em AL32UTF8, os valores de 128 a 255 sozinhos não são UTF-8
 válido.
@@ -120,59 +104,39 @@ Três perguntas a responder, nessa ordem:
 - [x] O resultado registrado na HU-01, que passou a ter escopo definido
 - [x] Havendo defeito: teste de regressão antes do conserto — `test_winansi.sql`
 
-**Estimativa:** 1 dia. E barato e evita começar a HU-01 pelo lado errado.
-**Real:** menos que isso, e pagou o preço previsto: a HU-01 não começou pelo
-lado errado.
-
 ### O que a medição respondeu
 
 As três perguntas, na ordem em que foram feitas:
 
-1. **`chr(i)` de 128 a 255 devolve 128 valores distintos?** No 19c
-   medido, sim: os 256 devolveram 256 chaves distintas, e nenhuma colidiu.
-   **Correção de dezembro/2026 à explicação, não ao resultado.** Esta linha
-   dizia que `CHR(231)` "pede o caractere U+00E7". Não pede: a documentação
-   da Oracle define o `CHR(n)` pelo **equivalente binário** de `n` no charset
-   do banco, e diz que, em charset multibyte, um valor que não é um ponto de
-   código inteiro **não é validado e dá resultado indeterminado**. Em
-   AL32UTF8, `CHR(231)` é um desses casos. As chaves distintas do 19c eram
-   um comportamento indeterminado que por acaso servia — e o **Oracle 26ai**
-   mostrou isso: lá, o mesmo `CHR(i)` levanta `ORA-29275` de 194 a 244, que
-   é por que a 3.3.0 não funciona no 26ai e a 3.4.0 tirou o `CHR(i)` da
-   tabela de larguras.
+1. **`chr(i)` de 128 a 255 devolve 128 valores distintos?** No 19c, sim:
+   256 chaves distintas, nenhuma colisão. Mas por acaso: a documentação da
+   Oracle define o `CHR(n)` pelo **equivalente binário** de `n` no charset
+   do banco, e, em charset multibyte, um valor que não é um ponto de código
+   inteiro **não é validado e dá resultado indeterminado** — em AL32UTF8,
+   `CHR(231)` é um desses casos. No **Oracle 26ai**, o mesmo `CHR(i)` levanta
+   `ORA-29275` de 194 a 244; por isso a 3.4.0 tirou o `CHR(i)` da tabela de
+   larguras.
 2. **`GetStringWidth` do acentuado bate com o AFM?** Sim, quando chega a
-   consultar. E o valor certo e o **mesmo do glifo base**: nas 14 fontes
+   consultar. E o valor certo é o **mesmo do glifo base**: nas 14 fontes
    padrão o acentuado tem a largura de avanço do caractere que acentua — `a` e
-   `a` com til medem 556, `c` e cedilha medem 500. Uma versão anterior do teste
-   exigia que diferissem, no palpite de que o acentuado seria mais largo, e
-   falhava por estar errada ela.
+   `a` com til medem 556, `c` e cedilha medem 500.
 3. **Erra por colisão ou por `NO_DATA_FOUND` silenciado?** Por nenhum dos dois.
    `GetStringWidth('Sao Paulo')` com til levantava **`ORA-06502`**, e a causa
    estava três linhas antes da tabela: o `subtype car is varchar2(1)` guarda
    **um byte**, e o caractere tem dois em AL32UTF8. Estourava ao recortar a
    string, antes de qualquer consulta.
 
-**O que isso mudou na HU-01:** nada a acrescentar, e uma armadilha a menos.
-A HU-01 seguiu sendo conversão de saída, e o `subtype car` entrou junto no
-conserto, por ser o mesmo defeito de origem — tratar byte e caractere como a
-mesma coisa.
+**Consequência na HU-01:** ela continua sendo conversão de saída, e o
+`subtype car` entra no mesmo conserto, por ser o mesmo defeito de origem —
+tratar byte e caractere como a mesma coisa.
 
 ---
 
 ## HU-01 — Texto com acento sai correto nas fontes core
 
-**CONCLUÍDA na 3.4.0.** Entregue em setembro/2026, com **uma diferença de
-projeto** em relação ao que está escrito abaixo: a conversão não pode sair em
-RAW, e o texto vai para o PDF em **escape octal**. Ver "Como ficou", no fim
-desta história — o motivo foi medido, não escolhido.
-
-**Peso: o mais alto da fila.** Não é funcionalidade que falta — é defeito na
-superfície mais usada da biblioteca.
-
-> **Como ler esta história.** Do "O defeito" até "Como testar" está a
-> **especificação original**, de setembro/2026, guardada como foi escrita —
-> com uma correção marcada no caso de uso 3. O **resultado da investigação**
-> está na HU-00, e a **implementação entregue**, em "Como ficou".
+**Estado:** concluída na 3.4.0 · **Iniciativa:** — · **Tipo:** correção. A
+entrega difere da definição abaixo em três pontos, medidos e não escolhidos;
+estão em "Como ficou".
 
 **Como** desenvolvedor que gera boleto, nota e relatório em português,
 **quero** que `Cell`, `MultiCell`, `Write`, `Text` e os overlays escrevam
@@ -200,11 +164,10 @@ Está mascarado hoje porque os exemplos da base evitam acento.
 2. **Relatório administrativo.** Cabeçalho "Relatório de Produção — Marco" com
    `Cell` centralizada: hoje sai com dois glifos errados **e** desalinhada, se
    a HU-00 confirmar o defeito de largura.
-3. **Recusa explicita.** Um título que traga um caractere que **não existe**
+3. **Recusa explícita.** Um título que traga um caractere que **não existe**
    no cp1252 — um ideograma como `漢`, ou o `≤` — deve **avisar**, não
-   desenhar lixo em silêncio. *Corrigido em dezembro/2026: o exemplo era o
-   travessão `—` e as aspas curvas `“ ”`, e eles **existem** no cp1252
-   (0x97, 0x93 e 0x94); a entrega os converte.*
+   desenhar lixo em silêncio. O travessão `—` e as aspas curvas `“ ”`
+   **existem** no cp1252 (0x97, 0x93 e 0x94) e são convertidos.
 
 ### Definição da lógica
 
@@ -273,15 +236,11 @@ cabeçalho explicando o defeito que ele guarda.
   se voltar `ORA-06502` em vez do erro próprio
 - Regressão: um documento com fonte TrueType embutida continua idêntico
 
-**Estimativa:** 3 a 5 dias, mais o que a HU-00 acrescentar. A HU-00 não
-acrescentou nada.
-
 ### Como ficou
 
-Três coisas saíram diferentes do que está escrito acima, e as três por
-medição.
+Três pontos diferem da definição acima, os três por medição.
 
-**1. A saída não e RAW — e escape octal.** O passo 2 mandava trabalhar em RAW
+**1. A saída não é RAW — é escape octal.** O passo 2 mandava trabalhar em RAW
 do início ao fim, e está certo *para a conversão*; errado para a **escrita**.
 O documento desta base e montado num CLOB e convertido no fim por
 `DBMS_LOB.CONVERTTOBLOB`, que recodifica pelo charset do banco: qualquer byte
@@ -306,13 +265,13 @@ A validação contra MuPDF fechou **217/217**, com duas diferenças conhecidas e
 esperadas: `0xA0` volta como espaço e `0xAD` como hífen, que e o que o Anexo D
 do ISO 32000 manda.
 
-**3. O `ORA-06502` da HU-00 entrou no mesmo conserto.** O `subtype car is
+**3. O `ORA-06502` da HU-00 está no mesmo conserto.** O `subtype car is
 varchar2(1)` da tabela de larguras guarda um byte; a consulta passou a ser
 feita por `chr(p_winansi_byte(...))`, que devolve o caractere de um só byte
 que a tabela indexa. O `.exists` voltou, para que posição ausente não levante
 `NO_DATA_FOUND` de dentro de uma medida.
 
-**Onde esta:** `p_winansi_byte` e `p_texto_pdf` em `src/PL_FPDF.pkb`;
+**Onde está:** `p_winansi_byte` e `p_texto_pdf` em `src/PL_FPDF.pkb`;
 referência em `dev/scripts/winansi_reference/`; testes em
 `dev/tests/test_winansi.sql` e `dev/tests/diag_winansi.sql`.
 
@@ -365,7 +324,7 @@ nesta base. O subset acrescenta a **poda**; não comece do zero.
 
 **Passo 2 — referência em Python.** Montar o subset com `fontTools`, gravar
 num PDF, e confirmar com **MuPDF** que os mesmos glifos saem do arquivo
-podado. E o mesmo procedimento do QR Code e do AES: validar contra
+podado. É o mesmo procedimento do QR Code e do AES: validar contra
 decodificador independente antes da porta.
 
 **Passo 3 — o subset mínimo útil**, na ordem em que as tabelas dependem umas
@@ -415,7 +374,7 @@ isso e o tipo de API que ninguém usa certo.
 alguém precisar da fonte inteira (formulário preenchivel por outro programa,
 por exemplo). Padrão ligado.
 
-**Passo 7 — o que a poda não pode quebrar.** Revisão de dezembro/2026:
+**Passo 7 — o que a poda não pode quebrar.**
 
 - **Extração de texto.** Hoje a biblioteca não emite `/ToUnicode`: a fonte
   sai com `/Encoding /WinAnsiEncoding`, e é a codificação que diz ao leitor
@@ -446,7 +405,7 @@ por exemplo). Padrão ligado.
 
 ### Escopo e regras da primeira entrega
 
-Fechado na revisão de dezembro/2026, antes de qualquer código:
+Fechados antes de qualquer código:
 
 - **HU02-A — a redução precisa ser medida de novo.** A tabela de "A medida" é
   do `fontTools`, que **renumera** os glifos. Manter os GID deixa a `loca` e a
@@ -456,7 +415,7 @@ Fechado na revisão de dezembro/2026, antes de qualquer código:
   renumeração volta à mesa.
 - **HU02-B — fontes suportadas.** Só **TrueType estática com `glyf` e
   `loca`** é podada. O resto não é podado, e o que acontece com ele hoje,
-  conferido no código em dezembro/2026:
+  conferido no código:
   - **coleção (`.ttc`)**: recusada com `-20202` já na carga — continua assim;
   - **fonte variável** (`fvar`): o parser não a distingue, e ela sai inteira,
     com a instância padrão — continua inteira, sem subset;
@@ -527,11 +486,11 @@ Fechado na revisão de dezembro/2026, antes de qualquer código:
 - Abrir em mais de um leitor: o `checkSumAdjustment` errado só aparece nos
   rigorosos
 
-**Estimativa:** 5 a 8 dias. E a mais técnica da fila.
+**Estimativa:** 5 a 8 dias. É a mais técnica da fila.
 
 ---
 
-## HU-03 — Sumario e marcadores de navegação
+## HU-03 — Sumário e marcadores de navegação
 
 **Estado:** proposta, em três entregas — HU-03A pronta para detalhar, 03B
 depois dela, 03C com decisão pendente · **Iniciativas:** R-03, R-04, R-05 ·
@@ -546,8 +505,8 @@ PDF resolve com dicionário simples — sem binário, sem codificação.
 
 ### Três entregas, não uma
 
-Revisão de dezembro/2026: esta história junta três coisas relacionadas que
-saem em ordem, cada uma com o seu critério:
+Esta história junta três coisas relacionadas que saem em ordem, cada uma com
+o seu critério:
 
 | Entrega | Iniciativa no ROADMAP | O que resolve |
 |---|---|---|
@@ -570,7 +529,7 @@ ver o Passo 5.
 
 ### Definição da lógica
 
-**Passo 1 — a estrutura.** `/Outlines` do ISO 32000 e uma **lista duplamente
+**Passo 1 — a estrutura.** `/Outlines` do ISO 32000 é uma **lista duplamente
 encadeada** de dicionários. Cada item tem `/Title`, `/Parent`, `/Prev`,
 `/Next`, `/First`, `/Last`, `/Count` e um `/Dest` apontando para a página. O
 catálogo ganha `/Outlines` e, se quiser que o leitor abra com o painel
@@ -589,9 +548,8 @@ durante a escrita e monte `/Prev`, `/Next`, `/First`, `/Last` e `/Count` **no
 fim**, quando todos os destinos já são conhecidos. Tentar encadear na hora da
 chamada obriga a reescrever objeto já emitido.
 
-**Passo 4 — o acento do título.** **Corrigido na revisão de dezembro/2026**:
-este passo dizia que o `/Title` do marcador podia passar pelo `p_texto_pdf`,
-a conversão WinAnsi da HU-01. Não pode. O WinAnsi é a codificação de uma
+**Passo 4 — o acento do título.** O `/Title` do marcador **não** passa pelo
+`p_texto_pdf`, a conversão WinAnsi da HU-01. O WinAnsi é a codificação de uma
 **fonte**, e vale para o texto desenhado na página. O `/Title` é uma *text
 string* da estrutura do PDF (ISO 32000-1, 7.9.2.2), e o leitor a interpreta
 como **PDFDocEncoding** ou, se começar com o BOM `FE FF`, como **UTF-16BE**.
@@ -606,23 +564,20 @@ caractere fora do ASCII, e em ASCII puro quando não tiver. Isso cobre também
 o que o WinAnsi não tem — grego, cirílico, símbolos —, que num marcador não
 precisa de fonte.
 
-**Defeito latente achado ao revisar este passo:** o `/Info` do documento
-passa hoje pelo `UTF8ToPDFString`, que converte para WinAnsi. Registrado como
-correção separada, na **HU-09**, para não bloquear esta história.
+O `/Info` do documento tem o mesmo problema — passa pelo `UTF8ToPDFString`,
+que converte para WinAnsi — e a correção está na **HU-09**, separada para não
+bloquear esta história.
 
-**Passo 5 — o sumario visível e outro problema, e o mais chato.** A página com
-os títulos e os números exige saber o número da página de cada capítulo, que
-só se sabe depois de paginar tudo. O caminho conhecido e o que o `{nb}` desta
-base já usa: escrever um marcador no lugar e substituir na emissão. **Sugestão
-de escopo:** entregar os marcadores primeiro (que são baratos e já resolvem
-navegação) e tratar o sumario visível como história separada.
+**Passo 5 — o sumário visível é outro problema, e o mais difícil.** A página
+com os títulos e os números exige saber o número da página de cada capítulo,
+que só se sabe depois de paginar tudo. Por isso ele é a HU-03C, depois dos
+marcadores, que são baratos e já resolvem a navegação. Escrever um marcador
+no lugar e substituir na emissão, como o `{nb}` faz, **não basta**: o `{nb}`
+troca um texto por outro de tamanho parecido; o sumário **ocupa páginas**, e
+incluí-lo muda o número de página de tudo o que vem depois — inclusive os que
+ele mesmo lista. Ver as regras da HU-03C.
 
-*Revisão de dezembro/2026:* o marcador no lugar, como o `{nb}`, **não basta**
-para o sumário. O `{nb}` troca um texto por outro de tamanho parecido; o
-sumário **ocupa páginas**, e incluí-lo muda o número de página de tudo o que
-vem depois — inclusive os que ele mesmo lista. Ver as regras da HU-03C.
-
-### Regras fechadas em dezembro/2026
+### Regras fechadas
 
 **HU-03A — link interno.**
 
@@ -659,8 +614,6 @@ Para a primeira entrega, o caminho de menor risco é **reservar**.
 
 - O caminho de paginação do sumário (HU-03C).
 - O código de erro do link sem destino, na faixa do assunto.
-
-
 
 ### Critério de aceite
 
@@ -710,8 +663,8 @@ marcadores de um PDF carregado.
 Gerar com três níveis, reabrir, conferir a árvore e o destino de cada item.
 Um caso com zero marcadores confirmando que nada é emitido à toa.
 
-**Estimativa:** 3 a 4 dias para os marcadores. O sumario visível e outra
-história, de tamanho parecido.
+**Estimativa:** 3 a 4 dias para o link interno e os marcadores (03A e 03B);
+o sumário (03C), de tamanho parecido.
 
 ---
 
@@ -729,88 +682,51 @@ leitura, o texto alternativo. *PDF/UA* (ISO 14289) é a **conformidade** com
 requisitos de acessibilidade, verificada por validador. Ter a árvore não
 torna o documento conforme; é pré-requisito.
 
-**Por que saiu:** era o terceiro item por argumento de licitação pública. A
-medição o põe em **1 caso de 174** na fonte A — penúltimo, empatado com o
-ultimo. E a norma não sustentou o argumento: a Lei Brasileira de Inclusão
+**Por que está fora da fila:** o argumento era o de licitação pública. A
+medição de demanda o põe em **1 caso de 174** na fonte A — penúltimo,
+empatado com o último. E a norma não sustenta o argumento: a Lei Brasileira de Inclusão
 (art. 63), o eMAG e o Decreto 5.296 obrigam acessibilidade de **sítio web**;
 não se localizou exigência de PDF/UA em documento de licitação.
 
 **O que seria preciso**, para quando houver demanda: árvore de estrutura
 (`/StructTreeRoot`), marcação do conteúdo com `BDC`/`EMC` por bloco, `/Lang`,
-`/MarkInfo`, ordem de leitura explicita e texto alternativo de imagem. E
-trabalho grande e **espalhado por todo o gerador de conteúdo** — não e um
-módulo que se acrescenta ao lado, e essa e a diferença entre ele e os outros
-três.
+`/MarkInfo`, ordem de leitura explícita e texto alternativo de imagem. É
+trabalho grande e **espalhado por todo o gerador de conteúdo** — não é um
+módulo que se acrescenta ao lado, e essa é a diferença entre ele e as outras
+histórias.
 
 **Gatilho para reavaliar:** exigência contratual concreta, ou norma que se
 possa citar. Nesse caso ele sobe direto: nas bibliotecas PL/SQL livres
-consultadas em setembro/2026, nenhuma gerava PDF marcado — seria
+consultadas, nenhuma gerava PDF marcado — seria
 diferencial, não paridade. O levantamento não foi exaustivo, e a afirmação
 vale só para o que se consultou.
 
 ---
 
-## HU-05 — Metade da API pública não tem chamador
+## HU-05 — API pública sem chamador
 
-**Estado:** CONCLUÍDA em setembro/2026 · **Iniciativa:** — (achado da
-própria medição).
-
-**Os números abaixo são o retrato de setembro/2026, e estão aqui como
-histórico.** A situação atual, API por API, é a do `docs/TRACEABILITY.md`,
-gerado e conferido no CI: das 119 APIs do `PL_FPDF`, 118 têm teste ou
-amostra. O `PL_FPDF_UTIL` é auxiliar e é validado pelas funcionalidades do
-`PL_FPDF`, sem suíte própria — decisão do mantenedor.
-
-**Achado da própria medição, não veio de fora.**
-
-69 das 138 APIs públicas (as do `PL_FPDF` e as do `PL_FPDF_UTIL`, contadas
-juntas) eram exercitadas por `examples/` e `dev/tests/`. As outras 69
-compilavam, e ninguém as chamava neste repositório.
-
-Não e o mesmo que estarem quebradas. Mas e **exatamente a situação** em que
-`AddWatermark` passou meses marcado como pronto sem desenhar nada: sem
-chamador, não há como saber.
+**Estado:** concluída · **Iniciativa:** — (achado da medição de demanda) ·
+**Tipo:** levantamento.
 
 **Como** mantenedor,
-**quero** saber quais APIs públicas não tem nenhum chamador,
+**quero** saber quais APIs públicas não têm nenhum chamador,
 **para** decidir entre testar, documentar como experimental, ou remover.
 
-**Lógica:** um lint que cruze os identificadores das specs com as chamadas em
-`examples/` e `dev/tests/`, e liste o que sobrar. A base já tem
-`check_dead_code.py`, que resolve o problema vizinho — provavelmente e
-extensão dele, não script novo.
+API que compila e ninguém chama não está necessariamente quebrada, mas é
+exatamente a situação em que um defeito passa despercebido: sem chamador, não
+há como saber.
 
-**Critério de aceite:** a lista existe, e cada item nela foi classificado em
-testar / experimental / remover. Não é preciso testar todos de uma vez; e
-preciso **saber quais são**.
+**Lógica:** cruzar os identificadores das specs com as chamadas dos testes e
+das amostras, e listar o que sobrar.
 
-### O que a lista produziu, em setembro/2026
+**Critério de aceite:** a lista existe, é conferida no CI, e cada item nela
+foi classificado em testar / experimental / remover.
 
-A lista saiu, e a primeira API dela que ganhou teste devolveu **quatro
-defeitos** no mesmo subprograma -- o `Link`, um por rodada:
-
-1. o `/Dest` do link interno nunca foi escrito, e o `/Annot` saia com o
-   dicionário ABERTO: arquivo malformado, não apenas link que não navega;
-2. o `Link` estendia a coleção até a página corrente e deixava entrada vazia
-   nas anteriores, que ganhavam `/Annots` quebrado sem terem pedido link;
-3. o `AddLink` levantava `ORA-06531` na linha da própria declaração -- a
-   coleção `links` e nested table e ninguém a inicializa. **Nunca funcionou**;
-4. o `Link` media o quanto estender pelo `.last`, que é NULL em coleção vazia,
-   então o primeiro `Link` do SEGUNDO documento da sessão estourava com
-   `ORA-06533`.
-
-Nenhum deles aparecia em revisão de código: os quatro foram achados
-**escrevendo a chamada**. Vale como medida do que "compila e ninguém chama"
-esconde.
-
-Depois disso, `dev/tests/test_fontes_truetype.sql` escreveu a primeira chamada
-de tudo o que não depende de recurso externo. **De 48 sem chamador para 6**, e
-os 6 que sobram precisam de DIRECTORY (`LoadTTFFromFile`, `OutputFile`,
-`Output`) ou de ACL de rede (`Image` por URL, `getImageFromUrl`), fora o
-`AddFont`, que espera arquivo de métricas.
-
-**Estimativa:** 2 dias para o levantamento. O que fazer com o resultado e
-decisão, não implementação.
+**Como ficou:** a lista é o `docs/TRACEABILITY.md`, gerado dos fontes e
+conferido no CI. Das 122 APIs do `PL_FPDF`, 121 têm teste ou amostra; a que
+falta, `getImageFromUrl`, depende de ACL de rede. O `PL_FPDF_UTIL` é auxiliar
+e é validado pelas funcionalidades do `PL_FPDF`, sem suíte própria — decisão
+do mantenedor.
 
 ---
 
@@ -1311,17 +1227,8 @@ com o carimbo; os exemplos do guia, inclusive o dos níveis visuais, rodaram.
 | CA-07 | cada código de -20900 a -20907, inclusive um byte acima do limite (`test_carimbo.sql` seção 4) |
 | CA-08 | NLS e fuso diferentes, mesmo arquivo (seção 6); `UNSUPPORTED_FORMAT`; onze amostras dos dois formatos; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED`; medidas acima. No 19c, a suíte completa, a homologação cruzada e as medidas |
 
-O que a porta mostrou e voltou para a referência, sem mudar um byte das
-amostras: fluxo de conteúdo com `/Length` indireto; PDF cifrado com object
-streams, que dava -20903 e passou a dar -20904; string hexadecimal no fim de um
-dicionário aninhado; parâmetro repetido no `/Params`; e o conteúdo em
-`[/ASCIIHexDecode /FlateDecode]`, que é como o **próprio PL_FPDF** grava uma
-página comprimida — sem ele, a biblioteca recusava carimbar um documento que
-ela mesma gerou.
-
 ### Extensão: níveis visuais (formato 2)
 
-Pedido do mantenedor em dezembro/2026, depois da implementação do formato 1.
 Três apresentações do carimbo, **independentes** do nível criptográfico: um
 carimbo de uma linha pode ter a mesma autenticação HMAC-SHA256 que um completo
 com QR Code. As três assinaturas não mudam; entra `appearance.layout` no
@@ -1382,25 +1289,23 @@ layout no `/Params`, ou `/V 2` sem ele, é `INVALID_STAMP`.
 - geometria, posição, rotação, página adicional e a recusa do que não cabe
   são as do formato 1, sem mudança.
 
-**Estado:** estrutura visual aprovada pelo mantenedor (primeira rodada, com
-os ajustes acima). Referência em Python implementada e validada: CT-11 (os
+**Estado:** aprovado pelo mantenedor, com o hash em Courier-Bold. Referência
+em Python validada: CT-11 (os
 três layouts nos níveis A e B; quadro, QR e negrito conforme o layout;
 contradições recusadas) e CT-12 (hash completo e milissegundos lidos no texto
 da página, com o hash em maiúsculas e em Courier, iguais ao `/Hash` e ao
 `/Date` sem distinguir caixa; `.000`; mais de três casas
 recusadas; um milissegundo a mais no `/Date` dá `AUTHENTICATION_FAILED` no
 nível B; inglês). Os três layouts cabem no A4 retrato nos dois níveis, com o
-hash completo. **Aprovação visual definitiva** dada pelo mantenedor, com o hash em
-Courier-Bold.
+hash completo.
 
-**Porta para o PL/SQL:** feita e homologada no Oracle 26ai. As cinco amostras
+**Porta para o PL/SQL:** homologada no Oracle 26ai e no 19c. As cinco amostras
 do formato 2 (os três layouts, nos níveis A e B, com números fracionários,
 página adicional, `/Rotate` herdado, inglês e um documento do próprio
 PL_FPDF) são produzidas byte a byte pelo Oracle; o `homologa_oracle.py`
 converge nos dois sentidos em 111 cenários dos formatos 1 e 2 — mesmos bytes
 ou a mesma recusa na emissão, o mesmo JSON na verificação, o QR do
-`complete` lido pelo zxing-cpp. No Oracle 19c (Autonomous Database), os
-mesmos 111 cenários convergem.
+`complete` lido pelo zxing-cpp.
 
 ### Dependências e decisões pendentes
 
@@ -1426,9 +1331,6 @@ documentação, mais as medidas do limite operacional.
 **Estado:** proposta; pronta para desenvolvimento quando o contrato do passo
 5 for aprovado · **Iniciativa:** R-01 · **Prioridade:** P1 (proposta).
 
-**Origem:** revisão de dezembro/2026. No ROADMAP é a iniciativa **R-01**,
-proposta como P1.
-
 **Como** quem monta relatório no banco (ERP, Forms, APEX),
 **quero** passar as linhas e a definição das colunas e receber a tabela
 paginada,
@@ -1437,7 +1339,7 @@ cabe e o cabeçalho tem de se repetir.
 
 ### O sinal, e o que ele não diz
 
-O tema mais frequente do levantamento de setembro/2026 é célula, linha e
+O tema mais frequente da medição de demanda é célula, linha e
 tabela: **31 casos em 174**, mais que o dobro do segundo. Isso **não** são 31
 pedidos de paginação automática: é o catálogo de exemplos de uma ferramenta
 comercial do mesmo nicho. Mas é a única superfície muito usada em que esta
@@ -1514,7 +1416,7 @@ As regras do contrato:
 - [ ] Régua de geometria, como a do boleto: posição de cada célula conferida
       no PDF lido pelo MuPDF
 
-E os limites que a revisão de dezembro/2026 acrescentou:
+E os limites:
 
 | Cenário | Resultado esperado |
 |---|---|
@@ -1539,7 +1441,6 @@ qualquer interpretação de HTML.
 **Estado:** pronta para execução · **Iniciativa:** R-06 · **Prioridade:** P1
 (proposta).
 
-**Origem:** revisão de dezembro/2026. No ROADMAP é a iniciativa **R-06**.
 É validação, não código novo: os packages não ganham dependência do APEX.
 
 **Como** quem usa a biblioteca dentro de uma aplicação APEX,
@@ -1595,8 +1496,6 @@ O próprio guia avisa isso no topo da seção.
 **Estado:** proposta; pronta para desenvolvimento · **Iniciativa:** R-18 ·
 **Prioridade:** a definir — é correção pequena e independente.
 
-**Origem:** achado na revisão da HU-03, em dezembro/2026.
-
 **Como** quem gera um documento com título, autor e assunto,
 **quero** que as propriedades do PDF mostrem exatamente o texto que passei,
 **para** não ver "—" ou "€" trocados por outro caractere no leitor.
@@ -1638,11 +1537,10 @@ na HU-03B.
 **Estado:** a investigar; dois defeitos já reproduzidos · **Iniciativa:**
 R-19 · **Prioridade:** P1 (proposta) · **Tipo:** correção estrutural.
 
-**Origem:** investigação durante a HU-06, em dezembro/2026. A referência do
-carimbo esbarrou num `/Encrypt` direto no trailer de uma xref em stream: a
-leitura da xref pegava o `/Filter` e o `/Length` da cifra, não os do fluxo.
-O carimbo passou a ler os dicionários pelas entradas de topo e não depende
-mais disso; o resto da leitura de PDF, sim.
+Um `/Encrypt` direto no trailer de uma xref em stream faz a leitura da xref
+pegar o `/Filter` e o `/Length` da cifra, não os do fluxo. O carimbo (HU-06)
+lê os dicionários pelas entradas de topo e não tem esse problema; o resto da
+leitura de PDF, sim.
 
 **Como** quem carrega, extrai, mescla ou decifra um PDF que a biblioteca não
 gerou,
@@ -1683,7 +1581,7 @@ chave homônima que mora num dicionário aninhado.
 
 - O `/Filter` e o `/Length` de um `/Encrypt` direto no trailer de uma xref em
   stream: com o item 2 corrigido, conferir se a carga do PDF cifrado lê a
-  xref certa — foi o caso da referência do carimbo.
+  xref certa.
 - Os demais usos da tabela, um a um, com um PDF que tenha a chave homônima
   aninhada.
 

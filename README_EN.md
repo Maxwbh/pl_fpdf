@@ -235,6 +235,42 @@ PL_FPDF.AddQRCode(p_x => 156, p_y => 58, p_size => 32, p_data => l_codigo);
 PL_FPDF.AddBarcode(45, 117, 120, 10, l_codigo, 'CODE39', FALSE);
 ```
 
+### And proof that the PDF has not changed: the integrity stamp
+
+<p align="center">
+  <img src="site/assets/exemplo-carimbo.png" alt="The three layouts of the PL_FPDF integrity stamp: minimal, compact and complete with QR code" width="640">
+</p>
+
+<p align="center"><sub>
+  Actual <code>StampPDF</code> output, cropped from the homologation samples,
+  which are byte-for-byte identical to what Oracle 19c and 26ai produce; zxing
+  reads the QR and the URL carries the SHA-256 of the original.
+</sub></p>
+
+`StampPDF` appends to a finished PDF an incremental revision holding the visible
+stamp, without changing a single byte of the original. `VerifyStamp` rebuilds the
+revision and compares it byte for byte: a document that does not match returns
+`valid` false and the reason, without raising an error.
+
+| Item | Detail |
+|---|---|
+| Level A | SHA-256 and size of the original: anyone can recompute it, no key |
+| Level B | HMAC-SHA256 with a key of at least 32 bytes; the key never goes into the PDF |
+| Layouts | `minimal` (one line), `compact` (framed, with title), `complete` (four lines and QR code), in `pt-BR` or `en` |
+| Limit | 50 MB per document; on 19c, about 4 s/MB at level A and 8 s/MB at level B |
+
+```sql
+-- stamp with a key (level B), complete layout and a QR pointing to validation
+l_carimbado := PL_FPDF.StampPDF(l_pdf,
+  JSON_OBJECT_T('{"appearance": {"layout": "complete"},
+                  "qr": {"enabled": true, "url": "https://emissor.exemplo/valida?h={hash}"}}'),
+  l_chave);
+
+-- verify: valid true/false and the reason (OK, HASH_MISMATCH, STAMP_MODIFIED...)
+l_res := PL_FPDF.VerifyStamp(l_carimbado, l_chave);
+DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));
+```
+
 ---
 
 Manipulating existing PDFs, merge/split, encryption, QR codes, watermarks and the

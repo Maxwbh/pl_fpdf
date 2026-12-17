@@ -99,7 +99,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 |----|-----------|---------|-----------|--------------|------------|--------|----------|
 | R-01 | Tabela com paginação automática | A superfície mais usada de qualquer biblioteca de PDF; hoje há só `Cell` e `MultiCell` | P1 | Média/Alta | — | Proposto | [HU-07](HISTORIAS.md#hu-07--tabela-com-paginação-automática) |
 | R-02 | Subset de fonte TrueType | A fonte embutida chega a 95% do arquivo | P1 | Alta | — | Proposto | [HU-02](HISTORIAS.md#hu-02--fonte-embutida-sem-carregar-a-fonte-inteira) |
-| R-03 | Link interno (`/Dest`) | `AddLink` e `SetLink` existem na spec e recusam com `ORA-20601`: nunca funcionaram | P1 | Média | — | Proposto | [HU-03](HISTORIAS.md#hu-03--sumario-e-marcadores-de-navegação), HU-03A |
+| R-03 | Link interno (`/Dest`) | `AddLink` e `SetLink` existem na spec e recusam com `ORA-20601`: nunca funcionaram | P1 | Média | — | Proposto | [HU-03](HISTORIAS.md#hu-03--sumário-e-marcadores-de-navegação), HU-03A |
 | R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, HU-03B |
 | R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, HU-03C |
 | R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração rodaram contra stubs | P1 | Baixa/Média | — | Proposto | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
