@@ -39,6 +39,19 @@ with no `CHR`. Measured on both databases, with each version's installer.
 The 19c run is the maintainer's, on their environment; the number of checks
 changes with every test added, so the table does not pin it.
 
+### Oracle APEX and ORDS
+
+| | |
+|---|---|
+| Environment | Oracle APEX 24.2, ORDS 24.4, Oracle Database 19c (Autonomous Database) |
+| What was checked | the [APEX integration](DOCUMENTATION_EN.md#oracle-apex-integration) samples: download and in-browser view, attachment through `APEX_MAIL`, storing and reading back the BLOB byte by byte, package state clean per process, concurrent sessions, encrypted PDF opened with the password, and consecutive requests on the same database session through ORDS without inheriting state |
+| Result | every scenario OK (maintainer's homologation, HU-08) |
+| Date | December 2026 |
+| Other versions | APEX before 24.2 and ORDS before 24.4: not tested |
+
+The packages do not depend on APEX: in the suite, the integration samples run
+against *stubs* with the same signatures.
+
 ## 2. Database character set
 
 | Character set | Status |

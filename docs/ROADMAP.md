@@ -44,7 +44,7 @@ TrueType de fato embutida, `ImageFromBlob` e o funcionamento no **Oracle
 **Pronto para a próxima versão, ainda sem release** (branch `melhorias`): o
 carimbo de integridade (R-07), homologado no 19c e no 26ai; a correção do
 `/Info` com acento (R-18, issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)); e a homologação dos exemplos de APEX
-numa instância real (R-06). O que já entrou está na seção "Não lançado" do
+no APEX 24.2, com ORDS 24.4 e 19c ADB (R-06). O que já entrou está na seção "Não lançado" do
 `CHANGELOG.md`.
 
 **Declarado × comprovado.** Uma API existir na spec não quer dizer que ela
@@ -102,7 +102,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-03 | Link interno (`/Dest`) | `AddLink` e `SetLink` existem na spec e recusam com `ORA-20601`: nunca funcionaram | P1 | Média | — | Proposto | [HU-03](HISTORIAS.md#hu-03--sumário-e-marcadores-de-navegação), HU-03A |
 | R-04 | Marcadores (`/Outlines`) | Navegação em documento longo pelo painel do leitor | P1 | Média | R-03 | Proposto | HU-03, HU-03B |
 | R-05 | Sumário automático | Página de índice com número de página e link | P2 | Média/Alta | R-03, R-04 | Proposto | HU-03, HU-03C |
-| R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração só tinham rodado contra stubs | P1 | Baixa/Média | — | Concluído: todos os cenários OK numa instância real | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
+| R-06 | Homologação Oracle APEX numa instância real | Os exemplos de integração só tinham rodado contra stubs | P1 | Baixa/Média | — | Concluído: todos os cenários OK no APEX 24.2, ORDS 24.4 e 19c ADB | [HU-08](HISTORIAS.md#hu-08--homologação-oracle-apex-numa-instância-real) |
 | R-07 | Carimbo de integridade (SHA-256 / HMAC) | Conferir que o arquivo é o que foi emitido; pedido do mantenedor, não medido | P1 | Alta | — | Implementado e homologado no 19c e no 26ai, na branch, sem release; limite de 50 MB definido; sem versão própria, sai junto com outras entregas | [HU-06](HISTORIAS.md#hu-06--carimbo-de-integridade-hash-do-arquivo-na-última-página) |
 | R-08 | Anotações e formulários (AcroForms), em etapas | Mesma máquina do `/Annots` que o link já usa | P2 | Alta | — | Proposto | a escrever |
 | R-09 | Anexo incorporado ao PDF (`/EmbeddedFile`) | Juntar o XML ou a planilha de origem ao documento | P2 | Média | — | Proposto | — |

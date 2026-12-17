@@ -39,6 +39,19 @@ byte, sem `CHR`. Medido nos dois bancos, com o instalador de cada versão.
 A rodada no 19c é a do mantenedor, no ambiente dele; o número de verificações
 muda a cada teste acrescentado, por isso a tabela não o fixa.
 
+### Oracle APEX e ORDS
+
+| | |
+|---|---|
+| Ambiente | Oracle APEX 24.2, ORDS 24.4, Oracle Database 19c (Autonomous Database) |
+| O que foi conferido | os exemplos da [integração com o APEX](DOCUMENTATION.md#integração-com-o-oracle-apex): download e visualização no navegador, anexo pelo `APEX_MAIL`, gravar e recuperar o BLOB byte a byte, estado do package limpo por processo, sessões concorrentes, PDF cifrado aberto com a senha, e requisições seguidas na mesma sessão do banco pelo ORDS sem herdar estado |
+| Resultado | todos os cenários OK (homologação do mantenedor, HU-08) |
+| Data | dezembro/2026 |
+| Outras versões | APEX anterior à 24.2 e ORDS anterior à 24.4: não testados |
+
+Os packages não dependem do APEX: na suíte, os exemplos de integração rodam
+contra *stubs* com as mesmas assinaturas.
+
 ## 2. Charset do banco
 
 | Charset | Situação |

@@ -1442,8 +1442,9 @@ qualquer interpretação de HTML.
 
 ## HU-08 — Homologação Oracle APEX numa instância real
 
-**Estado:** concluída — homologada numa instância APEX real, todos os
-cenários OK · **Iniciativa:** R-06 · **Tipo:** validação, sem código novo.
+**Estado:** concluída — homologada no APEX 24.2, com ORDS 24.4 e Oracle 19c
+Autonomous Database, todos os cenários OK · **Iniciativa:** R-06 · **Tipo:**
+validação, sem código novo.
 
 **Como** quem usa a biblioteca dentro de uma aplicação APEX,
 **quero** saber que os exemplos de integração da documentação funcionam numa
@@ -1468,12 +1469,8 @@ instância de verdade,
 - O guia (`DOCUMENTATION.md`, integração com o Oracle APEX) diz que os
   exemplos foram homologados numa instância real; no CI eles continuam
   rodando contra *stubs*, sem APEX instalado.
+- O ambiente e o resultado estão no `COMPATIBILITY.md`, seção 1.
 - Os packages não ganharam dependência do APEX.
-
-### Pendente
-
-- [ ] Registrar as versões do APEX, do ORDS e do banco usadas na homologação,
-      aqui e no `COMPATIBILITY.md`
 
 ---
 

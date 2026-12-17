@@ -498,8 +498,8 @@ requisição → **Response Headers**. Se o `Content-Type` não for
 
 ### Integração com o Oracle APEX
 
-> **Como estes exemplos foram conferidos.** Homologados numa instância Oracle
-> APEX real (HU-08): abrir e baixar o PDF, mandar por e-mail e guardar para
+> **Como estes exemplos foram conferidos.** Homologados no Oracle APEX 24.2,
+> com ORDS 24.4 e Oracle 19c Autonomous Database (HU-08): abrir e baixar o PDF, mandar por e-mail e guardar para
 > depois, com o PDF, os cabeçalhos HTTP e o anexo certos. No CI eles rodam
 > contra *stubs* com as mesmas assinaturas do APEX, que não precisa estar
 > instalado.

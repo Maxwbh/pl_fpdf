@@ -497,8 +497,8 @@ To check in ten seconds: F12 → **Network** tab → reload → click the reques
 
 ### Oracle APEX integration
 
-> **How these samples were checked.** Homologated on a real Oracle APEX
-> instance (HU-08): opening and downloading the PDF, e-mailing it and storing
+> **How these samples were checked.** Homologated on Oracle APEX 24.2, with
+> ORDS 24.4 and Oracle 19c Autonomous Database (HU-08): opening and downloading the PDF, e-mailing it and storing
 > it for later, with the PDF, the HTTP headers and the attachment right. In CI
 > they run against *stubs* with APEX's own signatures, so APEX need not be
 > installed.
