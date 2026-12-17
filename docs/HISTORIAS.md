@@ -20,6 +20,10 @@ essenciais de teste e, quando houver, as **decisões pendentes** que bloqueiam
 o desenvolvimento. História concluída diz o que foi entregue e onde está; a
 história de como se chegou lá fica no Git, não aqui.
 
+**Defeito não é história.** Erro ou defeito, mesmo não confirmado, vai para
+uma issue no GitHub com o rótulo `bug`, e a história que o encontrou só cita
+a issue. A lista está em [Defeitos registrados como issue](#defeitos-registrados-como-issue).
+
 ---
 
 ## Ordem e dependências
@@ -41,8 +45,7 @@ HU-06  carimbo de integridade   IMPLEMENTADO, homologado no 19c e no 26ai;
        independente, pedido do mantenedor
 HU-07  tabela com paginacao automatica; independente
 HU-08  homologacao APEX; independente, validacao e nao codigo
-HU-09  codificacao das strings de metadados (/Info); correcao, independente
-HU-10  leitura hierarquica dos dicionarios PDF; correcao, a investigar
+HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
 ```
 
 ---
@@ -398,7 +401,7 @@ por exemplo). Padrão ligado.
   são mutuamente exclusivos nas versões atuais da tabela; fonte antiga com
   mais de um ligado vale pelo menos restritivo, como a especificação manda.
   A leitura do `fsType` vale também para a incorporação **inteira** de hoje:
-  é uma correção que pode sair antes do subset.
+  é uma correção que pode sair antes do subset, registrada na issue [#21](https://github.com/Maxwbh/pl_fpdf/issues/21).
 - **Fallback explícito.** O que o subset não suportar — tabela que a poda não
   sabe tratar, fonte com `CFF` em vez de `glyf` — sai **inteiro e avisado**,
   ou é recusado. Nunca podado errado em silêncio.
@@ -422,7 +425,7 @@ Fechados antes de qualquer código:
   - **OpenType com contornos `CFF`** (assinatura `OTTO`): o parser **aceita**,
     e o emissor a grava como `/FontFile2`, que é o fluxo de TrueType. O certo
     para CFF é `/FontFile3` com `/Subtype /OpenType`. **Suspeita de defeito,
-    não testada:** a referência do passo 2 confere com uma fonte CFF real; se
+    não testada**, registrada na issue [#20](https://github.com/Maxwbh/pl_fpdf/issues/20): a referência do passo 2 confere com uma fonte CFF real; se
     confirmar, a correção é recusar CFF até haver `/FontFile3`, e ela pode
     sair antes do subset.
 - **HU02-C — subsets distintos após merge.** O prefixo de seis letras sai de
@@ -565,7 +568,7 @@ o que o WinAnsi não tem — grego, cirílico, símbolos —, que num marcador n
 precisa de fonte.
 
 O `/Info` do documento tem o mesmo problema — passa pelo `UTF8ToPDFString`,
-que converte para WinAnsi — e a correção está na **HU-09**, separada para não
+que converte para WinAnsi — e a correção está na issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19), separada para não
 bloquear esta história.
 
 **Passo 5 — o sumário visível é outro problema, e o mais difícil.** A página
@@ -595,7 +598,7 @@ cobre o documento **gerado**. Nas operações sobre PDF carregado —
 destino pendurado**: link ou marcador que aponta para página removida ou
 ausente do resultado é **descartado**, não deixado apontando para o nada. O
 que o copiador faz hoje com `/Annots`, `/Dest` e `/Outlines` de um PDF
-carregado é medido na referência antes de a regra virar código; levar os
+carregado é medido na referência antes de a regra virar código (issue [#22](https://github.com/Maxwbh/pl_fpdf/issues/22)); levar os
 marcadores de um PDF carregado adiante é o item "ler os marcadores" do
 backlog.
 
@@ -1491,113 +1494,18 @@ O próprio guia avisa isso no topo da seção.
 
 ---
 
-## HU-09 — Metadados do documento com a codificação certa
+## Defeitos registrados como issue
 
-**Estado:** proposta; pronta para desenvolvimento · **Iniciativa:** R-18 ·
-**Prioridade:** a definir — é correção pequena e independente.
+HU-09 e HU-10 eram defeitos e saíram daqui; os números não são reaproveitados.
+Cada issue traz o defeito, como reproduzir e o critério de aceite.
 
-**Como** quem gera um documento com título, autor e assunto,
-**quero** que as propriedades do PDF mostrem exatamente o texto que passei,
-**para** não ver "—" ou "€" trocados por outro caractere no leitor.
-
-### O defeito
-
-`SetTitle`, `SetAuthor`, `SetSubject`, `SetKeywords` e `SetCreator` gravam
-no `/Info` strings que passam pelo `UTF8ToPDFString`, que converte para
-**WinAnsi** — a codificação de fonte da HU-01. Mas o `/Info` guarda *text
-strings* da estrutura do PDF (ISO 32000-1, 7.9.2.2), que o leitor interpreta
-como **PDFDocEncoding** ou, com o BOM `FE FF`, como **UTF-16BE**. As duas
-coincidem de 0xA0 a 0xFF, onde estão os acentos do português, e divergem de
-0x80 a 0x9F: "—", aspas curvas e "€" aparecem como outros caracteres. E o
-que não existe no WinAnsi é recusado, embora o `/Info` não precise de fonte.
-
-### Definição da lógica
-
-A mesma regra do `/Title` dos marcadores (HU-03B): **ASCII puro** quando o
-texto for todo ASCII, **UTF-16BE com BOM** quando não for. A conversão é uma
-rotina só, usada pelo `/Info` e pelos marcadores — escrita aqui, reaproveitada
-na HU-03B.
-
-### Critério de aceite
-
-- [ ] Título e autor com acentos, "—", "€" e um caractere fora do WinAnsi
-      aparecem iguais nas propriedades do documento, em dois leitores
-- [ ] Texto só ASCII continua saindo em ASCII, sem BOM
-- [ ] O texto desenhado na página não muda: a conversão WinAnsi das fontes
-      padrão continua como está
-- [ ] `CHANGELOG` registra a correção; o `MIGRATION` só se o arquivo de
-      alguém mudar de forma visível
-
-**Estimativa:** 1 dia.
-
----
-
-## HU-10 — Leitura hierárquica dos dicionários PDF
-
-**Estado:** a investigar; dois defeitos já reproduzidos · **Iniciativa:**
-R-19 · **Prioridade:** P1 (proposta) · **Tipo:** correção estrutural.
-
-Um `/Encrypt` direto no trailer de uma xref em stream faz a leitura da xref
-pegar o `/Filter` e o `/Length` da cifra, não os do fluxo. O carimbo (HU-06)
-lê os dicionários pelas entradas de topo e não tem esse problema; o resto da
-leitura de PDF, sim.
-
-**Como** quem carrega, extrai, mescla ou decifra um PDF que a biblioteca não
-gerou,
-**quero** que cada chave seja lida no nível do dicionário a que pertence,
-**para** não ter a página, a cifra ou a xref interpretadas pelo valor de uma
-chave homônima que mora num dicionário aninhado.
-
-### O defeito
-
-`pdf_dict_value` (PL/SQL) e `dict_value` (referências em Python) devolvem a
-**primeira ocorrência** da chave no texto, em qualquer nível. Usos no
-`PL_FPDF.pkb`, fora do carimbo:
-
-| Rotina | Chaves lidas | Funções públicas que passam por ela |
-|--------|--------------|-------------------------------------|
-| `pdf_walk_pages`, `pdf_page_body` | `/Kids`, `/MediaBox`, `/CropBox`, `/Resources`, `/Rotate` | `LoadPDF`, `ExtractPages`, `SplitPDF`, `MergePDFs`, overlays, `OutputModifiedPDF` |
-| `pdf_stream_data`, `pdf_xref_stream`, `pdf_objstm_load` | `/Filter`, `/Length`, `/DecodeParms`, `/W`, `/Index`, `/Size`, `/Type`, `/N`, `/First` | a carga de todo PDF 1.5+ |
-| leitura do trailer (`pdf_src_load`) | `/Root`, `/Info`, `/Prev`, `/XRefStm` | todas as acima |
-| `pdf_assemble` | `/Contents`, `/Resources` | `MergePDFs`, `ExtractPages`, `SplitPDF` |
-
-### Reproduzido no Oracle 26ai, pelas funções públicas
-
-1. **`ExtractPages` perde o `/CropBox` herdado.** Página sem `/CropBox`
-   próprio, herdando `[0 0 300 400]` do `/Pages`, com
-   `/BoxColorInfo<</CropBox<</C[1 0 0]/W 1>>>>` — dicionário de estilo que o
-   próprio padrão define. O `pdf_dict_value` acha o `/CropBox` aninhado, a
-   herança conclui que a página já tem o dela, e a página extraída sai com a
-   página inteira (`0 0 595 842`). Sem o `/BoxColorInfo`, sai certa.
-2. **`DecryptPDF` recusa PDF com `/Encrypt` direto no trailer**
-   (`ORA-20861: Dicionario /Encrypt nao encontrado`), com xref clássica ou em
-   stream — é como o MuPDF grava. `IsEncrypted` e `GetSecurityInfo` leem o
-   mesmo arquivo corretamente. A causa é vizinha, não a mesma: o
-   `sec_encrypt_dict` só aceita `/Encrypt` como referência e procura o objeto
-   pelo texto `n 0 obj`. Fica nesta história porque é a mesma classe de
-   problema — ler o dicionário pelo texto, e não pela estrutura.
-
-### O que falta investigar
-
-- O `/Filter` e o `/Length` de um `/Encrypt` direto no trailer de uma xref em
-  stream: com o item 2 corrigido, conferir se a carga do PDF cifrado lê a
-  xref certa.
-- Os demais usos da tabela, um a um, com um PDF que tenha a chave homônima
-  aninhada.
-
-### Critérios de aceite (propostos)
-
-- Os dois defeitos acima reproduzidos em teste pelas funções públicas, e
-  corrigidos: o `/CropBox` herdado preservado no `ExtractPages`; o
-  `DecryptPDF` abrindo o PDF do MuPDF com a senha certa.
-- A leitura de dicionário por entradas de topo — a que o carimbo já usa —
-  como a única do código de leitura, ou uma justificativa para cada exceção.
-- Nenhuma mudança em PDF que hoje sai certo: as amostras e a suíte inteira
-  passando.
-- Testes focados nas funções públicas; sem suíte própria para rotina
-  auxiliar.
-
-### Dependências
-
-Nenhuma. Não muda a HU-06: o carimbo não depende do `pdf_dict_value` para
-ler dicionários.
+| Issue | Defeito | Situação | Origem |
+|---|---|---|---|
+| [#16](https://github.com/Maxwbh/pl_fpdf/issues/16) | `pdf_dict_value` lê a chave em qualquer nível do dicionário | suspeita estrutural; dois casos reproduzidos | ex-HU-10, R-19 |
+| [#17](https://github.com/Maxwbh/pl_fpdf/issues/17) | `ExtractPages` perde o `/CropBox` herdado com `/BoxColorInfo` | reproduzido no 26ai | ex-HU-10, R-19 |
+| [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) | `DecryptPDF` recusa `/Encrypt` direto no trailer (ORA-20861) | reproduzido no 26ai | ex-HU-10, R-19 |
+| [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados do `/Info` gravados em WinAnsi | lido no código; falta o teste | ex-HU-09, R-18 |
+| [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) | OpenType CFF gravada como `/FontFile2` | suspeita, não testada | HU-02 |
+| [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) | `fsType` da `OS/2` ignorado | lido no código; falta o teste | HU-02 |
+| [#22](https://github.com/Maxwbh/pl_fpdf/issues/22) | links e marcadores de PDF carregado podem ficar pendurados | não medido | HU-03 |
+| [#23](https://github.com/Maxwbh/pl_fpdf/issues/23) | referência do carimbo reporta dependência ausente como -20903 | reproduzido | HU-06 |
