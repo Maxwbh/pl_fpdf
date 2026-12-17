@@ -114,6 +114,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-15 | Conformidade com o PDF 2.0 | `SetPDFVersion('2.0')` existe, mas mudar o cabeçalho não é conformidade | P3 | Alta | — | Proposto | — |
 | R-16 | ZUGFeRD / Factur-X | Documento fiscal híbrido europeu | Backlog | Alta | R-12, R-09 | Proposto | — |
 | R-17 | Preparação para assinatura externa | Deixar o PDF pronto para um componente externo assinar, sem certificado nem chave aqui | — | Média | R-07 | Em análise: decisão do mantenedor | — |
+| R-20 | Carimbo de status (Aprovado, Cancelado, Rascunho) | O estado do documento visível em quem abre ou imprime; hoje há só a marca d'água, sem moldura e com ângulo em múltiplos de 45°; pedido do mantenedor, não medido | P2 | Média | — | Proposto | [HU-11](HISTORIAS.md#hu-11--carimbo-de-status-aprovado-cancelado-rascunho) |
 
 ### Correções
 
@@ -183,7 +184,7 @@ As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#23](https://gi
 | | Baixa/Média | Média | Média/Alta | Alta | Muito alta |
 |---|---|---|---|---|---|
 | **P1** | | R-03, R-04 | R-01 | R-02 | |
-| **P2** | | R-09, R-10, R-11 | R-05 | R-08, R-12 | |
+| **P2** | | R-09, R-10, R-11, R-20 | R-05 | R-08, R-12 | |
 | **P3** | | | | R-13, R-15 | R-14 |
 | **Backlog** | | | | R-16 | |
 
@@ -214,7 +215,7 @@ dia. Uma versão pode ser dividida se o esforço pedir.
 | 3.5.x | Produtividade e integridade na geração de documentos | R-07, R-18 e R-06 (prontos); R-03, R-04, R-01, R-02 | Proposto |
 | 3.6.x | Preparação para assinatura externa | R-17, se aprovada | Em análise |
 | 3.7.x | Documentos interativos | R-08 | Proposto |
-| 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11 | Proposto |
+| 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11, R-20 | Proposto |
 | 4.x | Padrões de conformidade e mudanças incompatíveis acumuladas | R-12, R-13, R-14, R-15 | Proposto |
 
 Dentro da 3.5.x, a ordem proposta de execução é a da tabela, e as entregas
@@ -258,6 +259,9 @@ R-09 anexo incorporado --------------------+
 R-07 carimbo (escrita incremental) ----> R-17 assinatura externa (em análise)
 
 R-18 metadados (/Info) - - - > R-04 marcadores   (mesma conversão de text string)
+
+R-20 carimbo de status - - - > R-07 carimbo de integridade   (aplicado antes;
+                                 nenhum bloqueia o outro)
 
 Independentes: R-01 tabelas · R-08 formulários · R-10 páginas ·
                R-13 escrita de xref em stream · R-14 PDF/UA · R-15 PDF 2.0
@@ -357,6 +361,8 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
+| R-20 / HU-11: API do carimbo de status, conteúdo da página ou anotação `/Stamp`, e status depois do `StampPDF` (documento novo ou revisão incremental) | Aprovar a proposta da HU-11, ou ajustar |
+| R-20: versão | 3.8.x (proposta), ou antecipar para a 3.5.x junto com o carimbo de integridade |
 | R-19 / issues #16 a #18: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
 | Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06), ou espera R-03 a R-02 | A HU-06 não tem versão própria (decidido); a spec diz `@since 3.5.0` |
 

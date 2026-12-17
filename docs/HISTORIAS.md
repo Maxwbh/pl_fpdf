@@ -46,6 +46,8 @@ HU-06  carimbo de integridade   IMPLEMENTADO, homologado no 19c e no 26ai;
 HU-07  tabela com paginacao automatica; independente
 HU-08  homologacao APEX   CONCLUIDA
 HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
+HU-11  carimbo de status (aprovado, cancelado, rascunho); independente,
+       pedido do mantenedor; reaproveita o overlay e combina com a HU-06
 ```
 
 ---
@@ -1471,6 +1473,185 @@ instância de verdade,
   rodando contra *stubs*, sem APEX instalado.
 - O ambiente e o resultado estão no `COMPATIBILITY.md`, seção 1.
 - Os packages não ganharam dependência do APEX.
+
+---
+
+## HU-11 — Carimbo de status: Aprovado, Cancelado, Rascunho
+
+**Estado:** proposta; pronta para desenvolvimento quando a API e as decisões
+pendentes forem aprovadas · **Iniciativa:** R-20 · **Prioridade:** P2
+(proposta); pedido do mantenedor, não medido.
+
+**Como** quem emite documento pelo banco (pedido, nota, contrato, relatório),
+**quero** carimbar a página com o estado do documento — aprovado, cancelado,
+rascunho —, com ângulo, cor e estilo de carimbo de borracha,
+**para** que quem abre ou imprime veja o estado sem depender do sistema que o
+emitiu, e um documento cancelado ou em rascunho não circule como se valesse.
+
+### O que já existe, e o que falta
+
+| Recurso | Onde | Limite para este uso |
+|---|---|---|
+| `AddWatermark` | PDF carregado | Só texto; ângulo só em múltiplos de 45°; sempre centralizado; sem borda nem linhas de apoio |
+| `OverlayText` | PDF carregado | Uma linha de texto; sem borda, sem fundo |
+| `CellRotated`, `WriteRotated` | Documento em geração | Só texto; sem opacidade |
+| `/ExtGState` de opacidade (`ovl_gs_entrada`) | Caminho do overlay | Reaproveitável como está |
+
+Falta o carimbo como **objeto**: moldura, título, linhas de apoio, ângulo
+livre e desgaste, desenhados juntos, girados em torno do próprio centro, nos
+dois caminhos — documento em geração e PDF carregado.
+
+### Convenções de referência
+
+- **Nomes.** A ISO 32000 lista os nomes padrão de carimbo (`/Approved`,
+  `/NotApproved`, `/Draft`, `/Final`, `/Confidential`, `/Expired`,
+  `/ForComment`…). "Void" (cancelado) aparece no conjunto comercial do
+  Acrobat, não na tabela da norma.
+- **Cor.** Verde para aprovado, vermelho para cancelado e reprovado, cinza ou
+  azul para rascunho.
+- **Aparência de carimbo de borracha.** Caixa alta em negrito, borda dupla com
+  canto arredondado, linha de data e responsável, inclinação de 10° a 20°,
+  opacidade de 0,8 a 0,9 para o conteúdo de baixo continuar legível, e falhas
+  de tinta.
+
+### Estilos
+
+| Estilo | Uso típico | Desenho |
+|---|---|---|
+| `carimbo` | Aprovado, Pago, Conferido | Retângulo de canto arredondado com borda dupla; título; traço; linhas de apoio (data, usuário, motivo) |
+| `selo` | Conferido, Recebido | Dois círculos externos e um interno; texto curvo em cima e embaixo; status no centro |
+| `faixa` | Rascunho, Cópia, Sem validade | Texto grande na diagonal da página, opacidade baixa (0,15 a 0,2), um traço acima e outro abaixo |
+
+E dois acessórios, combináveis com qualquer estilo:
+
+- **`texture` (desgaste).** O carimbo é recortado por um caminho par-ímpar
+  (`W*`) que exclui pequenos círculos e riscos — as falhas de tinta. Nada é
+  apagado do conteúdo de baixo: o carimbo só deixa de ser pintado ali. As
+  falhas vêm de um gerador com **semente fixa** (`seed`): o mesmo documento
+  sai sempre com os mesmos bytes, condição para não quebrar o carimbo de
+  integridade (HU-06) nem a comparação nos testes.
+- **`strike` (riscado).** Um X de canto a canto da página, com a opacidade do
+  carimbo — o "cancelado" que não se confunde com rasura.
+
+Os quatro foram desenhados num protótipo com os mesmos operadores que o
+pacote já emite (`q`/`cm`/`gs`/`re`/`c`/`BT`, recorte `W* n`), sobre o
+relatório de `examples/carimbo.sql`: nenhum recurso novo de PDF é preciso.
+
+### Definição da lógica
+
+**Passo 1 — a geometria.** O tamanho da moldura sai da largura do título e
+das linhas de apoio (`GetStringWidth` das fontes core) mais as margens
+internas; a posição é a do **centro** do carimbo; o ângulo é livre, em graus,
+positivo no sentido anti-horário. A matriz é
+`q 1 0 0 1 cx cy cm cos sen -sen cos 0 0 cm`, e tudo é desenhado em torno da
+origem.
+
+**Passo 2 — a curva.** Canto arredondado e círculo usam Bézier cúbica com a
+constante 0,5523 (quatro arcos por círculo). Texto curvo do selo: cada
+caractere com o seu `Tm`, girado pela tangente do arco.
+
+**Passo 3 — a opacidade.** Um `/ExtGState` por opacidade distinta (`/ca` e
+`/CA`), o mesmo de `ovl_gs_entrada`. Opacidade 1 também ganha o seu, para não
+herdar a de um desenho anterior.
+
+**Passo 4 — os dois caminhos.**
+
+- *Documento em geração:* desenha na página corrente, dentro de `q … Q`, e
+  devolve fonte, cores e espessura como estavam.
+- *PDF carregado:* entra como mais um item do overlay e é desenhado por
+  `OutputModifiedPDF`, no objeto de conteúdo e no `/Resources` próprios da
+  página — a mesma regra que já protege o `/Resources` compartilhado.
+
+**Passo 5 — a ordem com o carimbo de integridade.** O status vem **antes**
+do `StampPDF`. Status aplicado a um PDF já carimbado gera documento novo, e o
+`VerifyStamp` do original continua valendo só para o original. Se a decisão
+pendente sobre revisão incremental for aprovada, o cancelamento posterior vira
+revisão e o `VerifyStamp` responde `LATER_REVISION` — que é o que se quer ver
+num documento cancelado depois de emitido.
+
+**Passo 6 — a API.** Proposta para aprovação; os nomes seguem o estilo da base
+e podem mudar:
+
+```
+PROCEDURE StatusStamp(p_status  IN VARCHAR2,                 -- documento em geração,
+                      p_options IN JSON_OBJECT_T DEFAULT NULL); -- página corrente
+PROCEDURE AddStatusStamp(p_status  IN VARCHAR2,              -- PDF carregado
+                         p_options IN JSON_OBJECT_T DEFAULT NULL); -- (LoadPDF antes)
+```
+
+`p_status` é um dos predefinidos — `APROVADO`, `REPROVADO`, `CANCELADO`,
+`RASCUNHO`, `PAGO`, `CONFIDENCIAL`, `VENCIDO` —, que trazem cor, estilo e
+texto em pt-BR e em inglês, ou `PERSONALIZADO`, que exige `text`.
+
+| Opção | Padrão | Regra |
+|---|---|---|
+| `text` | o do status, no idioma de `language` | Até 30 caracteres, WinAnsi |
+| `language` | `pt-BR` | `pt-BR` ou `en` |
+| `style` | o do status | `carimbo`, `selo` ou `faixa` |
+| `color` | o do status | Hexadecimal `RRGGBB` |
+| `angle` | 12 (`faixa`: diagonal da página) | -90 a 90 |
+| `border` | `dupla` | `simples`, `dupla` ou `tracejada` |
+| `radius` | 8 pt | 0 dá canto reto |
+| `opacity` | 0,85 (`faixa`: 0,18) | 0,0 a 1,0 |
+| `lines` | nenhuma | Até 3 linhas de apoio (data, usuário, motivo) |
+| `texture` | `false` (`CANCELADO`: `true`) | Com `seed`; sem `seed`, a semente é fixa |
+| `strike` | `false` (`CANCELADO`: `true`) | X de canto a canto |
+| `background` | `false` | Fundo branco semitransparente atrás do carimbo, para tabela densa |
+| `position` | `centro` | `centro`, `topo-direita`, `topo-esquerda`, ou `{x, y}` em mm a partir do canto superior esquerdo, como no `StampPDF` |
+| `pages` | página corrente / `ALL` | Só no PDF carregado; a mesma sintaxe do `AddWatermark` |
+
+Cores dos predefinidos: verde `1E7B34` (aprovado, pago), vermelho `C62828`
+(reprovado, cancelado, vencido), cinza `6B7280` (rascunho), azul `1F4E9C`
+(confidencial).
+
+### Escopo da primeira entrega
+
+- Os três estilos, os dois acessórios e os dois caminhos.
+- Fontes core (Helvetica-Bold no título, Helvetica nas linhas).
+- **Fora:** anotação `/Stamp` interativa, imagem de carimbo (logotipo),
+  fonte TrueType no carimbo, data dinâmica calculada pelo leitor.
+
+### Decisões pendentes
+
+- Aprovar a API e as opções acima.
+- **Conteúdo da página ou anotação `/Stamp`.** Proposta: conteúdo da página.
+  Anotação pode ser movida ou apagada no leitor e nem sempre é impressa; como
+  opção futura, levar junto o `/Name` da norma para leitores que listam
+  carimbos.
+- **Status depois do `StampPDF`:** documento novo (proposta da primeira
+  entrega) ou revisão incremental (o `VerifyStamp` passaria a responder
+  `LATER_REVISION`).
+- A faixa de códigos de erro: proposta **-20910 a -20919**, livre hoje; vai
+  para `check_error_codes.py` antes do código, como a da HU-06.
+
+### Critério de aceite
+
+- [ ] Os três estilos nos dois caminhos, com qualquer ângulo de -90 a 90
+- [ ] Moldura dimensionada pelo texto: título e linhas nunca saem da borda
+- [ ] Mesmo documento e mesma `seed`: bytes idênticos em duas execuções
+- [ ] `/Resources` compartilhado entre páginas não é contaminado
+- [ ] Estado gráfico devolvido como estava no documento em geração
+- [ ] `qpdf --check` limpo; o texto do status extraído pelo MuPDF
+- [ ] Régua de geometria: o centro e o retângulo envolvente do carimbo
+      conferidos no PDF lido pelo MuPDF, com e sem rotação de página
+- [ ] Status antes do `StampPDF`: `VerifyStamp` responde `OK`
+- [ ] Exemplo executável no guia, em pt-BR e em inglês
+
+### Cenários de teste essenciais
+
+| Cenário | Resultado esperado |
+|---|---|
+| Ângulo 0, 12, -18, 45 e 90 | Moldura e texto giram juntos em torno do centro |
+| Página com `/Rotate 90` | O carimbo sai na orientação de leitura, não na da página crua |
+| Texto com acento (`CANCELADO — duplicidade`) | Sai correto em WinAnsi, como na HU-01 |
+| Texto acima de 30 caracteres, cor inválida, ângulo ou opacidade fora da faixa | Recusado com erro da faixa |
+| `PERSONALIZADO` sem `text` | Recusado com erro da faixa |
+| `pages` fora do documento | Recusado com o erro de página do overlay |
+| Carimbo e `AddWatermark` na mesma página | Cada um com a sua opacidade |
+| `Reset` | Limpa o carimbo pendente do PDF carregado |
+
+**Estimativa:** média. Os dois caminhos já existem; o trabalho novo é a
+geometria (moldura, Bézier, texto curvo) e o recorte do desgaste.
 
 ---
 
