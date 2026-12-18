@@ -900,6 +900,47 @@ AMOSTRAS = [
      {'paginas': 2, 'textos': [['homonimos'], ['homonimos']],
       'caixas': {1: ((10, 10, 190, 90), 90), 2: ((10, 10, 190, 90), 90)}}),
 
+    # Issue #28: a tabela de páginas do LoadPDF (GetPageInfo, RotatePage)
+    # vinha de um leitor que não herdava o /Rotate e só via os filhos diretos
+    # do /Pages raiz. Aqui a página herda /Rotate 90: o GetPageInfo tem de
+    # dizer 90, e chamá-lo antes do OutputModifiedPDF não pode desgirá-la.
+    ('rotacao_herdada', """
+        DECLARE l_org BLOB := TO_BLOB(:origem); l_info JSON_OBJECT_T; BEGIN
+          PL_FPDF.ClearPDFCache;
+          PL_FPDF.LoadPDF(l_org);
+          l_info := PL_FPDF.GetPageInfo(1);
+          IF l_info.get_number('rotation') != 90 THEN
+            RAISE_APPLICATION_ERROR(-20000, 'GetPageInfo(1) informou rotacao '
+              || l_info.get_number('rotation') || ', esperado 90');
+          END IF;
+          PL_FPDF.AddWatermark('X');
+          :saida := PL_FPDF.OutputModifiedPDF();
+          PL_FPDF.ClearPDFCache; PL_FPDF.Reset;
+        END;""",
+     {'paginas': 1, 'textos': [['homonimos', 'X']],
+      'caixas': {1: ((10, 10, 190, 90), 90)}}),
+    # Árvore aninhada: raiz -> 2 nós -> 5 páginas. GetPageInfo vale para as
+    # cinco, e RotatePage(4) gira a quarta, e só ela.
+    ('arvore_aninhada', """
+        DECLARE l_org BLOB := TO_BLOB(:origem); l_info JSON_OBJECT_T; BEGIN
+          PL_FPDF.ClearPDFCache;
+          PL_FPDF.LoadPDF(l_org);
+          FOR i IN 1 .. PL_FPDF.GetPageCount LOOP
+            l_info := PL_FPDF.GetPageInfo(i);
+            IF l_info.get_string('mediaBox') != '0 0 400 600' THEN
+              RAISE_APPLICATION_ERROR(-20000, 'GetPageInfo(' || i
+                || ') descreve ' || l_info.to_string);
+            END IF;
+          END LOOP;
+          PL_FPDF.RotatePage(4, 90);
+          :saida := PL_FPDF.OutputModifiedPDF();
+          PL_FPDF.ClearPDFCache; PL_FPDF.Reset;
+        END;""",
+     {'paginas': 5,
+      'textos': [['Gama 1'], ['Gama 2'], ['Gama 3'], ['Gama 4'], ['Gama 5']],
+      'caixas': {1: ((0, 0, 400, 600), 0), 3: ((0, 0, 400, 600), 0),
+                 4: ((0, 0, 400, 600), 90), 5: ((0, 0, 400, 600), 0)}}),
+
     # PNG com canal alfa: o PDF não guarda a transparência dentro do pixel — ela
     # é um segundo objeto de imagem, apontado por /SMask. A prova não é "saiu
     # uma imagem": é o MuPDF COMPOR a imagem com o fundo. A página tem fundo
@@ -1280,6 +1321,12 @@ def pdf_homonimos(xref):
     return _referencia('pdfxref_reference').monta_pdf_homonimos(xref)
 
 
+def pdf_arvore_aninhada():
+    """Cinco páginas em dois nós intermediários do /Pages (issue #28)."""
+    return _referencia('pdfmerge_reference').build_pdf(
+        [('Gama %d' % i, 400, 600) for i in range(1, 6)], nested=True)
+
+
 PIX = ('00020126360014BR.GOV.BCB.PIX0114+5531999999995204000053039865802BR'
        '5913M&S do Brasil6008BRASILIA62070503***63041D3D')
 # O EAN-13 com 12 dígitos tem o verificador calculado pela biblioteca, e é o
@@ -1311,6 +1358,8 @@ CONTEUDOS = {'qrcode_pix': PIX, 'barcode_code128': 'PL-FPDF-2026',
              'xref_predictor': {'origem': pdf_com_predictor()},
              'homonimos_xref': {'origem': pdf_homonimos('stream')},
              'homonimos_classica': {'origem': pdf_homonimos('classica')},
+             'rotacao_herdada': {'origem': pdf_homonimos('classica')},
+             'arvore_aninhada': {'origem': pdf_arvore_aninhada()},
              'homonimos_mescla': {'origem': pdf_homonimos('stream'),
                                   'outra': pdf_homonimos('classica')},
              'objstm_cifrado': {'origem': pdf_objstm_com_titulo()},

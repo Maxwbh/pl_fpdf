@@ -1437,6 +1437,11 @@ function GetDocumentMetadata return JSON_OBJECT_T;
  *     "height": <number>,
  *     "unit": "<string>"
  *   }
+ *   Com um PDF carregado (LoadPDF), a página do arquivo: pageNumber,
+ *   pageObjectId, mediaBox, rotation, resourcesObjectId e contentsObjectId.
+ *   mediaBox, rotation e resourcesObjectId vêm já herdados do /Pages, e as
+ *   páginas são contadas em qualquer profundidade da árvore. Ler não muda a
+ *   saída: o OutputModifiedPDF só impõe a rotação pedida por RotatePage.
  * @raises -20106 a página não existe
  * @raises -20812 número de página fora da faixa
  * @since 2.0.0

@@ -2398,7 +2398,7 @@ JSON_OBJECT_T — width, height, orientation and rotation of the page.
 
 #### Note
 
-JSON structure: { "number": <number>, "format": "<string>", "orientation": "<string>", "width": <number>, "height": <number>, "unit": "<string>" }
+JSON structure: { "number": <number>, "format": "<string>", "orientation": "<string>", "width": <number>, "height": <number>, "unit": "<string>" } With a loaded PDF (LoadPDF), the file's page: pageNumber, pageObjectId, mediaBox, rotation, resourcesObjectId and contentsObjectId. mediaBox, rotation and resourcesObjectId already include what is inherited from /Pages, and pages are counted at any depth of the tree. Reading does not change the output: OutputModifiedPDF only applies the rotation requested by RotatePage.
 
 #### Errors
 

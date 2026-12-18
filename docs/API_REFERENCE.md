@@ -2398,7 +2398,7 @@ JSON_OBJECT_T - os dados da página
 
 #### Nota
 
-Estrutura do JSON: { "number": <number>, "format": "<string>", "orientation": "<string>", "width": <number>, "height": <number>, "unit": "<string>" }
+Estrutura do JSON: { "number": <number>, "format": "<string>", "orientation": "<string>", "width": <number>, "height": <number>, "unit": "<string>" } Com um PDF carregado (LoadPDF), a página do arquivo: pageNumber, pageObjectId, mediaBox, rotation, resourcesObjectId e contentsObjectId. mediaBox, rotation e resourcesObjectId vêm já herdados do /Pages, e as páginas são contadas em qualquer profundidade da árvore. Ler não muda a saída: o OutputModifiedPDF só impõe a rotação pedida por RotatePage.
 
 #### Erros
 

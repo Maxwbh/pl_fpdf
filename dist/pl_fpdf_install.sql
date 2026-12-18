@@ -4943,6 +4943,11 @@ function GetDocumentMetadata return JSON_OBJECT_T;
  *     "height": <number>,
  *     "unit": "<string>"
  *   }
+ *   Com um PDF carregado (LoadPDF), a página do arquivo: pageNumber,
+ *   pageObjectId, mediaBox, rotation, resourcesObjectId e contentsObjectId.
+ *   mediaBox, rotation e resourcesObjectId vêm já herdados do /Pages, e as
+ *   páginas são contadas em qualquer profundidade da árvore. Ler não muda a
+ *   saída: o OutputModifiedPDF só impõe a rotação pedida por RotatePage.
  * @raises -20106 a página não existe
  * @raises -20812 número de página fora da faixa
  * @since 2.0.0
@@ -6383,6 +6388,10 @@ TYPE page_info_rec IS RECORD (
   media_box VARCHAR2(100),
   crop_box VARCHAR2(100),
   rotate NUMBER,
+  -- rotação pedida por RotatePage: a única que o OutputModifiedPDF impõe. A
+  -- lida (rotate) só informa; impô-la desgirava a página que herda o /Rotate
+  -- do /Pages quando o leitor não o via (issue #28)
+  rotate_pedido NUMBER,
   resources_id PLS_INTEGER,
   contents_id PLS_INTEGER
 );
@@ -6670,6 +6679,11 @@ function pdf_key_pos(p_dict in varchar2, p_key in varchar2) return pls_integer;
 function pdf_dict_value(p_dict in varchar2, p_key in varchar2) return varchar2;
 function pdf_ref_id(p_val in varchar2) return pls_integer;
 function pdf_dict_hex(p_dict in varchar2, p_key in varchar2) return varchar2;
+function pdf_obj_body(p_src in pdf_source_rec, p_oid in pls_integer) return varchar2;
+
+-- Tabela de páginas do LoadPDF: a leitura plana é a reserva do percurso pela
+-- árvore, que vem antes dela no corpo (issue #28).
+procedure parse_page_tree_plana;
 
 -- Copiador de objetos PDF: implementado junto de MergePDFs/SplitPDF/ExtractPages,
 -- mas OutputModifiedPDF, que aparece antes no corpo, também o usa.
@@ -12376,9 +12390,63 @@ BEGIN
 END get_pdf_object;
 
 --------------------------------------------------------------------------------
--- parse_page_tree: percorre a árvore de páginas e preenche a tabela de dados
+-- parse_page_tree: a tabela de páginas vem do mesmo percurso que o
+-- OutputModifiedPDF e o copiador usam (pdf_walk_pages): árvore aninhada em
+-- qualquer profundidade, e /MediaBox, /CropBox, /Resources e /Rotate já
+-- herdados (issue #28). Se esse leitor recusar o arquivo, fica a leitura
+-- plana de antes, para não recusar no LoadPDF o que antes carregava.
 --------------------------------------------------------------------------------
 PROCEDURE parse_page_tree IS
+  l_src pdf_source_rec;
+  l_oid PLS_INTEGER;
+  l_v   VARCHAR2(32767);
+BEGIN
+  g_page_info_table.DELETE;
+  BEGIN
+    l_src := pdf_src_load(g_loaded_pdf);
+  EXCEPTION
+    WHEN OTHERS THEN
+      log_message(2, 'Arvore de paginas pela leitura plana: ' || SQLERRM);
+      parse_page_tree_plana;
+      RETURN;
+  END;
+
+  FOR i IN 1 .. l_src.pages.COUNT LOOP
+    l_oid := l_src.pages(i);
+    g_page_info_table(i).page_obj_id := l_oid;
+
+    l_v := CASE WHEN l_src.media.EXISTS(l_oid) THEN TRIM(l_src.media(l_oid)) END;
+    IF SUBSTR(l_v, 1, 1) = '[' AND LENGTH(l_v) <= 102 THEN
+      g_page_info_table(i).media_box := TRIM(SUBSTR(l_v, 2, LENGTH(l_v) - 2));
+    ELSE
+      g_page_info_table(i).media_box := '0 0 612 792';   -- o padrão de antes
+    END IF;
+
+    l_v := CASE WHEN l_src.cropbox.EXISTS(l_oid) THEN TRIM(l_src.cropbox(l_oid)) END;
+    IF SUBSTR(l_v, 1, 1) = '[' AND LENGTH(l_v) <= 102 THEN
+      g_page_info_table(i).crop_box := TRIM(SUBSTR(l_v, 2, LENGTH(l_v) - 2));
+    END IF;
+
+    l_v := CASE WHEN l_src.rotate.EXISTS(l_oid) THEN TRIM(l_src.rotate(l_oid)) END;
+    g_page_info_table(i).rotate :=
+      CASE WHEN REGEXP_LIKE(l_v, '^-?[0-9]{1,5}$')
+           THEN MOD(MOD(TO_NUMBER(l_v), 360) + 360, 360) ELSE 0 END;
+
+    g_page_info_table(i).resources_id :=
+      CASE WHEN l_src.resources.EXISTS(l_oid)
+           THEN pdf_ref_id(TRIM(l_src.resources(l_oid))) END;
+    g_page_info_table(i).contents_id :=
+      pdf_ref_id(TRIM(pdf_dict_value(pdf_obj_body(l_src, l_oid), '/Contents')));
+  END LOOP;
+
+  log_message(3, 'Parsed page tree: ' || g_page_info_table.COUNT || ' pages');
+END parse_page_tree;
+
+--------------------------------------------------------------------------------
+-- parse_page_tree_plana: a leitura de antes, só dos filhos diretos do /Pages
+-- raiz; reserva para o arquivo que o pdf_src_load recusa
+--------------------------------------------------------------------------------
+PROCEDURE parse_page_tree_plana IS
   l_catalog CLOB;
   l_pages_id PLS_INTEGER;
   l_pages_obj CLOB;
@@ -12446,7 +12514,7 @@ BEGIN
   END LOOP;
 
   log_message(3, 'Parsed page tree: ' || g_page_info_table.COUNT || ' pages');
-END parse_page_tree;
+END parse_page_tree_plana;
 
 --------------------------------------------------------------------------------
 -- get_page_object_id: o número do objeto de uma página
@@ -13213,6 +13281,7 @@ BEGIN
 
   -- atualiza o giro no cache
   g_page_info_table(p_page_number).rotate := p_rotation;
+  g_page_info_table(p_page_number).rotate_pedido := p_rotation;
 
   log_message(3, 'Page ' || p_page_number || ' rotation set to ' || p_rotation || ' degrees');
 
@@ -13619,10 +13688,11 @@ BEGIN
 
   -- rotações pedidas por RotatePage
   FOR i IN 1 .. l_srcs(1).pages.COUNT LOOP
-    IF g_page_info_table.EXISTS(i) AND g_page_info_table(i).rotate IS NOT NULL THEN
+    -- só a pedida: a que o GetPageInfo leu não se impõe (issue #28)
+    IF g_page_info_table.EXISTS(i) AND g_page_info_table(i).rotate_pedido IS NOT NULL THEN
       l_oid := l_srcs(1).pages(i);
       l_srcs(1).rot_force(l_oid) :=
-        TO_CHAR(MOD(NVL(g_page_info_table(i).rotate, 0), 360), 'TM9', co_nls_num);
+        TO_CHAR(MOD(g_page_info_table(i).rotate_pedido, 360), 'TM9', co_nls_num);
     END IF;
   END LOOP;
 

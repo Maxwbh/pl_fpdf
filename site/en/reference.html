@@ -1557,7 +1557,7 @@ PL_FPDF.Cell(0, 10, <span class="s">&#x27;Page &#x27;</span> || PL_FPDF.PageNo |
 <tr><td class="pname">p_page_number</td><td class="ptype">PLS_INTEGER</td><td><code>null</code></td><td>Page to query. Integer &gt;= 1, up to GetPageCount; NULL (default) = the current page</td></tr>
 </tbody></table></div>
 <h4>Returns</h4><p class="d">JSON_OBJECT_T — width, height, orientation and rotation of the page.</p>
-<h4>Note</h4><p class="d">JSON structure: { &quot;number&quot;: &lt;number&gt;, &quot;format&quot;: &quot;&lt;string&gt;&quot;, &quot;orientation&quot;: &quot;&lt;string&gt;&quot;, &quot;width&quot;: &lt;number&gt;, &quot;height&quot;: &lt;number&gt;, &quot;unit&quot;: &quot;&lt;string&gt;&quot; }</p>
+<h4>Note</h4><p class="d">JSON structure: { &quot;number&quot;: &lt;number&gt;, &quot;format&quot;: &quot;&lt;string&gt;&quot;, &quot;orientation&quot;: &quot;&lt;string&gt;&quot;, &quot;width&quot;: &lt;number&gt;, &quot;height&quot;: &lt;number&gt;, &quot;unit&quot;: &quot;&lt;string&gt;&quot; } With a loaded PDF (LoadPDF), the file&#x27;s page: pageNumber, pageObjectId, mediaBox, rotation, resourcesObjectId and contentsObjectId. mediaBox, rotation and resourcesObjectId already include what is inherited from /Pages, and pages are counted at any depth of the tree. Reading does not change the output: OutputModifiedPDF only applies the rotation requested by RotatePage.</p>
 <h4>Errors</h4><div class="tbl"><table><thead><tr><th>Code</th><th>When</th></tr></thead><tbody>
 <tr><td class="pname">ORA-20106</td><td>the page does not exist</td></tr>
 <tr><td class="pname">ORA-20812</td><td>page number out of range</td></tr>

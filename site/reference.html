@@ -1557,7 +1557,7 @@ PL_FPDF.Cell(0, 10, <span class="s">&#x27;Pagina &#x27;</span> || PL_FPDF.PageNo
 <tr><td class="pname">p_page_number</td><td class="ptype">PLS_INTEGER</td><td><code>null</code></td><td>a página (<br>NULL = a corrente)</td></tr>
 </tbody></table></div>
 <h4>Retorno</h4><p class="d">JSON_OBJECT_T - os dados da página</p>
-<h4>Nota</h4><p class="d">Estrutura do JSON: { &quot;number&quot;: &lt;number&gt;, &quot;format&quot;: &quot;&lt;string&gt;&quot;, &quot;orientation&quot;: &quot;&lt;string&gt;&quot;, &quot;width&quot;: &lt;number&gt;, &quot;height&quot;: &lt;number&gt;, &quot;unit&quot;: &quot;&lt;string&gt;&quot; }</p>
+<h4>Nota</h4><p class="d">Estrutura do JSON: { &quot;number&quot;: &lt;number&gt;, &quot;format&quot;: &quot;&lt;string&gt;&quot;, &quot;orientation&quot;: &quot;&lt;string&gt;&quot;, &quot;width&quot;: &lt;number&gt;, &quot;height&quot;: &lt;number&gt;, &quot;unit&quot;: &quot;&lt;string&gt;&quot; } Com um PDF carregado (LoadPDF), a página do arquivo: pageNumber, pageObjectId, mediaBox, rotation, resourcesObjectId e contentsObjectId. mediaBox, rotation e resourcesObjectId vêm já herdados do /Pages, e as páginas são contadas em qualquer profundidade da árvore. Ler não muda a saída: o OutputModifiedPDF só impõe a rotação pedida por RotatePage.</p>
 <h4>Erros</h4><div class="tbl"><table><thead><tr><th>Código</th><th>Quando</th></tr></thead><tbody>
 <tr><td class="pname">ORA-20106</td><td>a página não existe</td></tr>
 <tr><td class="pname">ORA-20812</td><td>número de página fora da faixa</td></tr>

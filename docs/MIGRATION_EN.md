@@ -42,6 +42,13 @@ What is already on the development branch and changes for someone using
   ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19)). Title, author and the
   like with a non-ASCII character are written in UTF-16BE and show correctly
   in the viewer; ASCII-only text does not change.
+- **`GetPageInfo` on a loaded PDF**
+  ([#28](https://github.com/Maxwbh/pl_fpdf/issues/28)). `rotation`,
+  `mediaBox` and `resourcesObjectId` are inherited from `/Pages` when the page
+  does not declare them: before, `rotation` said 0 and `resourcesObjectId`
+  was null. In a nested page tree, `GetPageInfo` and `RotatePage` work for
+  every page, and `pageObjectId` is the page's, not a `/Pages` node's.
+  Calling `GetPageInfo` no longer changes `OutputModifiedPDF`.
 - **Watermark position outside Letter**
   ([#25](https://github.com/Maxwbh/pl_fpdf/issues/25)). Every page was read
   as Letter; on an A4 page the watermark came out off-centre. Now it sits at

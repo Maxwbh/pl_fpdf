@@ -43,6 +43,13 @@ Nada deixa de compilar.
   ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19)). Título, autor e afins
   com caractere fora do ASCII saem em UTF-16BE e aparecem certos no leitor;
   texto só ASCII não muda.
+- **`GetPageInfo` de PDF carregado**
+  ([#28](https://github.com/Maxwbh/pl_fpdf/issues/28)). `rotation`,
+  `mediaBox` e `resourcesObjectId` vêm herdados do `/Pages` quando a página
+  não os declara: antes, `rotation` dizia 0 e `resourcesObjectId` vinha nulo.
+  Numa árvore de páginas aninhada, `GetPageInfo` e `RotatePage` valem para
+  todas as páginas, e `pageObjectId` é o da página, não o de um nó `/Pages`.
+  Chamar `GetPageInfo` não muda mais o `OutputModifiedPDF`.
 - **Posição da marca d'água fora do Letter**
   ([#25](https://github.com/Maxwbh/pl_fpdf/issues/25)). Toda página era lida
   como Letter; numa A4 a marca saía deslocada do centro. Agora fica no centro
