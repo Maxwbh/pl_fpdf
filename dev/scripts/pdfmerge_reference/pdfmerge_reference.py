@@ -17,7 +17,15 @@ Algoritmo:
      por documento de origem
   4. emite Catalog (1 0 obj) + Pages (2 0 obj) novos, xref e trailer
 """
+import os
 import re
+import sys
+
+# Leitura de dicionário pelas entradas de topo (issue #16): as mesmas
+# primitivas do package, de um lugar só.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                '..', 'pdfxref_reference'))
+from pdfxref_reference import dict_value, key_pos  # noqa: E402
 
 EOL = b'\n'
 
@@ -76,11 +84,12 @@ class Source:
             return None
         if not self.trailer:
             self.trailer = sec[t:t + 2048]
-        prev = re.search(rb'/Prev\s+(\d+)', sec[t:t + 2048])
-        return int(prev.group(1)) if prev else None
+        prev = dict_value(sec[t:t + 2048], b'/Prev')
+        return int(prev) if prev and prev.isdigit() else None
 
     def _trailer_ref(self, key):
-        m = re.search(re.escape(key) + rb'\s+(\d+)\s+(\d+)\s+R', self.trailer)
+        m = re.fullmatch(rb'(\d+)\s+(\d+)\s+R',
+                         dict_value(self.trailer, key) or b'')
         if not m:
             raise ValueError(f'{key.decode()} nao encontrado no trailer')
         return int(m.group(1))
@@ -112,7 +121,8 @@ class Source:
         return off, after + 6, data + length
 
     def _length(self, dict_bytes, oid):
-        m = re.search(rb'/Length\s+(\d+)\s+(\d+)\s+R', dict_bytes)
+        v = dict_value(dict_bytes, b'/Length') or b''
+        m = re.fullmatch(rb'(\d+)\s+(\d+)\s+R', v)
         if m:                                    # /Length indireto
             lid = int(m.group(1))
             s, e, _ = self.obj_extent(lid)
@@ -120,10 +130,9 @@ class Source:
             if not v:
                 raise ValueError(f'/Length indireto invalido no objeto {oid}')
             return int(v.group(1))
-        m = re.search(rb'/Length\s+(\d+)', dict_bytes)
-        if not m:
+        if not v.isdigit():
             raise ValueError(f'/Length ausente no objeto {oid}')
-        return int(m.group(1))
+        return int(v)
 
     def obj_dict(self, oid):
         """Porção ASCII do objeto, sem o cabeçalho 'N G obj'."""
@@ -135,7 +144,7 @@ class Source:
     # -- árvore de páginas --------------------------------------------------
     def _walk_pages(self):
         root = self.obj_dict(self.root)
-        m = re.search(rb'/Pages\s+(\d+)\s+\d+\s+R', root)
+        m = re.fullmatch(rb'(\d+)\s+\d+\s+R', dict_value(root, b'/Pages') or b'')
         if not m:
             raise ValueError('/Pages nao encontrado no Catalog')
         self._walk_node(int(m.group(1)), {})
@@ -149,58 +158,14 @@ class Source:
             v = dict_value(d, key)
             if v is not None:
                 inh[key] = v
-        if re.search(rb'/Type\s*/Page\b(?!s)', d):
+        # folha: sem /Kids no nível de topo, como no pdf_walk_pages
+        kids = dict_value(d, b'/Kids')
+        if kids is None:
             self.pages.append(oid)
             self.inherited[oid] = inh
             return
-        kids = dict_value(d, b'/Kids')
-        if kids is None:
-            raise ValueError(f'no {oid} sem /Kids e sem /Type /Page')
         for k in re.finditer(rb'(\d+)\s+\d+\s+R', kids):
             self._walk_node(int(k.group(1)), inh, depth + 1)
-
-
-def dict_value(d, key):
-    """Valor bruto de uma chave do dicionário (array, nome, número ou ref)."""
-    i = d.find(key)
-    while i >= 0:
-        nxt = d[i + len(key):i + len(key) + 1]
-        if not nxt.isalpha():
-            break
-        i = d.find(key, i + 1)
-    if i < 0:
-        return None
-    j = i + len(key)
-    while j < len(d) and d[j:j + 1].isspace():
-        j += 1
-    if d[j:j + 1] == b'[':
-        depth, k = 0, j
-        while k < len(d):
-            if d[k:k + 1] == b'[':
-                depth += 1
-            elif d[k:k + 1] == b']':
-                depth -= 1
-                if depth == 0:
-                    return d[j:k + 1]
-            k += 1
-        return None
-    if d[j:j + 1] == b'<' and d[j + 1:j + 2] == b'<':
-        depth, k = 0, j
-        while k < len(d) - 1:
-            if d[k:k + 2] == b'<<':
-                depth += 1
-                k += 2
-                continue
-            if d[k:k + 2] == b'>>':
-                depth -= 1
-                k += 2
-                if depth == 0:
-                    return d[j:k]
-                continue
-            k += 1
-        return None
-    m = re.compile(rb'(\d+\s+\d+\s+R|/[^\s/\[\]<>()]+|[-+.\d]+|true|false|null)').match(d, j)
-    return m.group(0) if m else None
 
 
 # ─────────────────────────── renumeração de referências ──────────────────────
@@ -222,7 +187,7 @@ def strip_key(d: bytes, key: bytes) -> bytes:
     v = dict_value(d, key)
     if v is None:
         return d
-    i = d.find(key)
+    i = key_pos(d, key)
     j = d.find(v, i + len(key)) + len(v)
     return d[:i] + d[j:]
 
@@ -247,7 +212,7 @@ def link_out(src, oid, sel, every):
         return False
     d = src.obj_dict(oid)
     v = dict_value(d, b'/Dest')
-    if v is None and re.search(rb'/Dest(?![A-Za-z0-9])', d):
+    if v is None and key_pos(d, b'/Dest') >= 0:
         return True                              # nome em string
     if v is None:
         a = dict_value(d, b'/A')
@@ -258,7 +223,7 @@ def link_out(src, oid, sel, every):
             return False
         v = dict_value(a, b'/D')
         if v is None:
-            return re.search(rb'/D(?![A-Za-z0-9])', a) is not None
+            return key_pos(a, b'/D') >= 0
     v = resolve(src, v)
     if not v.startswith(b'['):
         return True                              # destino por nome

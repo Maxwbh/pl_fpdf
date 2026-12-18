@@ -95,6 +95,8 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `ORA-20918` | `position` `{"x", "y"}` negativo ou fora da página | o ponto é o centro do carimbo, em mm a partir do canto superior esquerdo |
 | Carimbo, marca d'água ou página removida aparecem num PDF em que você não os pediu | versão sem a correção da [issue #26](https://github.com/Maxwbh/pl_fpdf/issues/26): o `LoadPDF` não descartava os pedidos do documento anterior | atualize o PL_FPDF; até lá, chame `ClearPDFCache` entre um documento e outro |
 | O PDF carimbado perdeu título e autor | versão sem a correção da [issue #27](https://github.com/Maxwbh/pl_fpdf/issues/27): o `OutputModifiedPDF` não copiava o `/Info` | atualize o PL_FPDF |
+| A página extraída ou modificada perdeu o recorte ou a rotação, ou um PDF que os leitores abrem é recusado no `LoadPDF` (`ORA-20805`, `ORA-20843`, `ORA-20890`) | versão sem a correção da [issue #16](https://github.com/Maxwbh/pl_fpdf/issues/16): a leitura pegava a chave de um dicionário aninhado no lugar da verdadeira (o `/CropBox` dentro do `/BoxColorInfo`, por exemplo) | atualize o PL_FPDF |
+| A página que já saía girada sai de pé depois de um `GetPageInfo` | [issue #28](https://github.com/Maxwbh/pl_fpdf/issues/28), em aberto: o `GetPageInfo` não vê o `/Rotate` herdado do `/Pages`, e o `OutputModifiedPDF` grava o 0 que ele leu | não chame `GetPageInfo` antes do `OutputModifiedPDF` nessa página, ou chame `RotatePage` com a rotação certa |
 | O `VerifyStamp` deixou de conferir depois do status | o status foi aplicado depois do `StampPDF` e mudou o documento | aplique o status antes e carimbe por último |
 
 ## Extensão PIX/Boleto

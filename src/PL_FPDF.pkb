@@ -622,6 +622,14 @@ function p_assert_callback_name(p_name in varchar2) return varchar2;
 function buildPlsqlStatment(callbackProc in varchar2,
                             tParam in tv4000a default noParam) return varchar2;
 
+-- Leitura de dicionário pelas entradas de topo (issue #16): definida junto do
+-- copiador, mas o leitor do LoadPDF e o DecryptPDF, que aparecem antes, também
+-- a usam.
+function pdf_key_pos(p_dict in varchar2, p_key in varchar2) return pls_integer;
+function pdf_dict_value(p_dict in varchar2, p_key in varchar2) return varchar2;
+function pdf_ref_id(p_val in varchar2) return pls_integer;
+function pdf_dict_hex(p_dict in varchar2, p_key in varchar2) return varchar2;
+
 -- Copiador de objetos PDF: implementado junto de MergePDFs/SplitPDF/ExtractPages,
 -- mas OutputModifiedPDF, que aparece antes no corpo, também o usa.
 function pdf_src_load(p_doc in blob,
@@ -6345,10 +6353,8 @@ BEGIN
   l_catalog := get_pdf_object(g_root_obj_id);
   log_message(3, 'Catalog (Root=' || g_root_obj_id || '): ' || SUBSTR(l_catalog, 1, 300));
 
-  -- o número do objeto /Pages
-  l_pages_id := TO_NUMBER(
-    REGEXP_SUBSTR(l_catalog, '/Pages\s+([0-9]+)\s+0\s+R', 1, 1, NULL, 1)
-  );
+  -- o número do objeto /Pages, lido no nível de topo do catálogo
+  l_pages_id := pdf_ref_id(pdf_dict_value(l_catalog, '/Pages'));
 
   IF l_pages_id IS NULL THEN
     log_message(1, 'Catalog object: ' || SUBSTR(l_catalog, 1, 500));
@@ -6363,31 +6369,13 @@ BEGIN
   l_pages_obj := get_pdf_object(l_pages_id);
   log_message(3, 'Pages object content (first 300 chars): ' || SUBSTR(l_pages_obj, 1, 300));
 
-  -- lê o /Kids: /Kids [4 0 R 5 0 R 6 0 R]
-  -- INSTR/SUBSTR em vez de REGEXP: o REGEXP_SUBSTR falha em algumas versões
-  DECLARE
-    l_kids_start PLS_INTEGER;
-    l_kids_end PLS_INTEGER;
-  BEGIN
-    -- acha onde começa o /Kids
-    l_kids_start := INSTR(l_pages_obj, '/Kids');
-
-    IF l_kids_start > 0 THEN
-      -- acha o colchete que abre
-      l_kids_start := INSTR(l_pages_obj, '[', l_kids_start);
-
-      IF l_kids_start > 0 THEN
-        -- acha o colchete que fecha
-        l_kids_end := INSTR(l_pages_obj, ']', l_kids_start);
-
-        IF l_kids_end > l_kids_start THEN
-          -- pega o conteúdo entre colchetes
-          l_kids_array := SUBSTR(l_pages_obj, l_kids_start + 1, l_kids_end - l_kids_start - 1);
-          log_message(3, 'Kids array extracted via INSTR: ' || l_kids_array);
-        END IF;
-      END IF;
-    END IF;
-  END;
+  -- lê o /Kids: /Kids [4 0 R 5 0 R 6 0 R], no nível de topo do /Pages
+  l_kids_array := pdf_dict_value(l_pages_obj, '/Kids');
+  IF SUBSTR(l_kids_array, 1, 1) = '[' THEN
+    l_kids_array := SUBSTR(l_kids_array, 2, LENGTH(l_kids_array) - 2);
+  ELSE
+    l_kids_array := NULL;
+  END IF;
 
   -- não achou: levanta erro
   IF l_kids_array IS NULL THEN
@@ -6460,73 +6448,34 @@ BEGIN
   -- pega o objeto da página
   l_page_obj := get_pdf_object(l_page_obj_id);
 
-  -- lê o /MediaBox: [0 0 612 792]
-  -- INSTR/SUBSTR: o REGEXP_SUBSTR falha em algumas versões do Oracle
+  -- /MediaBox, /Rotate, /Resources e /Contents no nível de topo da página: a
+  -- chave homônima de um dicionário aninhado não conta (issue #16)
   DECLARE
-    l_start PLS_INTEGER;
-    l_end PLS_INTEGER;
-    l_tmp VARCHAR2(100);
+    l_v VARCHAR2(32767);
   BEGIN
-    l_start := INSTR(l_page_obj, '/MediaBox');
-    IF l_start > 0 THEN
-      l_start := INSTR(l_page_obj, '[', l_start);
-      IF l_start > 0 THEN
-        l_end := INSTR(l_page_obj, ']', l_start);
-        IF l_end > l_start THEN
-          l_media_box := TRIM(SUBSTR(l_page_obj, l_start + 1, l_end - l_start - 1));
-        END IF;
-      END IF;
+    l_v := pdf_dict_value(l_page_obj, '/MediaBox');
+    IF SUBSTR(l_v, 1, 1) = '[' THEN
+      l_media_box := TRIM(SUBSTR(l_v, 2, LENGTH(l_v) - 2));
     END IF;
 
-    -- lê o /Rotate: /Rotate 90
-    l_start := INSTR(l_page_obj, '/Rotate');
-    IF l_start > 0 THEN
-      l_tmp := SUBSTR(l_page_obj, l_start + 7, 10);
-      l_tmp := TRIM(REGEXP_REPLACE(l_tmp, '[^0-9].*', ''));
-      IF l_tmp IS NOT NULL THEN
-        l_rotate := TO_NUMBER(l_tmp);
-      END IF;
+    l_v := TRIM(pdf_dict_value(l_page_obj, '/Rotate'));
+    IF REGEXP_LIKE(l_v, '^[0-9]{1,5}$') THEN
+      l_rotate := TO_NUMBER(l_v);
     END IF;
 
-    -- lê o /Resources: 2 0 R
-    l_start := INSTR(l_page_obj, '/Resources');
-    IF l_start > 0 THEN
-      l_tmp := SUBSTR(l_page_obj, l_start + 10, 20);
-      l_tmp := TRIM(REGEXP_REPLACE(l_tmp, '[^0-9].*', ''));
-      IF l_tmp IS NOT NULL THEN
-        l_resources_id := TO_NUMBER(l_tmp);
-      END IF;
-    END IF;
-
-    -- lê o /Contents: 4 0 R
-    l_start := INSTR(l_page_obj, '/Contents');
-    IF l_start > 0 THEN
-      l_tmp := SUBSTR(l_page_obj, l_start + 9, 20);
-      l_tmp := TRIM(REGEXP_REPLACE(l_tmp, '[^0-9].*', ''));
-      IF l_tmp IS NOT NULL THEN
-        l_contents_id := TO_NUMBER(l_tmp);
-      END IF;
-    END IF;
+    l_resources_id := pdf_ref_id(pdf_dict_value(l_page_obj, '/Resources'));
+    l_contents_id  := pdf_ref_id(pdf_dict_value(l_page_obj, '/Contents'));
   END;
 
   -- sem /MediaBox na página, procura no /Pages pai: e herdado
   IF l_media_box IS NULL AND g_pages_obj_id IS NOT NULL THEN
     DECLARE
-      l_pages_obj CLOB;
-      l_start PLS_INTEGER;
-      l_end PLS_INTEGER;
+      l_v VARCHAR2(32767);
     BEGIN
-      l_pages_obj := get_pdf_object(g_pages_obj_id);
-      l_start := INSTR(l_pages_obj, '/MediaBox');
-      IF l_start > 0 THEN
-        l_start := INSTR(l_pages_obj, '[', l_start);
-        IF l_start > 0 THEN
-          l_end := INSTR(l_pages_obj, ']', l_start);
-          IF l_end > l_start THEN
-            l_media_box := TRIM(SUBSTR(l_pages_obj, l_start + 1, l_end - l_start - 1));
-            log_message(3, 'MediaBox inherited from parent Pages: ' || l_media_box);
-          END IF;
-        END IF;
+      l_v := pdf_dict_value(get_pdf_object(g_pages_obj_id), '/MediaBox');
+      IF SUBSTR(l_v, 1, 1) = '[' THEN
+        l_media_box := TRIM(SUBSTR(l_v, 2, LENGTH(l_v) - 2));
+        log_message(3, 'MediaBox inherited from parent Pages: ' || l_media_box);
       END IF;
     END;
   END IF;
@@ -7047,10 +6996,9 @@ BEGIN
   -- lê o trailer, que vem depois da xref
   l_trailer := read_blob_chunk(p_pdf, p_xref_offset + 1, 4000);
 
-  -- lê o número do /Root
-  l_root_id := TO_NUMBER(
-    REGEXP_SUBSTR(l_trailer, '/Root\s+([0-9]+)\s+0\s+R', 1, 1, NULL, 1)
-  );
+  -- lê o número do /Root, no nível de topo do trailer (ou do dicionário da
+  -- xref em stream): o primeiro '<<' do trecho é o dele
+  l_root_id := pdf_ref_id(pdf_dict_value(l_trailer, '/Root'));
 
   IF l_root_id IS NULL THEN
     raise_application_error(-20804, 'Root object not found in trailer');
@@ -7062,9 +7010,9 @@ BEGIN
   -- streams. Seguir adiante dava, no OutputModifiedPDF, páginas EM BRANCO e
   -- nenhum erro -- medido no 26ai com AES-256 e RC4-128. A chave /Encrypt fica
   -- no trailer, ou no dicionário da xref em stream, e os dois estão neste
-  -- trecho. O [^A-Za-z] separa a chave de /EncryptMetadata, que mora dentro do
-  -- dicionário de cifra e não no trailer.
-  IF REGEXP_LIKE(l_trailer, '/Encrypt[^A-Za-z]') THEN
+  -- trecho. A chave casa inteira e só no nível de topo: /EncryptMetadata, que
+  -- mora dentro do dicionário de cifra, não conta.
+  IF pdf_key_pos(l_trailer, '/Encrypt') > 0 THEN
     raise_application_error(-20867,
       'PDF is encrypted: call DecryptPDF with the password before loading it. '
       || 'LoadPDF reads the structure but does not decrypt the content, and the '
@@ -7086,10 +7034,8 @@ BEGIN
   -- 1. pega o catálogo
   l_catalog := get_pdf_object(g_root_obj_id);
 
-  -- 2. lê o número do /Pages
-  l_pages_id := TO_NUMBER(
-    REGEXP_SUBSTR(l_catalog, '/Pages\s+([0-9]+)\s+0\s+R', 1, 1, NULL, 1)
-  );
+  -- 2. lê o número do /Pages, no nível de topo do catálogo
+  l_pages_id := pdf_ref_id(pdf_dict_value(l_catalog, '/Pages'));
 
   IF l_pages_id IS NULL THEN
     raise_application_error(-20807, 'Pages not found in Catalog');
@@ -7098,10 +7044,10 @@ BEGIN
   -- 3. pega o objeto /Pages
   l_pages_obj := get_pdf_object(l_pages_id);
 
-  -- 4. lê o /Count
-  l_count := TO_NUMBER(
-    REGEXP_SUBSTR(l_pages_obj, '/Count\s+([0-9]+)', 1, 1, NULL, 1)
-  );
+  -- 4. lê o /Count, no nível de topo do /Pages
+  l_count := CASE WHEN REGEXP_LIKE(TRIM(pdf_dict_value(l_pages_obj, '/Count')),
+                                   '^[0-9]{1,9}$')
+                  THEN TO_NUMBER(TRIM(pdf_dict_value(l_pages_obj, '/Count'))) END;
 
   IF l_count IS NULL THEN
     raise_application_error(-20808, 'Count not found in Pages object');
@@ -8481,17 +8427,189 @@ BEGIN
 END pdf_collect_refs;
 
 --------------------------------------------------------------------------------
--- pdf_key_pos: posição da chave no dicionário, respeitando fronteira de nome
---   ('/Type' não casa dentro de '/TypeX')
+-- pdf_pula_ws: primeira posição a partir de p_i que não é espaço nem
+--              comentário ('%' até o fim da linha)
+--------------------------------------------------------------------------------
+FUNCTION pdf_pula_ws(p_txt IN VARCHAR2, p_i IN PLS_INTEGER) RETURN PLS_INTEGER IS
+  l_n PLS_INTEGER := NVL(LENGTHB(p_txt), 0);
+  l_i PLS_INTEGER := p_i;
+BEGIN
+  WHILE l_i <= l_n LOOP
+    IF pdf_is_ws(SUBSTRB(p_txt, l_i, 1)) THEN
+      l_i := l_i + 1;
+    ELSIF SUBSTRB(p_txt, l_i, 1) = '%' THEN
+      WHILE l_i <= l_n AND SUBSTRB(p_txt, l_i, 1) NOT IN (CHR(10), CHR(13)) LOOP
+        l_i := l_i + 1;
+      END LOOP;
+    ELSE
+      EXIT;
+    END IF;
+  END LOOP;
+  RETURN l_i;
+END pdf_pula_ws;
+
+--------------------------------------------------------------------------------
+-- pdf_fim_valor: posição logo depois do valor que começa em p_i (dicionário,
+--   array, string literal, string hexadecimal, nome, referência 'N G R',
+--   número ou palavra reservada). Strings são puladas inteiras: um '>>' ou um
+--   ']' dentro delas não fecha nada. Valor sem fim devolve LENGTHB + 1.
+--------------------------------------------------------------------------------
+FUNCTION pdf_fim_valor(p_txt IN VARCHAR2, p_i IN PLS_INTEGER) RETURN PLS_INTEGER IS
+  l_n     PLS_INTEGER := NVL(LENGTHB(p_txt), 0);
+  l_i     PLS_INTEGER := p_i;
+  l_nivel PLS_INTEGER := 0;
+  l_c     VARCHAR2(4 BYTE);
+  l_j     PLS_INTEGER;
+  l_k     PLS_INTEGER;
+BEGIN
+  IF SUBSTRB(p_txt, l_i, 2) = '<<' OR SUBSTRB(p_txt, l_i, 1) = '[' THEN
+    WHILE l_i <= l_n LOOP
+      l_c := SUBSTRB(p_txt, l_i, 1);
+      IF SUBSTRB(p_txt, l_i, 2) IN ('<<', '>>') THEN
+        l_nivel := l_nivel + CASE WHEN l_c = '<' THEN 1 ELSE -1 END;
+        l_i := l_i + 2;
+      ELSIF l_c IN ('[', ']') THEN
+        l_nivel := l_nivel + CASE WHEN l_c = '[' THEN 1 ELSE -1 END;
+        l_i := l_i + 1;
+      ELSIF l_c IN ('(', '<') THEN
+        l_i := pdf_fim_valor(p_txt, l_i);
+      ELSIF l_c = '%' THEN
+        l_i := pdf_pula_ws(p_txt, l_i);
+      ELSE
+        l_i := l_i + 1;
+      END IF;
+      IF l_nivel = 0 THEN
+        RETURN l_i;
+      END IF;
+    END LOOP;
+    RETURN l_n + 1;
+  END IF;
+
+  l_c := SUBSTRB(p_txt, l_i, 1);
+  IF l_c = '(' THEN
+    WHILE l_i <= l_n LOOP
+      l_c := SUBSTRB(p_txt, l_i, 1);
+      IF l_c = '\' THEN
+        l_i := l_i + 2;
+      ELSE
+        IF l_c = '(' THEN
+          l_nivel := l_nivel + 1;
+        ELSIF l_c = ')' THEN
+          l_nivel := l_nivel - 1;
+          IF l_nivel = 0 THEN
+            RETURN l_i + 1;
+          END IF;
+        END IF;
+        l_i := l_i + 1;
+      END IF;
+    END LOOP;
+    RETURN l_n + 1;
+  END IF;
+  IF l_c = '<' THEN
+    l_j := INSTRB(p_txt, '>', l_i);
+    RETURN CASE WHEN l_j = 0 THEN l_n + 1 ELSE l_j + 1 END;
+  END IF;
+  IF l_c = '/' THEN
+    l_i := l_i + 1;
+    WHILE l_i <= l_n AND NOT pdf_is_ws(SUBSTRB(p_txt, l_i, 1))
+          AND INSTRB('/[]<>()%', SUBSTRB(p_txt, l_i, 1)) = 0 LOOP
+      l_i := l_i + 1;
+    END LOOP;
+    RETURN l_i;
+  END IF;
+
+  -- referência 'N G R'
+  l_j := l_i;
+  WHILE l_j <= l_n AND SUBSTRB(p_txt, l_j, 1) BETWEEN '0' AND '9' LOOP
+    l_j := l_j + 1;
+  END LOOP;
+  IF l_j > l_i AND l_j <= l_n AND pdf_is_ws(SUBSTRB(p_txt, l_j, 1)) THEN
+    l_k := l_j;
+    WHILE l_k <= l_n AND pdf_is_ws(SUBSTRB(p_txt, l_k, 1)) LOOP l_k := l_k + 1; END LOOP;
+    l_j := l_k;
+    WHILE l_k <= l_n AND SUBSTRB(p_txt, l_k, 1) BETWEEN '0' AND '9' LOOP l_k := l_k + 1; END LOOP;
+    IF l_k > l_j AND l_k <= l_n AND pdf_is_ws(SUBSTRB(p_txt, l_k, 1)) THEN
+      WHILE l_k <= l_n AND pdf_is_ws(SUBSTRB(p_txt, l_k, 1)) LOOP l_k := l_k + 1; END LOOP;
+      IF SUBSTRB(p_txt, l_k, 1) = 'R'
+         AND (l_k = l_n OR NOT pdf_is_alnum(SUBSTRB(p_txt, l_k + 1, 1))) THEN
+        RETURN l_k + 1;
+      END IF;
+    END IF;
+  END IF;
+
+  -- número, true, false, null: até espaço ou delimitador
+  l_j := l_i;
+  WHILE l_j <= l_n AND NOT pdf_is_ws(SUBSTRB(p_txt, l_j, 1))
+        AND INSTRB('/[]<>()%', SUBSTRB(p_txt, l_j, 1)) = 0 LOOP
+    l_j := l_j + 1;
+  END LOOP;
+  RETURN CASE WHEN l_j > l_i THEN l_j ELSE l_i + 1 END;
+END pdf_fim_valor;
+
+--------------------------------------------------------------------------------
+-- pdf_key_pos: posição da chave NO NÍVEL DE TOPO do dicionário, ou 0.
+--
+-- Percorre as entradas (nome, valor) uma a uma; um valor é pulado inteiro,
+-- então a chave homônima de um dicionário aninhado (o /CropBox dentro do
+-- /BoxColorInfo, issue #17) ou um nome em posição de valor (/Type /Pages)
+-- nunca casa. O nome casa inteiro: '/Type' não casa '/TypeX'.
+--
+-- O texto pode ser: o dicionário ('<< ... >>'), o objeto com cabeçalho
+-- ('N G obj << ... >> stream...') ou o trailer ('trailer << ... >>') — a
+-- leitura começa no primeiro '<<' e para no '>>' dele, sem entrar no fluxo; um
+-- array de dicionários ('[<< ... >> null]', o /DecodeParms de vários filtros)
+-- — vale o primeiro dicionário; ou uma lista de entradas soltas ('/Font <<
+-- ... >> /XObject << ... >>'), lida no nível zero.
 --------------------------------------------------------------------------------
 FUNCTION pdf_key_pos(p_dict IN VARCHAR2, p_key IN VARCHAR2) RETURN PLS_INTEGER IS
-  l_i PLS_INTEGER := INSTRB(p_dict, p_key);
+  l_n   PLS_INTEGER := NVL(LENGTHB(p_dict), 0);
+  l_i   PLS_INTEGER;
+  l_fim PLS_INTEGER;
+  l_c   VARCHAR2(4 BYTE);
 BEGIN
-  WHILE NVL(l_i, 0) > 0
-        AND pdf_is_alnum(SUBSTRB(p_dict, l_i + LENGTHB(p_key), 1)) LOOP
-    l_i := INSTRB(p_dict, p_key, l_i + 1);
+  IF NVL(INSTRB(p_dict, p_key), 0) = 0 THEN
+    RETURN 0;                              -- o caso comum, sem percorrer nada
+  END IF;
+
+  l_i := pdf_pula_ws(p_dict, 1);
+  l_c := SUBSTRB(p_dict, l_i, 1);
+  IF l_c = '[' THEN
+    l_i := pdf_pula_ws(p_dict, l_i + 1);
+    WHILE SUBSTRB(p_dict, l_i, 4) = 'null' LOOP
+      l_i := pdf_pula_ws(p_dict, l_i + 4);
+    END LOOP;
+    IF SUBSTRB(p_dict, l_i, 2) != '<<' OR l_i > l_n THEN
+      RETURN 0;
+    END IF;
+    l_i := l_i + 2;
+  ELSIF l_c = '<' AND SUBSTRB(p_dict, l_i, 2) = '<<' THEN
+    l_i := l_i + 2;
+  ELSIF l_c != '/' OR l_c IS NULL THEN
+    -- 'N G obj', 'trailer': o dicionário começa no primeiro '<<'
+    l_i := INSTRB(p_dict, '<<');
+    IF NVL(l_i, 0) = 0 THEN
+      RETURN 0;
+    END IF;
+    l_i := l_i + 2;
+  END IF;
+
+  LOOP
+    l_i := pdf_pula_ws(p_dict, l_i);
+    EXIT WHEN l_i > l_n OR SUBSTRB(p_dict, l_i, 2) = '>>';
+    IF SUBSTRB(p_dict, l_i, 1) != '/' THEN
+      -- fora de sincronia (dicionário malformado): pula o valor e segue
+      l_i := pdf_fim_valor(p_dict, l_i);
+    ELSE
+      l_fim := pdf_fim_valor(p_dict, l_i);
+      IF SUBSTRB(p_dict, l_i, l_fim - l_i) = p_key THEN
+        RETURN l_i;
+      END IF;
+      l_i := pdf_pula_ws(p_dict, l_fim);
+      EXIT WHEN l_i > l_n OR SUBSTRB(p_dict, l_i, 2) = '>>';
+      l_i := pdf_fim_valor(p_dict, l_i);
+    END IF;
   END LOOP;
-  RETURN NVL(l_i, 0);
+  RETURN 0;
 END pdf_key_pos;
 
 --------------------------------------------------------------------------------
@@ -8504,55 +8622,25 @@ FUNCTION pdf_dict_value(p_dict IN VARCHAR2, p_key IN VARCHAR2) RETURN VARCHAR2 I
   l_j     PLS_INTEGER;
   l_k     PLS_INTEGER;
   l_end   PLS_INTEGER;
-  l_depth PLS_INTEGER := 0;
-  l_c     VARCHAR2(2 BYTE);
+  l_ini   PLS_INTEGER;
 BEGIN
   IF l_i = 0 THEN
     RETURN NULL;
   END IF;
 
-  l_j := l_i + LENGTHB(p_key);
-  WHILE l_j <= l_n AND pdf_is_ws(SUBSTRB(p_dict, l_j, 1)) LOOP
-    l_j := l_j + 1;
-  END LOOP;
+  l_j := pdf_pula_ws(p_dict, l_i + LENGTHB(p_key));
+  l_ini := l_j;
 
-  -- array
-  IF SUBSTRB(p_dict, l_j, 1) = '[' THEN
-    l_k := l_j;
-    WHILE l_k <= l_n LOOP
-      l_c := SUBSTRB(p_dict, l_k, 1);
-      IF l_c = '[' THEN
-        l_depth := l_depth + 1;
-      ELSIF l_c = ']' THEN
-        l_depth := l_depth - 1;
-        IF l_depth = 0 THEN
-          RETURN SUBSTRB(p_dict, l_j, l_k - l_j + 1);
-        END IF;
-      END IF;
-      l_k := l_k + 1;
-    END LOOP;
-    RETURN NULL;
-  END IF;
-
-  -- sub-dicionario
-  IF SUBSTRB(p_dict, l_j, 2) = '<<' THEN
-    l_k := l_j;
-    WHILE l_k < l_n LOOP
-      l_c := SUBSTRB(p_dict, l_k, 2);
-      IF l_c = '<<' THEN
-        l_depth := l_depth + 1;
-        l_k := l_k + 2;
-      ELSIF l_c = '>>' THEN
-        l_depth := l_depth - 1;
-        l_k := l_k + 2;
-        IF l_depth = 0 THEN
-          RETURN SUBSTRB(p_dict, l_j, l_k - l_j);
-        END IF;
-      ELSE
-        l_k := l_k + 1;
-      END IF;
-    END LOOP;
-    RETURN NULL;
+  -- array ou sub-dicionário: até o fechamento do mesmo nível, com as
+  -- strings de dentro puladas inteiras
+  IF SUBSTRB(p_dict, l_j, 1) = '[' OR SUBSTRB(p_dict, l_j, 2) = '<<' THEN
+    l_k := pdf_fim_valor(p_dict, l_j);
+    IF (SUBSTRB(p_dict, l_j, 1) = '[' AND SUBSTRB(p_dict, l_k - 1, 1) = ']')
+       OR (SUBSTRB(p_dict, l_j, 2) = '<<' AND l_k - l_j >= 4
+           AND SUBSTRB(p_dict, l_k - 2, 2) = '>>') THEN
+      RETURN SUBSTRB(p_dict, l_j, l_k - l_j);
+    END IF;
+    RETURN NULL;                           -- sem fechamento
   END IF;
 
   -- nome
@@ -8592,11 +8680,7 @@ BEGIN
         l_end := l_k;
       END IF;
     END IF;
-    l_j := pdf_key_pos(p_dict, p_key) + LENGTHB(p_key);
-    WHILE l_j <= l_n AND pdf_is_ws(SUBSTRB(p_dict, l_j, 1)) LOOP
-      l_j := l_j + 1;
-    END LOOP;
-    RETURN SUBSTRB(p_dict, l_j, l_end - l_j + 1);
+    RETURN SUBSTRB(p_dict, l_ini, l_end - l_ini + 1);
   END IF;
 
   -- true / false / null
@@ -8609,6 +8693,41 @@ BEGIN
   END IF;
   RETURN NULL;
 END pdf_dict_value;
+
+--------------------------------------------------------------------------------
+-- pdf_ref_id: o número do objeto de um valor 'N G R'; NULL se não for
+--             referência (array, dicionário direto, nome, ausente)
+--------------------------------------------------------------------------------
+FUNCTION pdf_ref_id(p_val IN VARCHAR2) RETURN PLS_INTEGER IS
+BEGIN
+  IF REGEXP_LIKE(p_val, '^[0-9]{1,9}[[:space:]]+[0-9]{1,5}[[:space:]]+R$') THEN
+    RETURN TO_NUMBER(REGEXP_SUBSTR(p_val, '^[0-9]+'));
+  END IF;
+  RETURN NULL;
+END pdf_ref_id;
+
+--------------------------------------------------------------------------------
+-- pdf_dict_hex: os dígitos de uma string hexadecimal '<...>' no nível de topo
+--               do dicionário, sem os espaços; NULL se a chave não está lá ou
+--               se o valor é outra coisa. O pdf_dict_value não devolve string.
+--------------------------------------------------------------------------------
+FUNCTION pdf_dict_hex(p_dict IN VARCHAR2, p_key IN VARCHAR2) RETURN VARCHAR2 IS
+  l_i   PLS_INTEGER := pdf_key_pos(p_dict, p_key);
+  l_fim PLS_INTEGER;
+BEGIN
+  IF l_i = 0 THEN
+    RETURN NULL;
+  END IF;
+  l_i := pdf_pula_ws(p_dict, l_i + LENGTHB(p_key));
+  IF SUBSTRB(p_dict, l_i, 1) != '<' OR SUBSTRB(p_dict, l_i, 2) = '<<' THEN
+    RETURN NULL;
+  END IF;
+  l_fim := INSTRB(p_dict, '>', l_i);
+  IF NVL(l_fim, 0) = 0 THEN
+    RETURN NULL;
+  END IF;
+  RETURN REGEXP_REPLACE(SUBSTRB(p_dict, l_i + 1, l_fim - l_i - 1), '[[:space:]]', '');
+END pdf_dict_hex;
 
 --------------------------------------------------------------------------------
 -- pdf_strip_key: remove a chave e seu valor do dicionário
@@ -12345,14 +12464,16 @@ BEGIN
     -- /V e /R não são mais lidos aqui: o filtro vem do /CFM, que e o que
     -- distingue AESV2 de AESV3 e de RC4. Ler os dois só para descartar dava a
     -- impressão de que a decisão dependia deles.
-    l_key_length := NVL(TO_NUMBER(REGEXP_SUBSTR(l_content, '/Length\s+(\d+)', 1, 1, NULL, 1)), 40);
-    l_permissions := TO_NUMBER(REGEXP_SUBSTR(l_content, '/P\s+(-?\d+)', 1, 1, NULL, 1));
+    -- Tudo no nível de topo do /Encrypt: o filtro em /CF tem um /Length
+    -- PRÓPRIO, em bytes (16 ou 32), que não é o tamanho da chave (issue #16)
+    l_key_length := NVL(TO_NUMBER(TRIM(pdf_dict_value(l_content, '/Length'))), 40);
+    l_permissions := TO_NUMBER(TRIM(pdf_dict_value(l_content, '/P')));
 
     -- Extract O value
     DECLARE
       l_o_hex VARCHAR2(100);
     BEGIN
-      l_o_hex := REGEXP_SUBSTR(l_content, '/O\s*<([0-9A-Fa-f]+)>', 1, 1, NULL, 1);
+      l_o_hex := pdf_dict_hex(l_content, '/O');
       IF l_o_hex IS NOT NULL THEN
         l_o_value := HEXTORAW(l_o_hex);
       END IF;
@@ -12362,7 +12483,7 @@ BEGIN
     DECLARE
       l_u_hex VARCHAR2(100);
     BEGIN
-      l_u_hex := REGEXP_SUBSTR(l_content, '/U\s*<([0-9A-Fa-f]+)>', 1, 1, NULL, 1);
+      l_u_hex := pdf_dict_hex(l_content, '/U');
       IF l_u_hex IS NOT NULL THEN
         l_u_value := HEXTORAW(l_u_hex);
       END IF;
@@ -12383,8 +12504,12 @@ BEGIN
       RAISE_APPLICATION_ERROR(-20861, 'Failed to parse encryption parameters: ' || SQLERRM);
   END;
 
-  -- Qual cifra o documento usa. Sem /CFM o filtro e o RC4 clássico.
-  l_cfm := REGEXP_SUBSTR(l_content, '/CFM\s*/(\w+)', 1, 1, NULL, 1);
+  -- Qual cifra o documento usa: o /CFM do filtro que o /StmF nomeia, dentro
+  -- do /CF. Sem /CFM o filtro e o RC4 clássico.
+  l_cfm := LTRIM(pdf_dict_value(
+             pdf_dict_value(pdf_dict_value(l_content, '/CF'),
+                            NVL(pdf_dict_value(l_content, '/StmF'), '/StdCF')),
+             '/CFM'), '/');
   l_aes := l_cfm IN ('AESV2', 'AESV3');
   l_r6  := l_cfm = 'AESV3';
   IF l_aes THEN
@@ -12402,9 +12527,9 @@ BEGIN
     DECLARE
       l_hex VARCHAR2(200);
     BEGIN
-      l_hex := REGEXP_SUBSTR(l_content, '/UE\s*<([0-9A-Fa-f]+)>', 1, 1, NULL, 1);
+      l_hex := pdf_dict_hex(l_content, '/UE');
       IF l_hex IS NOT NULL THEN l_ue_value := HEXTORAW(l_hex); END IF;
-      l_hex := REGEXP_SUBSTR(l_content, '/OE\s*<([0-9A-Fa-f]+)>', 1, 1, NULL, 1);
+      l_hex := pdf_dict_hex(l_content, '/OE');
       IF l_hex IS NOT NULL THEN l_oe_value := HEXTORAW(l_hex); END IF;
     END;
     IF l_ue_value IS NULL THEN
@@ -12592,6 +12717,19 @@ FUNCTION GetSecurityInfo(p_pdf IN BLOB) RETURN JSON_OBJECT_T IS
   l_key_length PLS_INTEGER;
   l_perm_value PLS_INTEGER;
   l_method VARCHAR2(20);
+  l_tem_dic BOOLEAN;
+
+  -- Número de uma chave do /Encrypt, no nível de topo dele (issue #16). Sem o
+  -- dicionário em mãos (/Encrypt direto no trailer, issue #18), procura a
+  -- primeira ocorrência no começo do arquivo, como antes.
+  FUNCTION numero(p_chave IN VARCHAR2) RETURN NUMBER IS
+  BEGIN
+    IF l_tem_dic THEN
+      RETURN TO_NUMBER(TRIM(pdf_dict_value(l_content, p_chave)));
+    END IF;
+    RETURN TO_NUMBER(REGEXP_SUBSTR(l_content, p_chave || '\s+(-?\d+)',
+                                   1, 1, NULL, 1));
+  END numero;
 BEGIN
   IF p_pdf IS NULL OR NOT IsEncrypted(p_pdf) THEN
     l_result.put('encrypted', FALSE);
@@ -12601,6 +12739,7 @@ BEGIN
   -- só o dicionário /Encrypt: buscar no PDF inteiro fazia o /Length de um
   -- content stream virar o tamanho da chave
   l_content := sec_encrypt_dict(p_pdf);
+  l_tem_dic := l_content IS NOT NULL;
   IF l_content IS NULL THEN
     l_content := UTL_RAW.CAST_TO_VARCHAR2(
       DBMS_LOB.SUBSTR(p_pdf, LEAST(DBMS_LOB.GETLENGTH(p_pdf), 32767), 1));
@@ -12610,7 +12749,7 @@ BEGIN
 
   -- lê o /V, a versão da cifragem
   BEGIN
-    l_v_value := TO_NUMBER(REGEXP_SUBSTR(l_content, '/V\s+(\d+)', 1, 1, NULL, 1));
+    l_v_value := numero('/V');
     l_result.put('version', l_v_value);
 
     CASE l_v_value
@@ -12628,7 +12767,7 @@ BEGIN
 
   -- lê o /R, o revisionamento
   BEGIN
-    l_r_value := TO_NUMBER(REGEXP_SUBSTR(l_content, '/R\s+(\d+)', 1, 1, NULL, 1));
+    l_r_value := numero('/R');
     l_result.put('revision', l_r_value);
   EXCEPTION WHEN OTHERS THEN
     l_result.put('revision', 0);
@@ -12636,15 +12775,15 @@ BEGIN
 
   -- lê o tamanho da chave
   BEGIN
-    -- Corta antes do /CF: o sub-dicionario do filtro tem um /Length PRÓPRIO, em
-    -- BYTES (16 ou 32), e o primeiro casamento do REGEXP pegaria esse se a
-    -- ordem das chaves mudasse. E a mesma armadilha que já fez o keyLength sair
-    -- 260 num RC4-128, quando a busca era no PDF inteiro.
-    l_key_length := TO_NUMBER(REGEXP_SUBSTR(
-      CASE WHEN INSTR(l_content, '/CF') > 0
-           THEN SUBSTR(l_content, 1, INSTR(l_content, '/CF') - 1)
-           ELSE l_content END,
-      '/Length\s+(\d+)', 1, 1, NULL, 1));
+    -- O sub-dicionário do filtro, em /CF, tem um /Length PRÓPRIO, em BYTES (16
+    -- ou 32). No nível de topo ele não conta; sem o dicionário em mãos, corta
+    -- o texto antes do /CF, como antes.
+    l_key_length := CASE WHEN l_tem_dic THEN numero('/Length')
+      ELSE TO_NUMBER(REGEXP_SUBSTR(
+        CASE WHEN INSTR(l_content, '/CF') > 0
+             THEN SUBSTR(l_content, 1, INSTR(l_content, '/CF') - 1)
+             ELSE l_content END,
+        '/Length\s+(\d+)', 1, 1, NULL, 1)) END;
     IF l_key_length IS NULL THEN
       l_key_length := CASE l_v_value WHEN 1 THEN 40 ELSE 128 END;
     END IF;
@@ -12655,7 +12794,7 @@ BEGIN
 
   -- lê e interpreta as permissões
   BEGIN
-    l_perm_value := TO_NUMBER(REGEXP_SUBSTR(l_content, '/P\s+(-?\d+)', 1, 1, NULL, 1));
+    l_perm_value := numero('/P');
     l_result.put('permissionValue', l_perm_value);
     l_perms := parse_permissions(l_perm_value);
     l_result.put('permissions', l_perms);
@@ -12673,9 +12812,15 @@ BEGIN
     l_result.put('permissions', l_perms);
   END;
 
-  -- Check for O and U values (indicates password protection)
-  l_result.put('hasUserPassword', INSTR(l_content, '/U ') > 0 OR INSTR(l_content, '/U<') > 0);
-  l_result.put('hasOwnerPassword', INSTR(l_content, '/O ') > 0 OR INSTR(l_content, '/O<') > 0);
+  -- /O e /U presentes indicam senha; no nível de topo do /Encrypt quando ele
+  -- está em mãos
+  IF l_tem_dic THEN
+    l_result.put('hasUserPassword', pdf_key_pos(l_content, '/U') > 0);
+    l_result.put('hasOwnerPassword', pdf_key_pos(l_content, '/O') > 0);
+  ELSE
+    l_result.put('hasUserPassword', INSTR(l_content, '/U ') > 0 OR INSTR(l_content, '/U<') > 0);
+    l_result.put('hasOwnerPassword', INSTR(l_content, '/O ') > 0 OR INSTR(l_content, '/O<') > 0);
+  END IF;
 
   RETURN l_result;
 END GetSecurityInfo;

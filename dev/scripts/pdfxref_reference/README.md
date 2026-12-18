@@ -86,7 +86,14 @@ Coberto de propósito, porque um corpus ingênuo deixaria de fora:
 - híbrido com `/XRefStm`, onde um objeto só existe na xref em stream;
 - cadeia `/Prev` de duas seções;
 - documento de 40 páginas do próprio MuPDF, com object streams de verdade;
-- xref clássica, que precisa continuar funcionando.
+- xref clássica, que precisa continuar funcionando;
+- chave homônima aninhada (issue #16): cada dicionário que a carga lê traz,
+  antes das chaves de verdade, um sub-dicionário com as mesmas chaves e
+  valores errados. As primitivas (`key_pos`, `dict_value`, como `pdf_key_pos`
+  e `pdf_dict_value` no package) leem só o nível de topo do dicionário e
+  pulam strings inteiras; com a leitura antiga, 9 verificações falham. O
+  mesmo arquivo (`monta_pdf_homonimos`) é usado pelas amostras `homonimos_*`
+  do `run_tests.py` e pela `pdfmerge_reference`.
 
 E cinco entradas inválidas que precisam ser **recusadas** em vez de decodificadas
 errado.

@@ -198,6 +198,27 @@ def links():
         check(n_pag == len(doc), f'{rotulo}: {n_pag} objetos de página para {len(doc)} na árvore')
 
 
+def homonimos():
+    """Issue #16: a chave homônima de um dicionário aninhado não conta.
+
+    O PDF vem do construtor da pdfxref_reference, o mesmo da amostra do
+    run_tests.py; aqui só a variante de xref clássica, a única que esta
+    referência lê."""
+    print('\nchave homonima aninhada (issue #16)')
+    sys.path.insert(0, 'dev/scripts/pdfxref_reference')
+    from validate import monta_pdf_homonimos as monta  # noqa: E402
+    src = monta('classica')
+    for rotulo, out in (('extract 1', extract(src, '1')),
+                        ('merge com ele mesmo', merge([src, src])),
+                        ('split 1', split(src, ['1'])[0])):
+        doc = fitz.open(stream=out, filetype='pdf')
+        vistos = [(tuple(round(t) for t in p.cropbox), p.rotation,
+                   p.get_text().split()) for p in doc]
+        check(vistos and all(v == ((10, 10, 190, 90), 90, ['homonimos'])
+                             for v in vistos),
+              f'{rotulo}: CropBox e /Rotate herdados, texto inteiro {vistos}')
+
+
 def main():
     a = build_pdf([('Alpha um', 612, 792), ('Alpha dois', 612, 792)])
     b = build_pdf([('Beta um', 595, 842), ('Beta dois', 595, 842),
@@ -245,6 +266,7 @@ def main():
     check(one < full, f'extract de 1 pagina ({one} B) menor que a origem ({full} B)')
 
     links()
+    homonimos()
 
     print('\nintervalos invalidos')
     for spec in ('0', '6', '3-2', 'x', ''):

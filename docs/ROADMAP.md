@@ -116,7 +116,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-16 | ZUGFeRD / Factur-X | Documento fiscal híbrido europeu | Backlog | Alta | R-12, R-09 | Proposto | — |
 | R-17 | Preparação para assinatura externa | Deixar o PDF pronto para um componente externo assinar, sem certificado nem chave aqui | — | Média | R-07 | Em análise: decisão do mantenedor | — |
 | R-20 | Carimbo de status (Aprovado, Cancelado, Rascunho) | O estado do documento visível em quem abre ou imprime; hoje há só a marca d'água, sem moldura e com ângulo em múltiplos de 45°; pedido do mantenedor, não medido | P2 | Média | — | Implementado na branch, sem release; testado no 26ai, falta homologar no 19c | [HU-11](HISTORIAS.md#hu-11--carimbo-de-status-aprovado-cancelado-rascunho) |
-| R-21 | Marcadores de PDF carregado sobrevivem à manipulação | Hoje `OutputModifiedPDF`, `MergePDFs`, `SplitPDF` e `ExtractPages` saem sem marcadores; achado na medição da issue #22, não medido como demanda | P2 | Média | — (R-04 e R-19 desejáveis) | Aprovado, não implementado; versão 3.8.x (decidido) | [HU-12](HISTORIAS.md#hu-12--marcadores-de-pdf-carregado-sobrevivem-à-manipulação) |
+| R-21 | Marcadores de PDF carregado sobrevivem à manipulação | Hoje `OutputModifiedPDF`, `MergePDFs`, `SplitPDF` e `ExtractPages` saem sem marcadores; achado na medição da issue #22, não medido como demanda | P2 | Média | — (R-04 desejável) | Aprovado, não implementado; versão 3.8.x (decidido) | [HU-12](HISTORIAS.md#hu-12--marcadores-de-pdf-carregado-sobrevivem-à-manipulação) |
 
 ### Correções
 
@@ -126,7 +126,7 @@ têm ID aqui porque mudam o que a biblioteca escreve ou lê em muitos pontos:
 | ID | Correção | Estado | Issues |
 |----|----------|--------|--------|
 | R-18 | Codificação dos metadados do documento (`/Info`) e da URI do `Link`: o acento saía trocado e deslocava a xref, e o `StampPDF` recusava o PDF | Corrigido na branch, sem release | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
-| R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | A investigar; proposta P1 | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
+| R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | #16 e #17 corrigidas na branch, sem release; #18 em aberto, proposta P1 | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
 
 As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#23](https://github.com/Maxwbh/pl_fpdf/issues/23)) estão só nas issues.
 
@@ -267,7 +267,7 @@ R-20 carimbo de status - - - > R-07 carimbo de integridade   (aplicado antes;
                                  nenhum bloqueia o outro)
 
 R-04 marcadores - - - > R-21 marcadores de PDF carregado   (mesmo escritor
-R-19 leitura de dicionários - - ^                           da árvore)
+                                                            da árvore)
 
 Independentes: R-01 tabelas · R-08 formulários · R-10 páginas ·
                R-13 escrita de xref em stream · R-14 PDF/UA · R-15 PDF 2.0
@@ -366,7 +366,7 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| R-19 / issues #16 a #18: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
+| R-19 / issue #18: prioridade e versão da correção do `/Encrypt` direto no trailer | Proposta P1; #16 e #17 já corrigidas na branch |
 | Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06; R-20 depois do 19c), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 
 ---

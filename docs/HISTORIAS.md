@@ -49,7 +49,7 @@ HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
 HU-11  carimbo de status (aprovado, cancelado, rascunho)   IMPLEMENTADO no
        26ai; falta homologar no 19c; independente, pedido do mantenedor
 HU-12  marcadores de PDF carregado sobrevivem a manipulacao   APROVADA, 3.8.x;
-       independente (R-04 e R-19 desejaveis antes)
+       independente (R-04 desejavel antes)
 ```
 
 ---
@@ -1747,9 +1747,9 @@ editar título, reordenar.
 **Relação com outras iniciativas.** R-04 escreve marcadores no documento
 **gerado**; esta história leva adiante os de um documento **carregado**. Uma
 não bloqueia a outra; se R-04 vier antes, o escritor da árvore é o mesmo.
-R-19 (issues #16 a #18) é desejável antes: o item de marcador traz
-dicionário aninhado em `/A`, o caso em que a leitura de chave homônima
-falha hoje.
+O item de marcador traz dicionário aninhado em `/A`, o caso que a leitura
+de chave homônima errava; ela foi corrigida na issue #16, então a leitura
+que esta história precisa já existe.
 
 ### Decisões tomadas
 
@@ -1799,8 +1799,8 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 
 | Issue | Defeito | Situação | Origem |
 |---|---|---|---|
-| [#16](https://github.com/Maxwbh/pl_fpdf/issues/16) | `pdf_dict_value` lê a chave em qualquer nível do dicionário | suspeita estrutural; dois casos reproduzidos | ex-HU-10, R-19 |
-| [#17](https://github.com/Maxwbh/pl_fpdf/issues/17) | `ExtractPages` perde o `/CropBox` herdado com `/BoxColorInfo` | reproduzido no 26ai | ex-HU-10, R-19 |
+| [#16](https://github.com/Maxwbh/pl_fpdf/issues/16) | `pdf_dict_value` lê a chave em qualquer nível do dicionário | **corrigido** na branch, sem release: leitura pelas entradas de topo no copiador, no `LoadPDF` e no `/Encrypt`; amostras `homonimos_*` do `run_tests.py`, `validate.py` da `pdfxref_reference` e da `pdfmerge_reference` | ex-HU-10, R-19 |
+| [#17](https://github.com/Maxwbh/pl_fpdf/issues/17) | `ExtractPages` perde o `/CropBox` herdado com `/BoxColorInfo` | **corrigido** na branch com a #16; amostra `homonimos_xref` | ex-HU-10, R-19 |
 | [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) | `DecryptPDF` recusa `/Encrypt` direto no trailer (ORA-20861) | reproduzido no 26ai | ex-HU-10, R-19 |
 | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados com acento gravados em UTF-8 cru no `/Info`: texto errado e xref deslocada | **corrigido** na branch, sem release; teste em `test_metadados_config.sql` | ex-HU-09, R-18 |
 | [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) | OpenType CFF gravada como `/FontFile2` | suspeita, não testada | HU-02 |
@@ -1811,3 +1811,4 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#25](https://github.com/Maxwbh/pl_fpdf/issues/25) | `OutputModifiedPDF` lê toda página como Letter (`TO_NUMBER` com `'TM9'`) | **corrigido** na branch, sem release; régua na amostra `status` | HU-11 |
 | [#26](https://github.com/Maxwbh/pl_fpdf/issues/26) | `LoadPDF` não descarta os pedidos pendentes do PDF anterior | **corrigido** na branch, sem release; teste em `test_saida_modificada.sql`; registrado no `MIGRATION.md` | HU-11 |
 | [#27](https://github.com/Maxwbh/pl_fpdf/issues/27) | `OutputModifiedPDF` descarta o `/Info` do documento carregado | **corrigido** na branch, sem release; testes em `test_saida_modificada.sql` e `test_mesclar_dividir.sql`; Split e Extract levam o da origem, Merge o do primeiro | HU-11 |
+| [#28](https://github.com/Maxwbh/pl_fpdf/issues/28) | `GetPageInfo` e `RotatePage` não seguem a árvore de páginas nem a herança de `/Rotate`; `GetPageInfo` antes do `OutputModifiedPDF` desgira a página | reproduzido no 26ai; não corrigido | #16 |

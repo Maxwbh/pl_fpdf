@@ -70,13 +70,19 @@ com o **MuPDF** (`pymupdf`), um decodificador independente:
 - num PDF com links (para a página 3, por nome, para URL, `/GoTo` para a 2),
   extract, split e merge deixam só os links cujo destino está no resultado,
   com o destino certo pelo MuPDF, e nenhum objeto de página a mais.
+- num PDF com chave homônima aninhada antes da verdadeira (issue #16; o
+  arquivo vem da `pdfxref_reference`), extract, split e merge mantêm o
+  `/CropBox` e o `/Rotate` herdados e o texto inteiro. A leitura de
+  dicionário é a da `pdfxref_reference` (`key_pos`, `dict_value`), as mesmas
+  primitivas do package; a folha da árvore é o nó sem `/Kids`, como no
+  `pdf_walk_pages`.
 
 ```bash
 pip install pymupdf
 python scripts/pdfmerge_reference/validate.py
 ```
 
-Saída esperada: `TODOS OS TESTES PASSARAM` (85 verificações).
+Saída esperada: `TODOS OS TESTES PASSARAM` (88 verificações).
 
 ## Limitações conhecidas (idênticas no PL/SQL)
 

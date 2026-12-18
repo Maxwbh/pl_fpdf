@@ -858,6 +858,48 @@ AMOSTRAS = [
         END;""",
      {'paginas': 1, 'textos': ['xref em stream']}),
 
+    # Issue #16: cada dicionário que a carga lê (catálogo, /Pages, página,
+    # fluxo, object stream, xref em stream, trailer) traz, ANTES das chaves de
+    # verdade, um sub-dicionário com as mesmas chaves e valores errados; a
+    # página tem ainda o /BoxColorInfo com /CropBox dentro (issue #17). Lendo
+    # a chave aninhada, ou a carga recusa o arquivo, ou a página sai 10x10,
+    # sem o recorte e sem a rotação herdados, ou o texto sai cortado.
+    ('homonimos_xref', """
+        DECLARE l_org BLOB := TO_BLOB(:origem); BEGIN
+          PL_FPDF.ClearPDFCache;
+          PL_FPDF.LoadPDFWithID('p', l_org);
+          :saida := PL_FPDF.ExtractPages('p', '1', NULL);
+          PL_FPDF.ClearPDFCache; PL_FPDF.Reset;
+        END;""",
+     {'paginas': 1, 'textos': ['homonimos'],
+      'caixas': {1: ((10, 10, 190, 90), 90)},
+      'metadados': {'title': 'Homonimos'}}),
+    ('homonimos_classica', """
+        DECLARE l_org BLOB := TO_BLOB(:origem); BEGIN
+          PL_FPDF.ClearPDFCache;
+          PL_FPDF.LoadPDF(l_org);
+          PL_FPDF.OverlayText(p_page_number => 1, p_text => 'Carimbo',
+                              p_x => 40, p_y => 60);
+          :saida := PL_FPDF.OutputModifiedPDF();
+          PL_FPDF.ClearPDFCache; PL_FPDF.Reset;
+        END;""",
+     {'paginas': 1, 'textos': [['homonimos', 'Carimbo']],
+      'caixas': {1: ((10, 10, 190, 90), 90)},
+      'metadados': {'title': 'Homonimos'}}),
+    ('homonimos_mescla', """
+        DECLARE
+          l_a BLOB := TO_BLOB(:origem); l_b BLOB := TO_BLOB(:outra);
+          l_ids JSON_ARRAY_T := JSON_ARRAY_T();
+        BEGIN
+          PL_FPDF.ClearPDFCache;
+          PL_FPDF.LoadPDFWithID('a', l_a); PL_FPDF.LoadPDFWithID('b', l_b);
+          l_ids.append('a'); l_ids.append('b');
+          :saida := PL_FPDF.MergePDFs(l_ids);
+          PL_FPDF.ClearPDFCache; PL_FPDF.Reset;
+        END;""",
+     {'paginas': 2, 'textos': [['homonimos'], ['homonimos']],
+      'caixas': {1: ((10, 10, 190, 90), 90), 2: ((10, 10, 190, 90), 90)}}),
+
     # PNG com canal alfa: o PDF não guarda a transparência dentro do pixel — ela
     # é um segundo objeto de imagem, apontado por /SMask. A prova não é "saiu
     # uma imagem": é o MuPDF COMPOR a imagem com o fundo. A página tem fundo
@@ -1233,6 +1275,11 @@ def pdf_com_predictor():
     return open(caminho, 'rb').read()
 
 
+def pdf_homonimos(xref):
+    """PDF com a chave homônima aninhada antes da verdadeira (issue #16)."""
+    return _referencia('pdfxref_reference').monta_pdf_homonimos(xref)
+
+
 PIX = ('00020126360014BR.GOV.BCB.PIX0114+5531999999995204000053039865802BR'
        '5913M&S do Brasil6008BRASILIA62070503***63041D3D')
 # O EAN-13 com 12 dígitos tem o verificador calculado pela biblioteca, e é o
@@ -1262,6 +1309,10 @@ CONTEUDOS = {'qrcode_pix': PIX, 'barcode_code128': 'PL-FPDF-2026',
                  'pdfxref_reference').pdf_com_objstm_bytes(
                      ['objstm um', 'objstm dois', 'objstm tres'])},
              'xref_predictor': {'origem': pdf_com_predictor()},
+             'homonimos_xref': {'origem': pdf_homonimos('stream')},
+             'homonimos_classica': {'origem': pdf_homonimos('classica')},
+             'homonimos_mescla': {'origem': pdf_homonimos('stream'),
+                                  'outra': pdf_homonimos('classica')},
              'objstm_cifrado': {'origem': pdf_objstm_com_titulo()},
              'objstm_ida_volta': {'origem': pdf_objstm_com_titulo()},
              'complexo': {'qr': 'PL-FPDF|COMPLEXO|2026',
@@ -1470,6 +1521,18 @@ def validar_amostras(geradas, verboso=False):
             conf(obtido == esperada,
                  f'metadado {chave} = {esperada!r}',
                  f'metadado {chave} = {obtido!r}, esperado {esperada!r}')
+
+        # Caixa de recorte (em coordenadas do MuPDF) e rotação da página
+        for pag, (caixa, rot) in exp.get('caixas', {}).items():
+            if pag > doc.page_count:
+                conf(False, '', f'não há página {pag} para conferir a caixa')
+                continue
+            vista = tuple(round(t) for t in doc[pag - 1].cropbox)
+            girada = doc[pag - 1].rotation
+            conf(vista == tuple(caixa) and girada == rot,
+                 f'página {pag}: recorte {vista}, rotação {girada}',
+                 f'página {pag}: recorte {vista} e rotação {girada}; '
+                 f'esperado {tuple(caixa)} e {rot}')
 
         for pag in exp.get('paisagem', []):
             if pag > doc.page_count:

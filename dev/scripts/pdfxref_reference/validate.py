@@ -43,7 +43,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pdfxref_reference import (ErroXref, Entrada, corpo, corpo_do_objeto,  # noqa: E402
                                desfazer_predictor, dict_value, indexar,
-                               ler_object_stream, ler_xref_stream)
+                               key_pos, ler_object_stream, ler_xref_stream)
 
 try:
     import pymupdf
@@ -282,6 +282,109 @@ def pdf_com_objstm_bytes(textos):
                   dados)
 
 
+def monta_pdf_homonimos(xref='stream'):
+    """PDF em que cada chave lida tem uma homônima ANINHADA antes dela.
+
+    Issue #16: a leitura de dicionário devolvia a primeira ocorrência da
+    chave em qualquer nível. Aqui cada dicionário que a carga lê (catálogo,
+    nó /Pages, página, fluxo de conteúdo, object stream, xref em stream,
+    trailer) traz um sub-dicionário `/Esp` — chave privada, que todo leitor
+    ignora — com as mesmas chaves e valores errados, ANTES das verdadeiras. A
+    página tem ainda o `/BoxColorInfo`, que o próprio padrão define com uma
+    chave `/CropBox` dentro (issue #17).
+
+    O que é certo: uma página, `/MediaBox [0 0 200 100]`, `/CropBox
+    [10 10 190 90]` e `/Rotate 90`, os três herdados do /Pages, e o texto
+    `homonimos`. Lendo a chave aninhada, ou não há página, ou a caixa sai
+    10x10, ou a rotação sai 0, ou o fluxo sai cortado.
+
+    `xref='stream'` grava catálogo, /Pages, página e fonte num object stream
+    e a referência cruzada em stream; `xref='classica'`, tudo solto, com
+    tabela e trailer.
+    """
+    objs = {
+        1: b'<< /Type /Catalog /Esp << /Type /Pages /Pages [ ] >> '
+           b'/Pages 2 0 R >>',
+        2: b'<< /Type /Pages /Esp << /Type /Page /Kids [ ] /Count 0 '
+           b'/MediaBox [0 0 10 10] /CropBox [0 0 10 10] /Rotate 0 '
+           b'/Resources << >> >> /Kids [3 0 R] /Count 1 '
+           b'/MediaBox [0 0 200 100] /CropBox [10 10 190 90] /Rotate 90 >>',
+        3: b'<< /Type /Page /Parent 2 0 R '
+           b'/BoxColorInfo << /CropBox << /C [1 0 0] /W 1 >> >> '
+           b'/Esp << /MediaBox [0 0 10 10] /Rotate 0 /Contents [ ] '
+           b'/Resources << /Font << >> >> /Annots [ ] >> '
+           b'/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+        5: b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    }
+    info = b'<< /Esp << /Title(errado) >> /Title (Homonimos) >>'
+    fluxo = b'BT /F1 12 Tf 30 50 Td (homonimos) Tj ET'
+    conteudo = (b'<< /Esp << /Length 2 /Filter /FlateDecode >> /Length %d >>'
+                % len(fluxo))
+
+    buf = bytearray(b'%PDF-1.5\n%\xe2\xe3\xcf\xd3\n')
+    offs = {}
+
+    def solto(oid, corpo):
+        offs[oid] = len(buf)
+        buf.extend(b'%d 0 obj\n' % oid + corpo + b'\nendobj\n')
+
+    def com_fluxo(oid, dic, dados):
+        offs[oid] = len(buf)
+        buf.extend(b'%d 0 obj\n' % oid + dic + b'\nstream\n' + dados
+                   + b'\nendstream\nendobj\n')
+
+    com_fluxo(4, conteudo, fluxo)
+    solto(8, info)
+
+    if xref == 'classica':
+        for oid in sorted(objs):
+            solto(oid, objs[oid])
+        xref_ini = len(buf)
+        buf.extend(b'xref\n0 9\n0000000000 65535 f \n')
+        for oid in range(1, 9):
+            if oid in offs:
+                buf.extend(b'%010d 00000 n \n' % offs[oid])
+            else:
+                buf.extend(b'0000000000 65535 f \n')
+        buf.extend(b'trailer\n<< /Esp << /Root 99 0 R /Info 98 0 R /Prev 0 '
+                   b'/XRefStm 0 /Size 1 >> /Size 9 /Root 1 0 R /Info 8 0 R >>\n'
+                   b'startxref\n%d\n%%%%EOF\n' % xref_ini)
+        return bytes(buf)
+
+    # object stream com 1, 2, 3 e 5
+    ordem = sorted(objs)
+    corpo, cab = bytearray(), []
+    for oid in ordem:
+        cab.append(b'%d %d' % (oid, len(corpo)))
+        corpo += objs[oid] + b'\n'
+    cab = b' '.join(cab) + b'\n'
+    dados = zlib.compress(cab + bytes(corpo))
+    com_fluxo(7, b'<< /Type /ObjStm /Esp << /Type /XRef /N 1 /First 0 '
+                 b'/Length 1 /Filter /Bogus /DecodeParms << /Predictor 12 '
+                 b'/Columns 1 >> >> /N %d /First %d /Filter /FlateDecode '
+                 b'/Length %d >>' % (len(ordem), len(cab), len(dados)), dados)
+
+    offs[6] = len(buf)
+    linhas = bytearray()
+    for oid in range(9):
+        if oid == 0:
+            linhas += bytes([0]) + (0).to_bytes(4, 'big') + (65535).to_bytes(2, 'big')
+        elif oid in objs:
+            linhas += (bytes([2]) + (7).to_bytes(4, 'big')
+                       + ordem.index(oid).to_bytes(2, 'big'))
+        else:
+            linhas += bytes([1]) + offs[oid].to_bytes(4, 'big') + bytes(2)
+    dados = zlib.compress(bytes(linhas))
+    dic = (b'<< /Type /XRef /Esp << /Type /ObjStm /Size 1 /W [9 9 9] '
+           b'/Index [0 1] /Root 99 0 R /Info 98 0 R /Prev 0 /XRefStm 0 '
+           b'/Filter /Bogus /Length 1 /DecodeParms << /Predictor 12 '
+           b'/Columns 9 >> >> /Size 9 /W [1 4 2] /Index [0 9] /Root 1 0 R '
+           b'/Info 8 0 R /Filter /FlateDecode /Length %d >>' % len(dados))
+    com_fluxo(6, dic, dados)
+    buf.extend(b'startxref\n%d\n%%%%EOF\n' % offs[6])
+    return bytes(buf)
+
+
 def monta_pdf_hibrido(caminho):
     """Tabela clássica cujo trailer aponta, via /XRefStm, para a xref real.
 
@@ -469,6 +572,53 @@ def main():
     if idx:
         check(len(idx.corpos) > 40,
               '%d objetos materializados de object stream' % len(idx.corpos))
+
+    print('== chave homonima aninhada (issue #16) ==')
+    # Primitivas: só o nível de topo conta, e um nome em posição de valor não
+    # é chave.
+    casos = [
+        (b'<< /BoxColorInfo << /CropBox << /W 1 >> >> /CropBox [0 0 3 4] >>',
+         b'/CropBox', b'[0 0 3 4]'),
+        (b'<< /BoxColorInfo << /CropBox << /W 1 >> >> >>', b'/CropBox', None),
+        (b'<< /Type /Pages /Kids [1 0 R] >>', b'/Pages', None),
+        (b'<< /T (a /Kids [9 0 R] >>) /Kids [1 0 R] >>', b'/Kids', b'[1 0 R]'),
+        (b'<< /T <2F4B> /S /GoTo >>', b'/S', b'/GoTo'),
+        (b'12 0 obj\n<< /Esp << /Length 2 >> /Length 40 >>\nstream\n/Length 9',
+         b'/Length', b'40'),
+        (b'trailer\n<< /Esp << /Root 9 0 R >> /Root 1 0 R >>', b'/Root',
+         b'1 0 R'),
+        (b'[null << /Predictor 12 >>]', b'/Predictor', b'12'),
+        (b'/Font << /F1 5 0 R >> /XObject << /Font 3 >>', b'/XObject',
+         b'<< /Font 3 >>'),
+        (b'<< /A << /D [1 0 R] >> % /D 2\n /D [3 0 R] >>', b'/D', b'[3 0 R]'),
+    ]
+    for txt, chave, esperado in casos:
+        v = dict_value(txt, chave)
+        check(v == esperado, '%s em %r: %r' % (chave.decode(), txt[:40], v))
+    check(key_pos(b'<< /TypeX 1 /Type /Page >>', b'/Type') == 12,
+          '/Type nao casa /TypeX')
+
+    # Arquivo inteiro: cada dicionário que a carga lê tem a homônima ANTES
+    for xref in ('stream', 'classica'):
+        bruto = monta_pdf_homonimos(xref)
+        p = os.path.join(tmp, 'homonimos_%s.pdf' % xref)
+        open(p, 'wb').write(bruto)
+        d = pymupdf.open(p)
+        pg = d[0]
+        check(d.page_count == 1 and pg.rotation == 90
+              and tuple(round(t) for t in pg.cropbox) == (10, 10, 190, 90)
+              and 'homonimos' in pg.get_text(),
+              'homonimos/%s: o MuPDF le uma pagina, CropBox e /Rotate herdados'
+              % xref)
+        d.close()
+        try:
+            idx = indexar(bruto)
+        except ErroXref as e:
+            check(False, 'homonimos/%s: indexar levantou %s' % (xref, e))
+            continue
+        check(idx.root == 1, 'homonimos/%s: /Root do topo do trailer (%r)'
+              % (xref, idx.root))
+        confere_documento(p, 'homonimos/%s' % xref)
 
     print('== atualizacao incremental (cadeia /Prev) ==')
     p = os.path.join(tmp, 'incremental.pdf')

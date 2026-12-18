@@ -71,8 +71,8 @@ class ErroXref(Exception):
 
 
 # ───────────────────────── primitivas espelhando o package ───────────────────
-# Estas quatro existem no PL/SQL como pdf_is_ws, pdf_is_alnum, pdf_key_pos e
-# pdf_dict_value. Reescritas aqui com a mesma semântica para que a referência
+# Estas existem no PL/SQL como pdf_is_ws, pdf_is_alnum, pdf_pula_ws,
+# pdf_fim_valor, pdf_key_pos e pdf_dict_value. Reescritas aqui com a mesma semântica para que a referência
 # seja portável linha a linha, e não uma segunda implementação com outras
 # manias.
 
@@ -84,13 +84,138 @@ def is_alnum(c):
     return (b'0' <= c <= b'9') or (b'A' <= c <= b'Z') or (b'a' <= c <= b'z')
 
 
-def key_pos(dic, chave):
-    """Posição da chave (base 0), pulando prefixos: /S não casa /Size."""
-    i = dic.find(chave)
-    while i >= 0 and i + len(chave) < len(dic) \
-            and is_alnum(dic[i + len(chave):i + len(chave) + 1]):
-        i = dic.find(chave, i + 1)
+def pula_ws(txt, i):
+    """Primeira posição a partir de i que não é espaço nem comentário."""
+    n = len(txt)
+    while i < n:
+        if is_ws(txt[i:i + 1]):
+            i += 1
+        elif txt[i:i + 1] == b'%':
+            while i < n and txt[i:i + 1] not in (b'\n', b'\r'):
+                i += 1
+        else:
+            break
     return i
+
+
+DELIM = b'/[]<>()%'
+
+
+def fim_valor(txt, i):
+    """Posição logo depois do valor que começa em i (pdf_fim_valor).
+
+    Dicionário, array, string literal, string hexadecimal, nome, referência
+    'N G R', número ou palavra reservada. Strings são puladas inteiras: um
+    '>>' ou um ']' dentro delas não fecha nada. Sem fim, devolve len(txt).
+    """
+    n = len(txt)
+    if txt[i:i + 2] == b'<<' or txt[i:i + 1] == b'[':
+        nivel = 0
+        while i < n:
+            c = txt[i:i + 1]
+            if txt[i:i + 2] in (b'<<', b'>>'):
+                nivel += 1 if c == b'<' else -1
+                i += 2
+            elif c in (b'[', b']'):
+                nivel += 1 if c == b'[' else -1
+                i += 1
+            elif c in (b'(', b'<'):
+                i = fim_valor(txt, i)
+            elif c == b'%':
+                i = pula_ws(txt, i)
+            else:
+                i += 1
+            if nivel == 0:
+                return i
+        return n
+    c = txt[i:i + 1]
+    if c == b'(':
+        nivel = 0
+        while i < n:
+            c = txt[i:i + 1]
+            if c == b'\\':
+                i += 2
+                continue
+            if c == b'(':
+                nivel += 1
+            elif c == b')':
+                nivel -= 1
+                if nivel == 0:
+                    return i + 1
+            i += 1
+        return n
+    if c == b'<':
+        j = txt.find(b'>', i)
+        return n if j < 0 else j + 1
+    if c == b'/':
+        i += 1
+        while i < n and not is_ws(txt[i:i + 1]) and txt[i:i + 1] not in DELIM:
+            i += 1
+        return i
+    # referência 'N G R'
+    j = i
+    while j < n and b'0' <= txt[j:j + 1] <= b'9':
+        j += 1
+    if j > i and j < n and is_ws(txt[j:j + 1]):
+        k = j
+        while k < n and is_ws(txt[k:k + 1]):
+            k += 1
+        j = k
+        while k < n and b'0' <= txt[k:k + 1] <= b'9':
+            k += 1
+        if k > j and k < n and is_ws(txt[k:k + 1]):
+            while k < n and is_ws(txt[k:k + 1]):
+                k += 1
+            if txt[k:k + 1] == b'R' and (k == n - 1 or not is_alnum(txt[k + 1:k + 2])):
+                return k + 1
+    j = i
+    while j < n and not is_ws(txt[j:j + 1]) and txt[j:j + 1] not in DELIM:
+        j += 1
+    return j if j > i else i + 1
+
+
+def key_pos(dic, chave):
+    """Posição da chave (base 0) NO NÍVEL DE TOPO do dicionário, ou -1.
+
+    Issue #16: percorre as entradas (nome, valor) uma a uma e pula cada valor
+    inteiro; a homônima de um dicionário aninhado e um nome em posição de
+    valor nunca casam. O texto pode ser o dicionário, o objeto com cabeçalho
+    'N G obj' ou o trailer (vale o primeiro '<<'), um array de dicionários
+    (vale o primeiro) ou uma lista de entradas soltas ('/Font << >> ...').
+    """
+    if dic is None or dic.find(chave) < 0:
+        return -1
+    n = len(dic)
+    i = pula_ws(dic, 0)
+    c = dic[i:i + 1]
+    if c == b'[':
+        i = pula_ws(dic, i + 1)
+        while dic[i:i + 4] == b'null':
+            i = pula_ws(dic, i + 4)
+        if dic[i:i + 2] != b'<<':
+            return -1
+        i += 2
+    elif dic[i:i + 2] == b'<<':
+        i += 2
+    elif c != b'/':
+        i = dic.find(b'<<')
+        if i < 0:
+            return -1
+        i += 2
+    while True:
+        i = pula_ws(dic, i)
+        if i >= n or dic[i:i + 2] == b'>>':
+            return -1
+        if dic[i:i + 1] != b'/':
+            i = fim_valor(dic, i)                # fora de sincronia
+            continue
+        fim = fim_valor(dic, i)
+        if dic[i:fim] == chave:
+            return i
+        i = pula_ws(dic, fim)
+        if i >= n or dic[i:i + 2] == b'>>':
+            return -1
+        i = fim_valor(dic, i)
 
 
 def dict_value(dic, chave):
@@ -99,38 +224,15 @@ def dict_value(dic, chave):
     if i < 0:
         return None
     n = len(dic)
-    j = i + len(chave)
-    while j < n and is_ws(dic[j:j + 1]):
-        j += 1
+    j = pula_ws(dic, i + len(chave))
     if j >= n:
         return None
 
-    if dic[j:j + 1] == b'[':
-        prof, k = 0, j
-        while k < n:
-            if dic[k:k + 1] == b'[':
-                prof += 1
-            elif dic[k:k + 1] == b']':
-                prof -= 1
-                if prof == 0:
-                    return dic[j:k + 1]
-            k += 1
-        return None
-
-    if dic[j:j + 2] == b'<<':
-        prof, k = 0, j
-        while k < n:
-            if dic[k:k + 2] == b'<<':
-                prof += 1
-                k += 2
-            elif dic[k:k + 2] == b'>>':
-                prof -= 1
-                k += 2
-                if prof == 0:
-                    return dic[j:k]
-            else:
-                k += 1
-        return None
+    if dic[j:j + 1] == b'[' or dic[j:j + 2] == b'<<':
+        k = fim_valor(dic, j)
+        fechou = dic[k - 1:k] == b']' if dic[j:j + 1] == b'[' \
+            else (k - j >= 4 and dic[k - 2:k] == b'>>')
+        return dic[j:k] if fechou else None
 
     if dic[j:j + 1] == b'/':
         k = j + 1

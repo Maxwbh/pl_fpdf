@@ -94,6 +94,8 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `ORA-20918` | `position` `{"x", "y"}` negative or outside the page | the point is the centre of the stamp, in mm from the top-left corner |
 | A stamp, watermark or removed page shows on a PDF where you did not request it | a version without the [issue #26](https://github.com/Maxwbh/pl_fpdf/issues/26) fix: `LoadPDF` did not discard the previous document's requests | upgrade PL_FPDF; until then, call `ClearPDFCache` between one document and the next |
 | The stamped PDF lost its title and author | a version without the [issue #27](https://github.com/Maxwbh/pl_fpdf/issues/27) fix: `OutputModifiedPDF` did not copy `/Info` | upgrade PL_FPDF |
+| The extracted or modified page lost its crop box or rotation, or a PDF that viewers open is refused by `LoadPDF` (`ORA-20805`, `ORA-20843`, `ORA-20890`) | a version without the [issue #16](https://github.com/Maxwbh/pl_fpdf/issues/16) fix: reading took a key from a nested dictionary instead of the real one (the `/CropBox` inside `/BoxColorInfo`, for example) | upgrade PL_FPDF |
+| A page that used to come out rotated comes out upright after a `GetPageInfo` | [issue #28](https://github.com/Maxwbh/pl_fpdf/issues/28), open: `GetPageInfo` does not see the `/Rotate` inherited from `/Pages`, and `OutputModifiedPDF` writes the 0 it read | do not call `GetPageInfo` before `OutputModifiedPDF` on that page, or call `RotatePage` with the right rotation |
 | `VerifyStamp` stopped matching after the status | the status was applied after `StampPDF` and changed the document | apply the status first and stamp last |
 
 ## PIX/Boleto extension
