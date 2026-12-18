@@ -1480,7 +1480,8 @@ instância de verdade,
 
 **Estado:** **implementada** na branch de desenvolvimento, sem release;
 testada no Oracle 26ai (Oracle Free); falta homologar no 19c. API e decisões
-aprovadas pelo mantenedor · **Iniciativa:** R-20 · **Prioridade:** P2
+aprovadas pelo mantenedor; versão 3.5.x (decidido), `@since 3.5.0` na
+spec · **Iniciativa:** R-20 · **Prioridade:** P2
 (proposta); pedido do mantenedor, não medido.
 
 **Como** quem emite documento pelo banco (pedido, nota, contrato, relatório),

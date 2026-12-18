@@ -225,7 +225,7 @@ podem sair em versões menores (3.5.0, 3.5.1…) em vez de esperar as cinco:
 | Ordem | Iniciativa | Por quê |
 |------:|-----------|---------|
 | — | R-07 — Carimbo, R-18 — `/Info`, R-06 — APEX | Prontos na branch; saem na primeira 3.5 |
-| — | R-20 — Carimbo de status | Implementado na branch; sai na primeira 3.5 depois de homologado no 19c |
+| — | R-20 — Carimbo de status | Implementado na branch; versão 3.5.x (decidido); sai na primeira 3.5 depois de homologado no 19c |
 | 1 | R-03 — Link interno | Corrige uma promessa que a spec faz e hoje recusa |
 | 2 | R-04 — Marcadores | Reaproveita o `/Dest` do R-03 |
 | 3 | R-01 — Tabelas | Maior impacto em relatório |
@@ -363,10 +363,9 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| R-20: versão | Implementado com `@since 3.5.0` na spec e movido para a 3.5.x (proposta); confirmar, ou segurar para a 3.8.x |
 | Issue #26: o `LoadPDF` passa a descartar os pedidos pendentes do PDF anterior | Mudança de comportamento: aprovar e registrar no `MIGRATION.md`, ou manter |
 | R-19 / issues #16 a #18: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
-| Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06), ou espera R-03 a R-02 | A HU-06 não tem versão própria (decidido); a spec diz `@since 3.5.0` |
+| Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06; R-20 depois do 19c), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 
 ---
 
