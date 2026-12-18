@@ -14,6 +14,7 @@ compartilhada entre páginas) e confere merge / extract / split:
 
 Uso:  python scripts/pdfmerge_reference/validate.py
 """
+import re
 import sys
 import zlib
 
@@ -143,6 +144,60 @@ def compare(label, produced, expected):
         check(g == e, f'{label}: pagina {i} {g} == {e}')
 
 
+def pdf_com_links():
+    """Três páginas; na 1, links para a 3 (/Dest explícito), por nome e para
+    uma URL, num /Annots indireto; na 3, um /GoTo para a 2."""
+    d = fitz.open()
+    for i in range(3):
+        d.new_page().insert_text((72, 72), 'Pagina %d' % (i + 1))
+    pg = [d[i].xref for i in range(3)]
+
+    def obj(corpo):
+        x = d.get_new_xref()
+        d.update_object(x, corpo)
+        return x
+    a = obj('<</Type/Annot/Subtype/Link/Rect[0 0 10 10]/Dest[%d 0 R/Fit]/NM(A-p3)>>' % pg[2])
+    b = obj('<</Type/Annot/Subtype/Link/Rect[0 20 10 30]/Dest(capitulo)/NM(B-nome)>>')
+    c = obj('<</Type/Annot/Subtype/Link/Rect[0 40 10 50]/A<</S/URI/URI(https://exemplo.com)>>/NM(C-uri)>>')
+    arr = obj('[%d 0 R %d 0 R %d 0 R]' % (a, b, c))
+    dd = obj('<</Type/Annot/Subtype/Link/Rect[0 60 10 70]/A<</S/GoTo/D[%d 0 R/Fit]>>/NM(D-p2)>>' % pg[1])
+    d.xref_set_key(pg[0], 'Annots', '%d 0 R' % arr)
+    d.xref_set_key(pg[2], 'Annots', '[%d 0 R]' % dd)
+    return d.tobytes(garbage=0, deflate=False)
+
+
+def links():
+    """Issue #22: nenhum link interno fica pendurado, e nenhuma página fora da
+    seleção entra no arquivo puxada por um link."""
+    print('\nlinks internos (issue #22)')
+    src = pdf_com_links()
+    casos = [  # (rótulo, resultado, [(página, [(tipo, destino 0-based ou URI)])], nomes que ficam)
+        ('extract 1', extract(src, '1'), [[('uri', 'https://exemplo.com')]], {b'C-uri'}),
+        ('extract 1,2 (= remover a 3)', extract(src, '1,2'),
+         [[('uri', 'https://exemplo.com')], []], {b'C-uri'}),
+        ('extract 1,3', extract(src, '1,3'),
+         [[('goto', 1), ('uri', 'https://exemplo.com')], []], {b'A-p3', b'C-uri'}),
+        ('extract 3,1', extract(src, '3,1'),
+         [[], [('goto', 0), ('uri', 'https://exemplo.com')]], {b'A-p3', b'C-uri'}),
+        ('split 2-3', split(src, ['2-3'])[0], [[], [('goto', 0)]], {b'D-p2'}),
+        ('merge com ele mesmo', merge([src, src]),
+         [[('goto', 2), ('uri', 'https://exemplo.com')], [], [('goto', 1)],
+          [('goto', 5), ('uri', 'https://exemplo.com')], [], [('goto', 4)]],
+         {b'A-p3', b'C-uri', b'D-p2'}),
+    ]
+    for rotulo, out, esperado, nomes in casos:
+        doc = fitz.open(stream=out, filetype='pdf')
+        lidos = []
+        for p in doc:
+            lidos.append([('goto', l['page']) if l['kind'] == fitz.LINK_GOTO
+                          else ('uri', l.get('uri')) for l in p.get_links()])
+        check(lidos == esperado, f'{rotulo}: links {lidos}')
+        achados = set(re.findall(rb'/NM\s*\(([^)]*)\)', out))
+        check(achados == nomes, f'{rotulo}: anotações no arquivo {sorted(achados)}')
+        n_pag = len(re.findall(rb'/Type\s*/Page(?![s\w])', out))
+        check(n_pag == len(doc), f'{rotulo}: {n_pag} objetos de página para {len(doc)} na árvore')
+
+
 def main():
     a = build_pdf([('Alpha um', 612, 792), ('Alpha dois', 612, 792)])
     b = build_pdf([('Beta um', 595, 842), ('Beta dois', 595, 842),
@@ -188,6 +243,8 @@ def main():
     print('\nfecho transitivo descarta objetos nao usados')
     full, one = len(c), len(extract(c, '1'))
     check(one < full, f'extract de 1 pagina ({one} B) menor que a origem ({full} B)')
+
+    links()
 
     print('\nintervalos invalidos')
     for spec in ('0', '6', '3-2', 'x', ''):

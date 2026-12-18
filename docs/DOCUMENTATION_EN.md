@@ -655,7 +655,8 @@ State queries: `GetActivePageCount`, `IsPageRemoved(n)`, `IsPDFModified`,
 `GetWatermarks` (JSON with every watermark applied).
 
 `OutputModifiedPDF` keeps the original's metadata (title, author, subject,
-dates): the modified document is still the same document.
+dates): the modified document is still the same document. Links and bookmarks
+follow the rule in [section 14](#14-multi-pdf-merge-split-and-extraction).
 
 ---
 
@@ -721,6 +722,19 @@ l_list := PL_FPDF.GetLoadedPDFs;      -- JSON with the loaded IDs
 Metadata (title, author, subject, dates): each part from `SplitPDF` and the
 result of `ExtractPages` carry the source's; `MergePDFs` carries the **first**
 document's in the list.
+
+Links and bookmarks, in every operation on a loaded PDF (`OutputModifiedPDF`,
+`MergePDFs`, `SplitPDF`, `ExtractPages`):
+
+| What | What happens |
+|------|--------------|
+| Link to a page that is in the result | stays, pointing to the same page |
+| Link to a page left out (removed, not extracted) | is removed from the page |
+| Named link (`/Dest (chapter)`, a catalog named destination) | is removed: the result does not carry the source's `/Names` or `/Dests` |
+| Link to a URL, to another file, notes and other annotations | stay |
+| Bookmarks (`/Outlines`) | are not carried: the result has no bookmarks |
+
+No page outside the selection is pulled into the file by a link.
 
 ---
 

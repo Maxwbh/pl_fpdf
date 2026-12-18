@@ -227,13 +227,77 @@ def strip_key(d: bytes, key: bytes) -> bytes:
     return d[:i] + d[j:]
 
 
-def page_body(src, oid):
+def resolve(src, v):
+    """O valor, ou o corpo do objeto quando ele é uma referência 'N G R'."""
+    m = re.fullmatch(rb'\s*(\d+)\s+\d+\s+R\s*', v)
+    if m and int(m.group(1)) in src.xref:
+        v = re.sub(rb'endobj\s*$', b'', src.obj_dict(int(m.group(1))))
+    return v.strip()
+
+
+def link_out(src, oid, sel, every):
+    """A anotação leva para uma página que não está no resultado? (issue #22)
+
+    Destino explícito vale enquanto a página dele estiver entre as escolhidas.
+    Destino por nome depende do /Dests ou do /Names do catálogo, que o
+    resultado não leva: conta como fora. Sem destino interno (URI, GoToR,
+    nota), não é link para página e fica.
+    """
+    if oid not in src.xref:
+        return False
+    d = src.obj_dict(oid)
+    v = dict_value(d, b'/Dest')
+    if v is None and re.search(rb'/Dest(?![A-Za-z0-9])', d):
+        return True                              # nome em string
+    if v is None:
+        a = dict_value(d, b'/A')
+        if a is None:
+            return False
+        a = resolve(src, a)
+        if dict_value(a, b'/S') != b'/GoTo':
+            return False
+        v = dict_value(a, b'/D')
+        if v is None:
+            return re.search(rb'/D(?![A-Za-z0-9])', a) is not None
+    v = resolve(src, v)
+    if not v.startswith(b'['):
+        return True                              # destino por nome
+    m = re.match(rb'\[\s*(\d+)\s+\d+\s+R', v)
+    return bool(m) and int(m.group(1)) in every and int(m.group(1)) not in sel
+
+
+def filter_annots(src, body, sel, every):
+    """A página sem os links que ficariam pendurados.
+
+    Sem nada a tirar, o dicionário volta como veio; com algo, /Annots vira um
+    array direto só com as que ficam (e some, se nenhuma ficar). Array com
+    anotação direta ('<<' dentro) não é mexido.
+    """
+    v = dict_value(body, b'/Annots')
+    if v is None:
+        return body
+    arr = resolve(src, v)
+    if not arr.startswith(b'[') or b'<<' in arr:
+        return body
+    refs = re.findall(rb'\d+\s+\d+\s+R', arr)
+    stay = [r for r in refs if not link_out(src, int(r.split()[0]), sel, every)]
+    if len(stay) == len(refs):
+        return body
+    body = strip_key(body, b'/Annots')
+    if stay:
+        body = body.replace(b'<<', b'<</Annots [' + b' '.join(stay) + b'] ', 1)
+    return body
+
+
+def page_body(src, oid, sel=(), every=()):
     """Dicionário final da página: /Parent removido e herança materializada.
 
     A referência ao novo no /Pages não entra aqui: ela e inserida depois da
-    renumeração, senão o próprio '2 0 R' seria deslocado junto.
+    renumeração, senão o próprio '2 0 R' seria deslocado junto. Com `sel`
+    (páginas escolhidas) e `every` (todas da origem), os links para página
+    fora do resultado saem.
     """
-    body = strip_key(src.obj_dict(oid), b'/Parent')
+    body = filter_annots(src, strip_key(src.obj_dict(oid), b'/Parent'), sel, every)
     for key, val in src.inherited[oid].items():
         if val is not None and dict_value(body, key) is None:
             body = body.replace(b'<<', b'<<' + key + b' ' + val + b' ', 1)
@@ -256,13 +320,20 @@ def assemble(selection):
         page_ids = [src.pages[i] for i in page_idx]
         needed, queue = set(page_ids), list(page_ids)
         page_set = set(page_ids)
+        every = set(src.pages)
+        # página não escolhida e nó /Pages antigo não entram, seja quem for
+        # que aponte para eles (issue #22): a referência que sobrar aponta
+        # para entrada livre, que o leitor lê como null
         while queue:
             oid = queue.pop()
             if oid not in src.xref:
                 continue
-            d = page_body(src, oid) if oid in page_set else src.obj_dict(oid)
+            d = page_body(src, oid, page_set, every) if oid in page_set else src.obj_dict(oid)
+            if oid not in page_set and dict_value(d, b'/Type') == b'/Pages':
+                needed.discard(oid)
+                continue
             for r in collect_refs(d):
-                if r not in needed and r in src.xref:
+                if r not in needed and r in src.xref and not (r in every and r not in page_set):
                     needed.add(r)
                     queue.append(r)
 
@@ -273,7 +344,7 @@ def assemble(selection):
             m = re.match(rb'\s*\d+\s+\d+\s+obj', raw)
             body = raw[m.end():] if m else raw
             if oid in page_set:
-                body = shift_refs(page_body(src, oid), shift)
+                body = shift_refs(page_body(src, oid, page_set, every), shift)
                 body = body.replace(b'<<', b'<</Parent 2 0 R ', 1)
             else:
                 body = shift_refs(body, shift)

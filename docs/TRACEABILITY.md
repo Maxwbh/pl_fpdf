@@ -128,17 +128,17 @@ homologation on a real APEX instance is manual (HU-08).
 | `GetPageInfo` | `test_leitura_paginas`, `test_manipulacao_completa` | `test_leitura_paginas` | — |
 | `AddQRCode` | `test_core` | — | `complexo`, `qrcode_pix`, `ticket` |
 | `AddBarcode` | `test_core` | `test_core` | `barcode_code128`, `barcode_ean13`, `boleto`, `complexo`, `ticket` |
-| `LoadPDF` | `diag_xrefstm`, `test_core`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_status_stamp` | `diag_xrefstm`, `test_seguranca` | `carimbo_status`, `marca_dagua`, `objstm`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `status` |
+| `LoadPDF` | `diag_xrefstm`, `test_core`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_status_stamp` | `diag_xrefstm`, `test_seguranca` | `carimbo_status`, `marca_dagua`, `objstm`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `status` |
 | `GetPageCount` | `diag_xrefstm`, `test_core`, `test_leitura_paginas`, `test_leitura_pdf`, `test_manipulacao_completa`, `test_paginas_girar_remover`, `test_seguranca` | `test_leitura_paginas`, `test_seguranca` | — |
 | `GetPDFInfo` | `test_leitura_pdf` | — | — |
 | `RotatePage` | `test_core`, `test_leitura_paginas`, `test_manipulacao_completa`, `test_paginas_girar_remover`, `test_saida_modificada`, `test_status_stamp` | `test_leitura_paginas` | `status` |
-| `RemovePage` | `test_core`, `test_manipulacao_completa`, `test_paginas_girar_remover`, `test_saida_modificada` | `test_paginas_girar_remover` | — |
+| `RemovePage` | `test_core`, `test_manipulacao_completa`, `test_mesclar_dividir`, `test_paginas_girar_remover`, `test_saida_modificada` | `test_paginas_girar_remover` | — |
 | `GetActivePageCount` | `test_paginas_girar_remover`, `test_saida_modificada` | `test_paginas_girar_remover` | — |
 | `IsPageRemoved` | `test_manipulacao_completa`, `test_paginas_girar_remover` | — | — |
 | `IsPDFModified` | `test_marca_dagua`, `test_paginas_girar_remover`, `test_saida_modificada`, `test_status_stamp` | — | — |
 | `AddWatermark` | `test_manipulacao_completa`, `test_marca_dagua`, `test_regressoes_revisao`, `test_saida_modificada`, `test_status_stamp` | `test_marca_dagua` | `marca_dagua` |
 | `GetWatermarks` | `test_manipulacao_completa`, `test_marca_dagua`, `test_saida_modificada` | `test_marca_dagua` | — |
-| `OutputModifiedPDF` | `diag_xrefstm`, `test_core`, `test_manipulacao_completa`, `test_regressoes_revisao`, `test_saida_modificada`, `test_status_stamp` | `test_core`, `test_saida_modificada` | `carimbo_status`, `marca_dagua`, `objstm`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `status` |
+| `OutputModifiedPDF` | `diag_xrefstm`, `test_core`, `test_manipulacao_completa`, `test_mesclar_dividir`, `test_regressoes_revisao`, `test_saida_modificada`, `test_status_stamp` | `test_core`, `test_saida_modificada` | `carimbo_status`, `marca_dagua`, `objstm`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `status` |
 | `ClearPDFCache` | `diag_password`, `diag_xrefstm`, `test_core`, `test_leitura_paginas`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_status_stamp` | — | `acentos`, `boleto`, `carimbo`, `carimbo_status`, `comprimido`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `status`, `ticket`, `xref_predictor` |
 | `FlateDecode` | `diag_inflate` | — | — |
 | `FlateEncode` | `diag_deflate` | — | — |

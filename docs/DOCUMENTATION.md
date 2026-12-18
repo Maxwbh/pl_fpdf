@@ -655,7 +655,8 @@ Consultas de estado: `GetActivePageCount`, `IsPageRemoved(n)`, `IsPDFModified`,
 `GetWatermarks` (JSON com todas as marcas aplicadas).
 
 O `OutputModifiedPDF` mantém os metadados do original (título, autor, assunto,
-datas): o documento modificado continua sendo o mesmo documento.
+datas): o documento modificado continua sendo o mesmo documento. Links e
+marcadores seguem a regra da [seção 14](#14-multi-pdf-merge-split-e-extração).
 
 ---
 
@@ -721,6 +722,19 @@ l_lista := PL_FPDF.GetLoadedPDFs;     -- JSON com os IDs carregados
 Metadados (título, autor, assunto, datas): cada parte do `SplitPDF` e o
 resultado do `ExtractPages` levam os da origem; o `MergePDFs` leva os do
 **primeiro** documento da lista.
+
+Links e marcadores, em todas as operações sobre PDF carregado
+(`OutputModifiedPDF`, `MergePDFs`, `SplitPDF`, `ExtractPages`):
+
+| O que | O que acontece |
+|-------|----------------|
+| Link para página que está no resultado | fica, apontando para a mesma página |
+| Link para página que ficou de fora (removida, não extraída) | é retirado da página |
+| Link por nome (`/Dest (capitulo)`, destino nomeado do catálogo) | é retirado: o resultado não leva o `/Names` nem o `/Dests` da origem |
+| Link para URL, para outro arquivo, nota e demais anotações | ficam |
+| Marcadores (`/Outlines`) | não são levados: o resultado sai sem marcadores |
+
+Nenhuma página fora da seleção entra no arquivo puxada por um link.
 
 ---
 

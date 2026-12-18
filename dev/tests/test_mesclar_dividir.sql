@@ -25,6 +25,7 @@ DECLARE
   l_extracted BLOB;
   l_pdfs JSON_ARRAY_T;
   l_pdf_obj JSON_OBJECT_T;
+  TYPE tab_off IS TABLE OF PLS_INTEGER INDEX BY PLS_INTEGER;
 
   -- Vocabulário canônico da suite. ATÉ SETEMBRO/2026 ESTE ARQUIVO NÃO ERA
   -- CONTADO: ele imprimia "✓ Test 1: nome - PASS", e o runner conta [PASS] e
@@ -404,6 +405,91 @@ BEGIN
   EXCEPTION
     WHEN OTHERS THEN
       confere('Metadados no Merge, Split e Extract: ' || SQLERRM, FALSE);
+  END;
+
+  -- Links internos (issue #22). Um link para página que ficou de fora do
+  -- resultado sai junto com ela; o que aponta para página presente fica,
+  -- renumerado. Antes, ExtractPages('1') levava o link para a página 3 e,
+  -- puxadas por ele, a página 3 e a árvore antiga inteira.
+  DBMS_OUTPUT.PUT_LINE('');
+  DBMS_OUTPUT.PUT_LINE('=== Links internos ===');
+  DECLARE
+    l_src   BLOB;
+    l_saida BLOB;
+    l_txt   VARCHAR2(32767);
+    l_off   tab_off;
+    -- quantas vezes o trecho aparece no BLOB
+    FUNCTION vezes(p_pdf BLOB, p_txt VARCHAR2) RETURN PLS_INTEGER IS
+      l_n PLS_INTEGER := 0;
+    BEGIN
+      WHILE DBMS_LOB.INSTR(p_pdf, UTL_RAW.CAST_TO_RAW(p_txt), 1, l_n + 1) > 0 LOOP
+        l_n := l_n + 1;
+      END LOOP;
+      RETURN l_n;
+    END vezes;
+    -- acrescenta o objeto N e guarda o offset dele para a xref
+    PROCEDURE obj(p_n PLS_INTEGER, p_corpo VARCHAR2) IS
+    BEGIN
+      l_off(p_n) := LENGTHB(l_txt);
+      l_txt := l_txt || p_n || ' 0 obj' || CHR(10) || p_corpo || CHR(10)
+            || 'endobj' || CHR(10);
+    END obj;
+  BEGIN
+    -- três páginas; na 1, links para a 3 (/Dest), por nome e para uma URL,
+    -- num /Annots indireto; na 3, um /GoTo para a 2
+    l_txt := '%PDF-1.4' || CHR(10);
+    obj(1, '<</Type/Catalog/Pages 2 0 R>>');
+    obj(2, '<</Type/Pages/Kids[3 0 R 4 0 R 5 0 R]/Count 3>>');
+    obj(3, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Annots 9 0 R>>');
+    obj(4, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>');
+    obj(5, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Annots[10 0 R]>>');
+    obj(6, '<</Type/Annot/Subtype/Link/Rect[0 0 10 10]/Dest[5 0 R/Fit]/NM(A-p3)>>');
+    obj(7, '<</Type/Annot/Subtype/Link/Rect[0 20 10 30]/Dest(capitulo)/NM(B-nome)>>');
+    obj(8, '<</Type/Annot/Subtype/Link/Rect[0 40 10 50]/A<</S/URI/URI(https://exemplo.com)>>/NM(C-uri)>>');
+    obj(9, '[6 0 R 7 0 R 8 0 R]');
+    obj(10, '<</Type/Annot/Subtype/Link/Rect[0 60 10 70]/A<</S/GoTo/D[4 0 R/Fit]>>/NM(D-p2)>>');
+    l_off(0) := LENGTHB(l_txt);              -- aqui começa a xref
+    l_txt := l_txt || 'xref' || CHR(10) || '0 11' || CHR(10)
+          || '0000000000 65535 f ' || CHR(10);
+    FOR i IN 1 .. 10 LOOP
+      l_txt := l_txt || LPAD(l_off(i), 10, '0') || ' 00000 n ' || CHR(10);
+    END LOOP;
+    l_txt := l_txt || 'trailer<</Size 11/Root 1 0 R>>' || CHR(10) || 'startxref'
+          || CHR(10) || l_off(0) || CHR(10) || '%%EOF' || CHR(10);
+    l_src := TO_BLOB(UTL_RAW.CAST_TO_RAW(l_txt));
+
+    PL_FPDF.ClearPDFCache;
+    PL_FPDF.LoadPDFWithID('links', l_src);
+
+    l_saida := PL_FPDF.ExtractPages('links', '1');
+    confere('ExtractPages 1: o link para a 3 e o link por nome saem',
+            vezes(l_saida, '(A-p3)') = 0 AND vezes(l_saida, '(B-nome)') = 0);
+    confere('ExtractPages 1: o link para URL fica',
+            vezes(l_saida, '(C-uri)') = 1);
+    confere('ExtractPages 1: um objeto de página só, sem a 3 nem a árvore antiga',
+            vezes(l_saida, '/Type/Page/') = 1 AND vezes(l_saida, '(D-p2)') = 0);
+
+    l_saida := PL_FPDF.ExtractPages('links', '1,3');
+    confere('ExtractPages 1,3: o link para a 3 fica; o /GoTo para a 2 sai',
+            vezes(l_saida, '(A-p3)') = 1 AND vezes(l_saida, '(D-p2)') = 0
+            AND vezes(l_saida, '/Type/Page/') = 2);
+
+    l_saida := PL_FPDF.MergePDFs(JSON_ARRAY_T('["links", "links"]'));
+    confere('Merge: os links para páginas presentes ficam, nas duas cópias',
+            vezes(l_saida, '(A-p3)') = 2 AND vezes(l_saida, '(D-p2)') = 2
+            AND vezes(l_saida, '(C-uri)') = 2);
+    PL_FPDF.ClearPDFCache;
+
+    PL_FPDF.LoadPDF(l_src);
+    PL_FPDF.RemovePage(3);
+    l_saida := PL_FPDF.OutputModifiedPDF();
+    confere('RemovePage(3): o link para a 3 sai, o da URL fica',
+            vezes(l_saida, '(A-p3)') = 0 AND vezes(l_saida, '(C-uri)') = 1
+            AND vezes(l_saida, '/Type/Page/') = 2);
+    PL_FPDF.ClearPDFCache;
+  EXCEPTION
+    WHEN OTHERS THEN
+      confere('Links internos: ' || SQLERRM, FALSE);
   END;
 
   -- Final summary

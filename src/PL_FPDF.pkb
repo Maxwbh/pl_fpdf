@@ -8789,16 +8789,144 @@ BEGIN
 END pdf_obj_body;
 
 --------------------------------------------------------------------------------
+-- pdf_resolver: o valor, ou o corpo do objeto quando ele é uma referência
+-- 'N G R' a um objeto que existe na origem. Destino e /Annots podem vir
+-- indiretos, e é o conteúdo que interessa. Sai sem o branco das pontas (o
+-- corpo de um objeto começa com a quebra de linha depois do 'obj').
+--------------------------------------------------------------------------------
+FUNCTION pdf_resolver(p_src IN pdf_source_rec, p_val IN VARCHAR2)
+  RETURN VARCHAR2 IS
+  l_id PLS_INTEGER;
+  l_v  VARCHAR2(32767) := p_val;
+BEGIN
+  IF REGEXP_LIKE(l_v, '^\s*[0-9]+\s+[0-9]+\s+R\s*$') THEN
+    l_id := TO_NUMBER(REGEXP_SUBSTR(l_v, '[0-9]+'));
+    IF p_src.xref.EXISTS(l_id) THEN
+      l_v := REGEXP_REPLACE(pdf_obj_body(p_src, l_id), 'endobj\s*$', '');
+    END IF;
+  END IF;
+  RETURN REGEXP_REPLACE(l_v, '^\s+|\s+$', '');
+END pdf_resolver;
+
+--------------------------------------------------------------------------------
+-- pdf_link_fora: a anotação leva para uma página que não está no resultado?
+--
+-- Lê o destino do /Dest, ou do /D de uma ação /GoTo. Destino explícito
+-- ('[N 0 R /XYZ ...]') vale enquanto a página dele estiver entre as
+-- escolhidas. Destino por nome depende do /Dests ou do /Names do catálogo, que
+-- o resultado não leva: fica sem alvo, e também conta como fora. Anotação sem
+-- destino interno (URI, GoToR, nota) não é link para página: fica.
+--------------------------------------------------------------------------------
+FUNCTION pdf_link_fora(
+  p_src   IN pdf_source_rec,
+  p_oid   IN PLS_INTEGER,
+  p_sel   IN tbool,
+  p_todas IN tbool
+) RETURN BOOLEAN IS
+  l_b  VARCHAR2(32767);
+  l_a  VARCHAR2(32767);
+  l_v  VARCHAR2(32767);
+  l_id PLS_INTEGER;
+BEGIN
+  IF NOT p_src.xref.EXISTS(p_oid) THEN
+    RETURN FALSE;
+  END IF;
+  l_b := pdf_obj_body(p_src, p_oid);
+  l_v := pdf_dict_value(l_b, '/Dest');
+  -- o pdf_dict_value não lê string: chave presente sem valor lido é um
+  -- destino por nome em string, '(capitulo)' ou '<...>'
+  IF l_v IS NULL AND pdf_key_pos(l_b, '/Dest') > 0 THEN
+    RETURN TRUE;
+  END IF;
+  IF l_v IS NULL THEN
+    l_a := pdf_dict_value(l_b, '/A');
+    IF l_a IS NULL THEN
+      RETURN FALSE;
+    END IF;
+    l_a := pdf_resolver(p_src, l_a);
+    IF NVL(pdf_dict_value(l_a, '/S'), '-') <> '/GoTo' THEN
+      RETURN FALSE;
+    END IF;
+    l_v := pdf_dict_value(l_a, '/D');
+    IF l_v IS NULL THEN
+      RETURN pdf_key_pos(l_a, '/D') > 0;          -- nome em string, ou nada
+    END IF;
+  END IF;
+  l_v := pdf_resolver(p_src, l_v);
+  IF SUBSTRB(l_v, 1, 1) <> '[' THEN
+    RETURN TRUE;                                  -- destino por nome
+  END IF;
+  l_id := TO_NUMBER(REGEXP_SUBSTR(l_v, '^\[\s*([0-9]+)\s+[0-9]+\s+R', 1, 1, NULL, 1));
+  RETURN l_id IS NOT NULL AND p_todas.EXISTS(l_id) AND NOT p_sel.EXISTS(l_id);
+END pdf_link_fora;
+
+--------------------------------------------------------------------------------
+-- pdf_annots_filtrar: a página sem os links que ficariam pendurados (#22)
+--
+-- Tira do /Annots as anotações que pdf_link_fora aponta. Sem nada a tirar, o
+-- dicionário volta como veio, byte a byte; com algo, o /Annots passa a ser um
+-- array direto só com as que ficam (e some, se nenhuma ficar). Um /Annots com
+-- anotação direta ('<< ... >>' dentro do array) não é mexido: é raro, e
+-- reescrevê-lo pediria um analisador de array que a base não tem.
+--------------------------------------------------------------------------------
+FUNCTION pdf_annots_filtrar(
+  p_src   IN pdf_source_rec,
+  p_d     IN VARCHAR2,
+  p_sel   IN tbool,
+  p_todas IN tbool
+) RETURN VARCHAR2 IS
+  l_arr   VARCHAR2(32767);
+  l_ref   VARCHAR2(40);
+  l_ficam VARCHAR2(32767);
+  l_tirou BOOLEAN := FALSE;
+  l_i     PLS_INTEGER := 1;
+  l_d     VARCHAR2(32767);
+  l_p     PLS_INTEGER;
+BEGIN
+  l_arr := pdf_dict_value(p_d, '/Annots');
+  IF l_arr IS NULL THEN
+    RETURN p_d;
+  END IF;
+  l_arr := pdf_resolver(p_src, l_arr);
+  IF SUBSTRB(l_arr, 1, 1) <> '[' OR INSTRB(l_arr, '<<') > 0 THEN
+    RETURN p_d;
+  END IF;
+  LOOP
+    l_ref := REGEXP_SUBSTR(l_arr, '[0-9]+\s+[0-9]+\s+R', 1, l_i);
+    EXIT WHEN l_ref IS NULL;
+    IF pdf_link_fora(p_src, TO_NUMBER(REGEXP_SUBSTR(l_ref, '[0-9]+')), p_sel, p_todas) THEN
+      l_tirou := TRUE;
+    ELSE
+      l_ficam := l_ficam || ' ' || l_ref;
+    END IF;
+    l_i := l_i + 1;
+  END LOOP;
+  IF NOT l_tirou THEN
+    RETURN p_d;
+  END IF;
+  l_d := pdf_strip_key(p_d, '/Annots');
+  IF l_ficam IS NOT NULL THEN
+    l_p := INSTRB(l_d, '<<');
+    l_d := SUBSTRB(l_d, 1, l_p + 1) || '/Annots [' || LTRIM(l_ficam) || '] '
+        || SUBSTRB(l_d, l_p + 2);
+  END IF;
+  RETURN l_d;
+END pdf_annots_filtrar;
+
+--------------------------------------------------------------------------------
 -- pdf_page_body: dicionário final da página
 --
 -- /Parent e removido (a árvore será reconstruida) e a herança de /MediaBox,
 -- /Resources, /CropBox e /Rotate e materializada. A referência ao novo no
 -- /Pages não entra aqui: ela e inserida DEPOIS da renumeração, senão o próprio
--- '2 0 R' seria deslocado junto.
+-- '2 0 R' seria deslocado junto. p_sel e p_todas são as páginas escolhidas e
+-- todas as da origem: com elas, os links para página fora do resultado saem.
 --------------------------------------------------------------------------------
 FUNCTION pdf_page_body(
-  p_src IN pdf_source_rec,
-  p_oid IN PLS_INTEGER
+  p_src   IN pdf_source_rec,
+  p_oid   IN PLS_INTEGER,
+  p_sel   IN tbool,
+  p_todas IN tbool
 ) RETURN VARCHAR2 IS
   l_d VARCHAR2(32767);
 
@@ -8819,6 +8947,7 @@ FUNCTION pdf_page_body(
   END inject;
 BEGIN
   l_d := pdf_strip_key(pdf_obj_body(p_src, p_oid), '/Parent');
+  l_d := pdf_annots_filtrar(p_src, l_d, p_sel, p_todas);
   IF p_src.rot_force.EXISTS(p_oid) AND p_src.rot_force(p_oid) IS NOT NULL THEN
     l_d := pdf_strip_key(l_d, '/Rotate');
     inject('/Rotate', p_src.rot_force(p_oid));
@@ -10588,6 +10717,7 @@ FUNCTION pdf_assemble(
   l_img_id   tpi;               -- i da imagem -> id do objeto
   l_img_n    PLS_INTEGER;
   l_info     PLS_INTEGER;       -- id do /Info no resultado, já deslocado
+  l_todas    tbool;             -- todas as páginas da origem corrente
 BEGIN
   DBMS_LOB.CREATETEMPORARY(l_out, TRUE);
   DBMS_LOB.CREATETEMPORARY(l_kids, TRUE);
@@ -10613,6 +10743,10 @@ BEGIN
     l_pageset.DELETE;
     l_queue.DELETE;
     l_qn := 0;
+    l_todas.DELETE;
+    FOR i IN 1 .. p_srcs(s).pages.COUNT LOOP
+      l_todas(p_srcs(s).pages(i)) := TRUE;
+    END LOOP;
 
     -- páginas escolhidas
     FOR i IN 1 .. p_sel(s).COUNT LOOP
@@ -10637,20 +10771,32 @@ BEGIN
       END IF;
     END IF;
 
-    -- fecho transitivo das referências (/Parent já foi removido das páginas)
+    -- Fecho transitivo das referências (/Parent já foi removido das páginas).
+    -- Página que não foi escolhida e nó /Pages da árvore antiga não entram,
+    -- seja quem for que aponte para eles: antes, um link para a página 3
+    -- trazia a página 3 inteira, e pelo /Parent dela a árvore e as outras
+    -- páginas, para dentro de um ExtractPages('1') (issue #22). A referência
+    -- que sobrar para eles aponta para entrada livre, que o leitor lê como
+    -- null (ISO 32000-1, 7.3.10).
     WHILE l_qn > 0 LOOP
       l_oid := l_queue(l_qn);
       l_qn  := l_qn - 1;
       IF p_srcs(s).xref.EXISTS(l_oid) THEN
         IF l_pageset.EXISTS(l_oid) THEN
-          l_body := pdf_page_body(p_srcs(s), l_oid);
+          l_body := pdf_page_body(p_srcs(s), l_oid, l_pageset, l_todas);
         ELSE
           l_body := pdf_obj_body(p_srcs(s), l_oid);
+        END IF;
+        IF NOT l_pageset.EXISTS(l_oid)
+           AND pdf_dict_value(l_body, '/Type') = '/Pages' THEN
+          l_needed.DELETE(l_oid);
+          CONTINUE;
         END IF;
         l_refs.DELETE;
         pdf_collect_refs(l_body, l_refs);
         FOR r IN 1 .. l_refs.COUNT LOOP
-          IF NOT l_needed.EXISTS(l_refs(r)) AND p_srcs(s).xref.EXISTS(l_refs(r)) THEN
+          IF NOT l_needed.EXISTS(l_refs(r)) AND p_srcs(s).xref.EXISTS(l_refs(r))
+             AND NOT (l_todas.EXISTS(l_refs(r)) AND NOT l_pageset.EXISTS(l_refs(r))) THEN
             l_needed(l_refs(r)) := TRUE;
             l_qn := l_qn + 1;
             l_queue(l_qn) := l_refs(r);
@@ -10666,7 +10812,7 @@ BEGIN
       l_refs.DELETE;
       l_sid := NULL;         -- objetos extras deste objeto, se houver desenho
       IF l_pageset.EXISTS(l_oid) THEN
-        l_pgraw := pdf_page_body(p_srcs(s), l_oid);
+        l_pgraw := pdf_page_body(p_srcs(s), l_oid, l_pageset, l_todas);
         l_body  := pdf_scan_refs(l_pgraw, l_shift, l_refs, FALSE);
         l_p := INSTRB(l_body, '<<');
         IF l_p = 0 THEN

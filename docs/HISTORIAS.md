@@ -1684,7 +1684,7 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados com acento gravados em UTF-8 cru no `/Info`: texto errado e xref deslocada | **corrigido** na branch, sem release; teste em `test_metadados_config.sql` | ex-HU-09, R-18 |
 | [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) | OpenType CFF gravada como `/FontFile2` | suspeita, não testada | HU-02 |
 | [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) | `fsType` da `OS/2` ignorado | lido no código; falta o teste | HU-02 |
-| [#22](https://github.com/Maxwbh/pl_fpdf/issues/22) | links e marcadores de PDF carregado podem ficar pendurados | não medido | HU-03 |
+| [#22](https://github.com/Maxwbh/pl_fpdf/issues/22) | links e marcadores de PDF carregado podem ficar pendurados | medido e **corrigido** na branch: links saem, marcadores documentados como não levados; referência `pdfmerge_reference` e `test_mesclar_dividir.sql` | HU-03 |
 | [#23](https://github.com/Maxwbh/pl_fpdf/issues/23) | referência do carimbo reporta dependência ausente como -20903 | **corrigido** na branch; CT-13 do `validate.py` da referência | HU-06 |
 | [#24](https://github.com/Maxwbh/pl_fpdf/issues/24) | `/Resources` com chave repetida ao modificar de novo um PDF já modificado | **corrigido** na branch, sem release; teste em `test_status_stamp.sql` | HU-11 |
 | [#25](https://github.com/Maxwbh/pl_fpdf/issues/25) | `OutputModifiedPDF` lê toda página como Letter (`TO_NUMBER` com `'TM9'`) | **corrigido** na branch, sem release; régua na amostra `status` | HU-11 |

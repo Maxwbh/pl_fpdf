@@ -42,6 +42,17 @@ mecânico.
 A ordem de `/Kids` é a ordem pedida: `ExtractPages(id, '5,1')` devolve a
 página 5 seguida da 1.
 
+**Links e páginas fora da seleção** (issue
+[#22](https://github.com/Maxwbh/pl_fpdf/issues/22)). O fecho não entra em
+página que não foi escolhida nem em nó `/Pages` da árvore antiga, seja quem
+for que aponte para eles. Do `/Annots` de cada página escolhida sai o link
+cujo destino (`/Dest`, ou `/D` de uma ação `/GoTo`) é página fora do
+resultado, e o link por nome, porque o catálogo novo não leva `/Names` nem
+`/Dests`. URI, `GoToR` e demais anotações ficam. Medido antes da correção: o
+`extract` de uma página de um PDF de três levava o link para a terceira e,
+pelo `/Parent` dela, os três objetos de página; os marcadores (`/Outlines`)
+nunca foram levados, por nenhuma operação.
+
 ## Validação
 
 `validate.py` monta PDFs de origem à mão — com stream comprimido, `/Length`
@@ -56,13 +67,16 @@ com o **MuPDF** (`pymupdf`), um decodificador independente:
 - as imagens referenciadas continuam presentes;
 - extrair uma página produz um arquivo menor que o original (o fecho
   transitivo realmente descarta o que não é usado).
+- num PDF com links (para a página 3, por nome, para URL, `/GoTo` para a 2),
+  extract, split e merge deixam só os links cujo destino está no resultado,
+  com o destino certo pelo MuPDF, e nenhum objeto de página a mais.
 
 ```bash
 pip install pymupdf
 python scripts/pdfmerge_reference/validate.py
 ```
 
-Saída esperada: `TODOS OS TESTES PASSARAM` (67 verificações).
+Saída esperada: `TODOS OS TESTES PASSARAM` (85 verificações).
 
 ## Limitações conhecidas (idênticas no PL/SQL)
 
