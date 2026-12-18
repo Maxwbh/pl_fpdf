@@ -2234,7 +2234,7 @@ PL_FPDF.RemoveOverlay(l_id);</pre></div>
 <h2 class="grp" id="grp-multi">Multi-PDF (merge, split, extract)</h2>
 <article class="api" id="extractpages">
 <h3>ExtractPages <span class="kind">Function</span><a class="anchor" href="#extractpages" aria-label="Link permanente para ExtractPages">#</a></h3>
-<p class="d">Extrair as páginas indicadas de um PDF carregado para um novo documento. A ordem pedida é respeitada (&#x27;5,1&#x27; devolve a página 5 e depois a 1) e uma página pode repetir. Só os objetos alcançáveis a partir das páginas escolhidas são copiados, então o resultado fica menor que a origem.</p>
+<p class="d">Extrair as páginas indicadas de um PDF carregado para um novo documento. A ordem pedida é respeitada (&#x27;5,1&#x27; devolve a página 5 e depois a 1) e uma página pode repetir. Só os objetos alcançáveis a partir das páginas escolhidas são copiados, então o resultado fica menor que a origem. O resultado leva os metadados (título, autor, datas) da origem.</p>
 <p class="since">Desde a versão <b>3.0.0</b></p>
 <h4>Sintaxe</h4>
 <div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.ExtractPages(
@@ -2315,7 +2315,7 @@ PL_FPDF.RemoveOverlay(l_id);</pre></div>
 </article>
 <article class="api" id="mergepdfs">
 <h3>MergePDFs <span class="kind">Function</span><a class="anchor" href="#mergepdfs" aria-label="Link permanente para MergePDFs">#</a></h3>
-<p class="d">Mesclar múltiplos PDFs carregados em um único documento, na ordem dada. Todos os objetos de cada origem são copiados (páginas, fontes, imagens, anotações) com as referências indiretas renumeradas, e uma nova árvore de páginas é montada. Nada é re-renderizado: o conteúdo original chega intacto. O mesmo ID pode aparecer mais de uma vez.</p>
+<p class="d">Mesclar múltiplos PDFs carregados em um único documento, na ordem dada. Todos os objetos de cada origem são copiados (páginas, fontes, imagens, anotações) com as referências indiretas renumeradas, e uma nova árvore de páginas é montada. Nada é re-renderizado: o conteúdo original chega intacto. O mesmo ID pode aparecer mais de uma vez. Os metadados (título, autor, datas) são os do primeiro documento da lista.</p>
 <p class="since">Desde a versão <b>3.0.0</b></p>
 <h4>Sintaxe</h4>
 <div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.MergePDFs(
@@ -2351,7 +2351,7 @@ PL_FPDF.RemoveOverlay(l_id);</pre></div>
 </article>
 <article class="api" id="splitpdf">
 <h3>SplitPDF <span class="kind">Function</span><a class="anchor" href="#splitpdf" aria-label="Link permanente para SplitPDF">#</a></h3>
-<p class="d">Dividir o PDF carregado em vários documentos, um por intervalo. Cada parte leva apenas os objetos alcançáveis a partir das suas páginas, e por isso fica bem menor que a origem. Os intervalos não podem se sobrepor.</p>
+<p class="d">Dividir o PDF carregado em vários documentos, um por intervalo. Cada parte leva apenas os objetos alcançáveis a partir das suas páginas, e por isso fica bem menor que a origem. Os intervalos não podem se sobrepor. Cada parte leva os metadados (título, autor, datas) da origem.</p>
 <p class="since">Desde a versão <b>3.0.0</b></p>
 <h4>Sintaxe</h4>
 <div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.SplitPDF(

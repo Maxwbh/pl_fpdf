@@ -3716,7 +3716,7 @@ PL_FPDF.RemoveOverlay(l_id);
 
 ### ExtractPages
 
-Creates a new PDF holding only the selected pages of a loaded document. The requested order is honoured and a page may repeat; only the objects reachable from the chosen pages are copied, so the result is smaller than the source.
+Creates a new PDF holding only the selected pages of a loaded document. The requested order is honoured and a page may repeat; only the objects reachable from the chosen pages are copied, so the result is smaller than the source. The result carries the source's metadata (title, author, dates).
 
 *Since version 3.0.0*
 
@@ -3857,7 +3857,7 @@ END;
 
 ### MergePDFs
 
-Merges several loaded PDFs into a single document, in the order given. The objects of each source — pages, fonts, images, annotations — are copied with their indirect references renumbered: nothing is re-rendered and the original content arrives intact. The same identifier may appear more than once.
+Merges several loaded PDFs into a single document, in the order given. The objects of each source — pages, fonts, images, annotations — are copied with their indirect references renumbered: nothing is re-rendered and the original content arrives intact. The same identifier may appear more than once. The metadata (title, author, dates) is that of the first document in the list.
 
 *Since version 3.0.0*
 
@@ -3915,7 +3915,7 @@ END;
 
 ### SplitPDF
 
-Splits a loaded PDF into several documents, following the ranges given. Each part carries only the objects reachable from its own pages, which is why it ends up far smaller than the source. The ranges may not overlap.
+Splits a loaded PDF into several documents, following the ranges given. Each part carries only the objects reachable from its own pages, which is why it ends up far smaller than the source. The ranges may not overlap. Each part carries the source's metadata (title, author, dates).
 
 *Since version 3.0.0*
 

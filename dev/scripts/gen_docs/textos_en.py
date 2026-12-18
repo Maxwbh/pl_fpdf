@@ -1488,8 +1488,8 @@ TEXTOS = {
         },
     },
     "MergePDFs": {
-        "descricao": ("Mesclar múltiplos PDFs carregados em um único documento, na ordem dada. Todos os objetos de cada origem são copiados (páginas, fontes, imagens, anotações) com as referências indiretas renumeradas, e uma nova árvore de páginas é montada. Nada é re-renderizado: o conteúdo original chega intacto. O mesmo ID pode aparecer mais de uma vez.",
-                      "Merges several loaded PDFs into a single document, in the order given. The objects of each source — pages, fonts, images, annotations — are copied with their indirect references renumbered: nothing is re-rendered and the original content arrives intact. The same identifier may appear more than once."),
+        "descricao": ("Mesclar múltiplos PDFs carregados em um único documento, na ordem dada. Todos os objetos de cada origem são copiados (páginas, fontes, imagens, anotações) com as referências indiretas renumeradas, e uma nova árvore de páginas é montada. Nada é re-renderizado: o conteúdo original chega intacto. O mesmo ID pode aparecer mais de uma vez. Os metadados (título, autor, datas) são os do primeiro documento da lista.",
+                      "Merges several loaded PDFs into a single document, in the order given. The objects of each source — pages, fonts, images, annotations — are copied with their indirect references renumbered: nothing is re-rendered and the original content arrives intact. The same identifier may appear more than once. The metadata (title, author, dates) is that of the first document in the list."),
         "params": {
             "p_pdf_ids": ("Array JSON de IDs de PDF Example: JSON_ARRAY_T('[\"pdf1\",\"pdf2\",\"pdf3\"]')",
                          "Identifiers of the documents, in the desired order. JSON_ARRAY_T of strings, e.g. JSON_ARRAY_T('[\"cover\",\"body\",\"annex\"]')"),
@@ -1500,8 +1500,8 @@ TEXTOS = {
                     "BLOB — the merged PDF."),
     },
     "SplitPDF": {
-        "descricao": ("Dividir o PDF carregado em vários documentos, um por intervalo. Cada parte leva apenas os objetos alcançáveis a partir das suas páginas, e por isso fica bem menor que a origem. Os intervalos não podem se sobrepor.",
-                      "Splits a loaded PDF into several documents, following the ranges given. Each part carries only the objects reachable from its own pages, which is why it ends up far smaller than the source. The ranges may not overlap."),
+        "descricao": ("Dividir o PDF carregado em vários documentos, um por intervalo. Cada parte leva apenas os objetos alcançáveis a partir das suas páginas, e por isso fica bem menor que a origem. Os intervalos não podem se sobrepor. Cada parte leva os metadados (título, autor, datas) da origem.",
+                      "Splits a loaded PDF into several documents, following the ranges given. Each part carries only the objects reachable from its own pages, which is why it ends up far smaller than the source. The ranges may not overlap. Each part carries the source's metadata (title, author, dates)."),
         "params": {
             "p_pdf_id": ("Identificador do PDF",
                         "Identifier of the document to split. The same one used in LoadPDFWithID"),
@@ -1512,8 +1512,8 @@ TEXTOS = {
                     "JSON_ARRAY_T — one entry per range, with the part's PDF in base64, without line breaks."),
     },
     "ExtractPages": {
-        "descricao": ("Extrair as páginas indicadas de um PDF carregado para um novo documento. A ordem pedida é respeitada ('5,1' devolve a página 5 e depois a 1) e uma página pode repetir. Só os objetos alcançáveis a partir das páginas escolhidas são copiados, então o resultado fica menor que a origem.",
-                      "Creates a new PDF holding only the selected pages of a loaded document. The requested order is honoured and a page may repeat; only the objects reachable from the chosen pages are copied, so the result is smaller than the source."),
+        "descricao": ("Extrair as páginas indicadas de um PDF carregado para um novo documento. A ordem pedida é respeitada ('5,1' devolve a página 5 e depois a 1) e uma página pode repetir. Só os objetos alcançáveis a partir das páginas escolhidas são copiados, então o resultado fica menor que a origem. O resultado leva os metadados (título, autor, datas) da origem.",
+                      "Creates a new PDF holding only the selected pages of a loaded document. The requested order is honoured and a page may repeat; only the objects reachable from the chosen pages are copied, so the result is smaller than the source. The result carries the source's metadata (title, author, dates)."),
         "params": {
             "p_pdf_id": ("Identificador do PDF",
                         "Identifier of the source document. The same one used in LoadPDFWithID"),

@@ -10526,9 +10526,9 @@ END ovl_mesclar;
 -- deslocados de um valor fixo, e por fim um Catalog (1) e um /Pages (2) novos.
 --
 -- p_info: a origem cujo /Info (título, autor, datas) vai para o trailer do
--- resultado. NULL, o padrão, monta sem /Info, como Merge, Split e
--- ExtractPages sempre fizeram; o OutputModifiedPDF passa 1, porque o
--- documento modificado continua sendo o mesmo documento (issue #27).
+-- resultado; NULL monta sem /Info. Todos os chamadores passam 1 (issue #27):
+-- o OutputModifiedPDF e as partes de Split e ExtractPages levam o do próprio
+-- documento, e o Merge leva o do primeiro da lista.
 --------------------------------------------------------------------------------
 FUNCTION pdf_assemble(
   p_srcs IN OUT NOCOPY pdf_source_list,
@@ -10921,7 +10921,8 @@ BEGIN
   log_message(2, 'Merging ' || p_pdf_ids.get_size() || ' PDFs (' ||
               l_pages || ' pages total)...');
 
-  l_result := pdf_assemble(l_srcs, l_sel);
+  -- o /Info é o do primeiro documento da lista: título e autor do documento base
+  l_result := pdf_assemble(l_srcs, l_sel, 1);
 
   log_message(2, 'Merged PDF: ' || DBMS_LOB.GETLENGTH(l_result) || ' bytes');
   RETURN l_result;
@@ -10982,7 +10983,8 @@ BEGIN
       l_used(l_sel(1)(k)) := TRUE;
     END LOOP;
 
-    l_part := pdf_assemble(l_srcs, l_sel);
+    -- a parte leva o /Info do documento de origem
+    l_part := pdf_assemble(l_srcs, l_sel, 1);
     l_b64  := blob_to_base64(l_part);
     l_result.append(l_b64);
 
@@ -11020,7 +11022,8 @@ BEGIN
 
   l_srcs(1) := pdf_src_load(g_loaded_pdfs(p_pdf_id).pdf_blob);
   l_sel(1)  := pdf_parse_pages(p_pages, l_srcs(1).pages.COUNT);
-  l_result  := pdf_assemble(l_srcs, l_sel);
+  -- o extrato leva o /Info do documento de origem
+  l_result  := pdf_assemble(l_srcs, l_sel, 1);
 
   log_message(3, 'Extracted ' || l_sel(1).COUNT || ' page(s), ' ||
               DBMS_LOB.GETLENGTH(l_result) || ' bytes');

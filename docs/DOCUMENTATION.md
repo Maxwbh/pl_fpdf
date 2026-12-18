@@ -718,8 +718,9 @@ PL_FPDF.UnloadPDF('anexos');          -- libera um
 l_lista := PL_FPDF.GetLoadedPDFs;     -- JSON com os IDs carregados
 ```
 
-O PDF que sai de `MergePDFs`, `SplitPDF` e `ExtractPages` é um documento novo
-e vem **sem metadados**: título e autor das origens não são copiados.
+Metadados (título, autor, assunto, datas): cada parte do `SplitPDF` e o
+resultado do `ExtractPages` levam os da origem; o `MergePDFs` leva os do
+**primeiro** documento da lista.
 
 ---
 

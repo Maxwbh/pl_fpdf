@@ -343,6 +343,69 @@ BEGIN
       DBMS_OUTPUT.PUT_LINE('   Error: ' || SQLERRM);
   END;
 
+  -- Metadados (issue #27): o Merge leva o /Info do primeiro documento da
+  -- lista; cada parte do Split e o ExtractPages levam o da origem. Antes os
+  -- três saíam sem /Info nenhum.
+  DBMS_OUTPUT.PUT_LINE('');
+  DBMS_OUTPUT.PUT_LINE('=== Metadados (/Info) ===');
+  DECLARE
+    l_a     BLOB;
+    l_b     BLOB;
+    l_saida BLOB;
+    l_parte RAW(32767);
+    -- o trecho de /Info procurado está no BLOB?
+    FUNCTION tem(p_pdf BLOB, p_txt VARCHAR2) RETURN BOOLEAN IS
+    BEGIN
+      RETURN DBMS_LOB.INSTR(p_pdf, UTL_RAW.CAST_TO_RAW(p_txt), 1, 1) > 0;
+    END tem;
+  BEGIN
+    PL_FPDF.Init('P', 'mm', 'A4');
+    PL_FPDF.SetTitle('Documento A');
+    PL_FPDF.SetAuthor('Autor A');
+    PL_FPDF.SetFont('Arial', '', 12);
+    PL_FPDF.AddPage();
+    PL_FPDF.Cell(0, 10, 'A1');
+    PL_FPDF.AddPage();
+    PL_FPDF.Cell(0, 10, 'A2');
+    l_a := PL_FPDF.OutputBlob();
+    PL_FPDF.Reset();
+
+    PL_FPDF.Init('P', 'mm', 'A4');
+    PL_FPDF.SetTitle('Documento B');
+    PL_FPDF.SetFont('Arial', '', 12);
+    PL_FPDF.AddPage();
+    PL_FPDF.Cell(0, 10, 'B1');
+    l_b := PL_FPDF.OutputBlob();
+    PL_FPDF.Reset();
+
+    PL_FPDF.ClearPDFCache;
+    PL_FPDF.LoadPDFWithID('meta_a', l_a);
+    PL_FPDF.LoadPDFWithID('meta_b', l_b);
+
+    l_saida := PL_FPDF.MergePDFs(JSON_ARRAY_T('["meta_b","meta_a"]'));
+    confere('Merge leva o /Info do primeiro da lista',
+            tem(l_saida, '/Info ') AND tem(l_saida, '(Documento B)')
+            AND NOT tem(l_saida, '(Documento A)'));
+
+    l_saida := PL_FPDF.ExtractPages('meta_a', '2');
+    confere('ExtractPages leva o /Info da origem',
+            tem(l_saida, '/Info ') AND tem(l_saida, '(Documento A)')
+            AND tem(l_saida, '(Autor A)'));
+
+    l_split_pdfs := PL_FPDF.SplitPDF('meta_a', JSON_ARRAY_T('["1", "2"]'));
+    FOR i IN 0 .. l_split_pdfs.get_size() - 1 LOOP
+      l_parte := UTL_ENCODE.BASE64_DECODE(
+                   UTL_RAW.CAST_TO_RAW(l_split_pdfs.get_string(i)));
+      confere('SplitPDF: parte ' || (i + 1) || ' leva o /Info da origem',
+              INSTR(RAWTOHEX(l_parte),
+                    RAWTOHEX(UTL_RAW.CAST_TO_RAW('(Documento A)'))) > 0);
+    END LOOP;
+    PL_FPDF.ClearPDFCache;
+  EXCEPTION
+    WHEN OTHERS THEN
+      confere('Metadados no Merge, Split e Extract: ' || SQLERRM, FALSE);
+  END;
+
   -- Final summary
   DBMS_OUTPUT.PUT_LINE('');
   DBMS_OUTPUT.PUT_LINE('========================================');

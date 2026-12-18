@@ -2234,7 +2234,7 @@ PL_FPDF.RemoveOverlay(l_id);</pre></div>
 <h2 class="grp" id="grp-multi">Multi-PDF (merge, split, extract)</h2>
 <article class="api" id="extractpages">
 <h3>ExtractPages <span class="kind">Function</span><a class="anchor" href="#extractpages" aria-label="Permanent link to ExtractPages">#</a></h3>
-<p class="d">Creates a new PDF holding only the selected pages of a loaded document. The requested order is honoured and a page may repeat; only the objects reachable from the chosen pages are copied, so the result is smaller than the source.</p>
+<p class="d">Creates a new PDF holding only the selected pages of a loaded document. The requested order is honoured and a page may repeat; only the objects reachable from the chosen pages are copied, so the result is smaller than the source. The result carries the source&#x27;s metadata (title, author, dates).</p>
 <p class="since">Since version <b>3.0.0</b></p>
 <h4>Syntax</h4>
 <div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.ExtractPages(
@@ -2315,7 +2315,7 @@ PL_FPDF.RemoveOverlay(l_id);</pre></div>
 </article>
 <article class="api" id="mergepdfs">
 <h3>MergePDFs <span class="kind">Function</span><a class="anchor" href="#mergepdfs" aria-label="Permanent link to MergePDFs">#</a></h3>
-<p class="d">Merges several loaded PDFs into a single document, in the order given. The objects of each source — pages, fonts, images, annotations — are copied with their indirect references renumbered: nothing is re-rendered and the original content arrives intact. The same identifier may appear more than once.</p>
+<p class="d">Merges several loaded PDFs into a single document, in the order given. The objects of each source — pages, fonts, images, annotations — are copied with their indirect references renumbered: nothing is re-rendered and the original content arrives intact. The same identifier may appear more than once. The metadata (title, author, dates) is that of the first document in the list.</p>
 <p class="since">Since version <b>3.0.0</b></p>
 <h4>Syntax</h4>
 <div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.MergePDFs(
@@ -2351,7 +2351,7 @@ PL_FPDF.RemoveOverlay(l_id);</pre></div>
 </article>
 <article class="api" id="splitpdf">
 <h3>SplitPDF <span class="kind">Function</span><a class="anchor" href="#splitpdf" aria-label="Permanent link to SplitPDF">#</a></h3>
-<p class="d">Splits a loaded PDF into several documents, following the ranges given. Each part carries only the objects reachable from its own pages, which is why it ends up far smaller than the source. The ranges may not overlap.</p>
+<p class="d">Splits a loaded PDF into several documents, following the ranges given. Each part carries only the objects reachable from its own pages, which is why it ends up far smaller than the source. The ranges may not overlap. Each part carries the source&#x27;s metadata (title, author, dates).</p>
 <p class="since">Since version <b>3.0.0</b></p>
 <h4>Syntax</h4>
 <div class="code"><pre><span class="k">FUNCTION</span> PL_FPDF.SplitPDF(

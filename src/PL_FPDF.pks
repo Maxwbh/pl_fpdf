@@ -2073,7 +2073,8 @@ PROCEDURE UnloadPDF(p_pdf_id IN VARCHAR2);
  * Todos os objetos de cada origem são copiados (páginas, fontes, imagens,
  * anotações) com as referências indiretas renumeradas, e uma nova árvore de
  * páginas é montada. Nada é re-renderizado: o conteúdo original chega intacto.
- * O mesmo ID pode aparecer mais de uma vez.
+ * O mesmo ID pode aparecer mais de uma vez. Os metadados (título, autor,
+ * datas) são os do primeiro documento da lista.
  *
  * @param p_pdf_ids Array JSON de IDs de PDF Example:
  *        JSON_ARRAY_T('["pdf1","pdf2","pdf3"]')
@@ -2109,7 +2110,8 @@ FUNCTION MergePDFs(
 /**
  * Dividir o PDF carregado em vários documentos, um por intervalo. Cada parte
  * leva apenas os objetos alcançáveis a partir das suas páginas, e por isso
- * fica bem menor que a origem. Os intervalos não podem se sobrepor.
+ * fica bem menor que a origem. Os intervalos não podem se sobrepor. Cada parte
+ * leva os metadados (título, autor, datas) da origem.
  *
  * @param p_pdf_id Identificador do PDF
  * @param p_page_ranges Array de intervalos Examples: '1-5', '6-10', '11',
@@ -2148,7 +2150,8 @@ FUNCTION SplitPDF(
  * Extrair as páginas indicadas de um PDF carregado para um novo documento. A
  * ordem pedida é respeitada ('5,1' devolve a página 5 e depois a 1) e uma
  * página pode repetir. Só os objetos alcançáveis a partir das páginas
- * escolhidas são copiados, então o resultado fica menor que a origem.
+ * escolhidas são copiados, então o resultado fica menor que a origem. O
+ * resultado leva os metadados (título, autor, datas) da origem.
  *
  * @param p_pdf_id Identificador do PDF
  * @param p_pages Especificação: '1', '1,3,5-7,10', '5,1' ou 'ALL'
