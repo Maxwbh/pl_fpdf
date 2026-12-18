@@ -36,6 +36,8 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | Acento sai como dois caracteres estranhos (`Ã§` no lugar de `ç`) | 3.3.0 ou anterior | atualize para a 3.4.0. Se o seu código convertia o texto antes, retire a conversão — ver [Migração 3.3 → 3.4](MIGRATION.md#33--34) |
 | `ORA-06502` no `GetStringWidth`, ou ao centralizar/alinhar à direita texto com acento | 3.3.0 ou anterior | atualize para a 3.4.0 |
 | `ORA-20203` com uma posição | caractere fora do WinAnsi (ideograma, cirílico, emoji) numa fonte padrão | embuta uma fonte TrueType com `AddTTFFont` |
+| `ORA-20212` no `AddTTFFont` | a fonte é OpenType com contornos CFF (`.otf`), e o PDF a embute como TrueType ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20)) | use a versão `.ttf` da mesma família, com contornos `glyf` |
+| `ORA-20213` no `AddTTFFont` | a licença da fonte (`fsType` da tabela `OS/2`) não permite embuti-la, ou só permite bitmap ([#21](https://github.com/Maxwbh/pl_fpdf/issues/21)) | use outra fonte; a licença é do fabricante, não da biblioteca |
 | `ORA-20601` | `AddLink`, `SetLink` ou link com destino numérico | só há link para URL — link interno não é suportado |
 | `ORA-20100: PL_FPDF: Header : ... PLS-00201` | a procedure de cabeçalho/rodapé está em outro schema, e é chamada **pelo dono do PL_FPDF** | dê `GRANT EXECUTE` da procedure ao dono do PL_FPDF e passe o nome qualificado (`'APP.CABECALHO'`) — ver [Instalação §6](INSTALLATION.md#6-usar-a-partir-de-outro-schema) |
 | `Image` recusa PNG com "Not a PNG file" | 3.3.0 ou anterior em banco AL32UTF8 | atualize para a 3.4.0 |

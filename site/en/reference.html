@@ -669,7 +669,7 @@ PL_FPDF.Ln;</pre></div>
 </article>
 <article class="api" id="addttffont">
 <h3>AddTTFFont <span class="kind">Procedure</span><a class="anchor" href="#addttffont" aria-label="Permanent link to AddTTFFont">#</a></h3>
-<p class="d">Registers a TrueType font from a BLOB and makes it available to SetFont. The file&#x27;s tables are really parsed, and the font is embedded in the PDF as /FontFile2.</p>
+<p class="d">Registers a TrueType font from a BLOB and makes it available to SetFont. The file&#x27;s tables are really parsed, and the font is embedded in the PDF as /FontFile2. Only fonts with TrueType outlines (glyf table) are accepted: an .otf with CFF outlines is refused, and so is a font whose licence, in the OS/2 fsType field, does not allow embedding.</p>
 <p class="since">Since version <b>2.0.0</b></p>
 <h4>Syntax</h4>
 <div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.AddTTFFont(
@@ -684,8 +684,11 @@ PL_FPDF.Ln;</pre></div>
 <tr><td class="pname">p_embed</td><td class="ptype">BOOLEAN</td><td><code>true</code></td><td>Embeds the font program in the PDF. TRUE or FALSE; TRUE is the default</td></tr>
 </tbody></table></div>
 <h4>Errors</h4><div class="tbl"><table><thead><tr><th>Code</th><th>When</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20202</td><td>invalid font file</td></tr>
 <tr><td class="pname">ORA-20210</td><td>font name is empty</td></tr>
 <tr><td class="pname">ORA-20211</td><td>font BLOB is null</td></tr>
+<tr><td class="pname">ORA-20212</td><td>font without TrueType outlines: OpenType with CFF outlines</td></tr>
+<tr><td class="pname">ORA-20213</td><td>the font licence (OS/2 fsType) does not allow embedding it</td></tr>
 </tbody></table></div>
 <h4>Example</h4><div class="code"><pre><span class="k">SELECT</span> arquivo <span class="k">INTO</span> l_ttf <span class="k">FROM</span> fontes <span class="k">WHERE</span> nome = <span class="s">&#x27;Roboto&#x27;</span>;
 PL_FPDF.AddTTFFont(<span class="s">&#x27;Roboto&#x27;</span>, l_ttf);</pre></div>
@@ -749,6 +752,8 @@ PL_FPDF.AddTTFFont(<span class="s">&#x27;Roboto&#x27;</span>, l_ttf);</pre></div
 </tbody></table></div>
 <h4>Errors</h4><div class="tbl"><table><thead><tr><th>Code</th><th>When</th></tr></thead><tbody>
 <tr><td class="pname">ORA-20202</td><td>invalid font file</td></tr>
+<tr><td class="pname">ORA-20212</td><td>font without TrueType outlines: OpenType with CFF outlines</td></tr>
+<tr><td class="pname">ORA-20213</td><td>the font licence (OS/2 fsType) does not allow embedding it</td></tr>
 <tr><td class="pname">ORA-20401</td><td>invalid directory</td></tr>
 <tr><td class="pname">ORA-20402</td><td>no read permission</td></tr>
 </tbody></table></div>

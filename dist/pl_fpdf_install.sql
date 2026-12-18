@@ -3616,13 +3616,19 @@ type tTTFFonts is table of recTTFFont index by varchar2(100);
  * embutida, mesmo que o documento use dez glifos.
  * Para texto em português com acento não é preciso embutir nada: as fontes
  * padrão escrevem acentuado desde a 3.4.0.
+ * Só serve fonte com contornos TrueType (tabela glyf): a .otf com contornos
+ * CFF é recusada, e também a fonte cuja licença, no fsType da tabela OS/2,
+ * não permite embuti-la.
  *
  * @param p_font_name nome pelo qual SetFont a chamará
  * @param p_font_blob o arquivo.ttf
  * @param p_encoding codificação da fonte
  * @param p_embed embutir no PDF
+ * @raises -20202 arquivo de fonte inválido
  * @raises -20210 nome da fonte vazio
  * @raises -20211 BLOB da fonte nulo
+ * @raises -20212 fonte sem contornos TrueType: OpenType com contornos CFF
+ * @raises -20213 a licença da fonte (OS/2 fsType) não permite embuti-la
  * @since 2.0.0
  * @example
  *   SELECT arquivo INTO l_ttf FROM fontes WHERE nome = 'Roboto';
@@ -3645,6 +3651,8 @@ procedure AddTTFFont(
  * @param p_directory DIRECTORY do banco
  * @param p_encoding codificação da fonte
  * @raises -20202 arquivo de fonte inválido
+ * @raises -20212 fonte sem contornos TrueType: OpenType com contornos CFF
+ * @raises -20213 a licença da fonte (OS/2 fsType) não permite embuti-la
  * @raises -20401 diretório inválido
  * @raises -20402 sem permissão de leitura
  * @since 2.0.0
@@ -10443,6 +10451,9 @@ function parse_ttf_header(p_font_blob blob, p_font_name varchar2) return recTTFF
   l_cmap number;  l_cmap_len number;
   l_os2  number;  l_os2_len  number;
   l_post number;  l_post_len number;
+  l_glyf number;  l_glyf_len number;
+  l_cff  number;  l_cff_len  number;
+  l_fst   pls_integer;
 
   l_upm   pls_integer;
   l_nhm   pls_integer;
@@ -10492,6 +10503,44 @@ begin
   if l_head is null or l_hhea is null or l_hmtx is null or l_cmap is null then
     raise_application_error(-20202,
       'Fonte sem tabela obrigatoria (head/hhea/hmtx/cmap): ' || p_font_name);
+  end if;
+
+  -- O programa vai no /FontFile2, que é o de TrueType: contornos em glyf e
+  -- loca. Uma .otf com contornos CFF (assinatura OTTO, tabela 'CFF ') passava
+  -- e saía declarada como TrueType; o Poppler acusa "Mismatch between font
+  -- type and embedded font file", e leitor estrito desenha outra fonte ou nada
+  -- (issue #20). Até haver o /FontFile3 /OpenType, a recusa é explícita.
+  ttf_tabela(p_font_blob, 'glyf', l_glyf, l_glyf_len);
+  if l_glyf is null or l_magic_number = c_otf_magic then
+    ttf_tabela(p_font_blob, 'CFF ', l_cff, l_cff_len);
+    if l_cff is null then
+      ttf_tabela(p_font_blob, 'CFF2', l_cff, l_cff_len);
+    end if;
+    raise_application_error(-20212,
+      case when l_cff is not null or l_magic_number = c_otf_magic
+           then 'Fonte OpenType com contornos CFF ainda nao suportada: '
+                || p_font_name || '. Use a versao TrueType (.ttf, contornos glyf)'
+           else 'Fonte sem contornos TrueType (tabela glyf): ' || p_font_name
+      end);
+  end if;
+
+  -- O que a licença da fonte permite (OS/2 fsType, issue #21). 0x0002 sozinho
+  -- é "Restricted License": não pode ser embutida. Fonte antiga com 0x0002 e
+  -- também 0x0004 ou 0x0008 vale pelo bit menos restritivo. 0x0200 só permite
+  -- embutir bitmaps, e daqui sai o contorno. 0x0100 (sem subset) não pede
+  -- nada: a fonte já vai inteira.
+  if l_os2 is not null and l_os2_len >= 10 then
+    l_fst := ttf_u16(p_font_blob, l_os2 + 8);
+    if bitand(l_fst, 2) = 2 and bitand(l_fst, 12) = 0 then
+      raise_application_error(-20213,
+        'A licenca da fonte nao permite embuti-la (OS/2 fsType 0x'
+        || lpad(trim(to_char(l_fst, 'XXXX')), 4, '0') || ', Restricted License): '
+        || p_font_name);
+    elsif bitand(l_fst, 512) = 512 then
+      raise_application_error(-20213,
+        'A licenca da fonte so permite embutir bitmaps (OS/2 fsType 0x'
+        || lpad(trim(to_char(l_fst, 'XXXX')), 4, '0') || '): ' || p_font_name);
+    end if;
   end if;
 
   l_upm := ttf_u16(p_font_blob, l_head + 18);
@@ -10580,7 +10629,8 @@ begin
   return l_font;
 exception
   when others then
-    if sqlcode = -20202 then
+    -- as recusas próprias (CFF, licença) chegam com o código delas
+    if sqlcode in (-20202, -20212, -20213) then
       raise;
     end if;
     log_message(1, 'Error parsing TTF header for ' || p_font_name || ': ' || sqlerrm);

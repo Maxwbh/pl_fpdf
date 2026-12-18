@@ -24,6 +24,17 @@ nome:
 O que já está na branch de desenvolvimento e muda para quem usa a 3.4.0.
 Nada deixa de compilar.
 
+### Levanta erro
+
+- **Fonte que não pode ser embutida**
+  ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20),
+  [#21](https://github.com/Maxwbh/pl_fpdf/issues/21)). O `AddTTFFont` e o
+  `LoadTTFFromFile` recusam a `.otf` com contornos CFF (`ORA-20212`), que saía
+  declarada como TrueType, e a fonte cuja licença, no `fsType` da tabela
+  `OS/2`, não permite embuti-la (`ORA-20213`). Antes, as duas eram aceitas.
+  Para a CFF, use a versão `.ttf` da mesma família; para a licença restrita,
+  outra fonte.
+
 ### Muda o resultado
 
 - **`LoadPDF` descarta os pedidos do PDF anterior**

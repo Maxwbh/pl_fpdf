@@ -669,7 +669,7 @@ PL_FPDF.Ln;</pre></div>
 </article>
 <article class="api" id="addttffont">
 <h3>AddTTFFont <span class="kind">Procedure</span><a class="anchor" href="#addttffont" aria-label="Link permanente para AddTTFFont">#</a></h3>
-<p class="d">Registra uma fonte TrueType a partir de um BLOB e a deixa disponível para o SetFont, pelo nome dado aqui. As tabelas do arquivo são lidas de verdade -- head, hhea, hmtx, cmap, OS/2 e post --, e a fonte vai embutida no PDF como /FontFile2. O arquivo cresce: o programa da fonte sai em hexadecimal, então ocupa o DOBRO do tamanho dela, e ainda não há subset — a fonte inteira vai embutida, mesmo que o documento use dez glifos. Para texto em português com acento não é preciso embutir nada: as fontes padrão escrevem acentuado desde a 3.4.0.</p>
+<p class="d">Registra uma fonte TrueType a partir de um BLOB e a deixa disponível para o SetFont, pelo nome dado aqui. As tabelas do arquivo são lidas de verdade -- head, hhea, hmtx, cmap, OS/2 e post --, e a fonte vai embutida no PDF como /FontFile2. O arquivo cresce: o programa da fonte sai em hexadecimal, então ocupa o DOBRO do tamanho dela, e ainda não há subset — a fonte inteira vai embutida, mesmo que o documento use dez glifos. Para texto em português com acento não é preciso embutir nada: as fontes padrão escrevem acentuado desde a 3.4.0. Só serve fonte com contornos TrueType (tabela glyf): a .otf com contornos CFF é recusada, e também a fonte cuja licença, no fsType da tabela OS/2, não permite embuti-la.</p>
 <p class="since">Desde a versão <b>2.0.0</b></p>
 <h4>Sintaxe</h4>
 <div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.AddTTFFont(
@@ -684,8 +684,11 @@ PL_FPDF.Ln;</pre></div>
 <tr><td class="pname">p_embed</td><td class="ptype">BOOLEAN</td><td><code>true</code></td><td>embutir no PDF</td></tr>
 </tbody></table></div>
 <h4>Erros</h4><div class="tbl"><table><thead><tr><th>Código</th><th>Quando</th></tr></thead><tbody>
+<tr><td class="pname">ORA-20202</td><td>arquivo de fonte inválido</td></tr>
 <tr><td class="pname">ORA-20210</td><td>nome da fonte vazio</td></tr>
 <tr><td class="pname">ORA-20211</td><td>BLOB da fonte nulo</td></tr>
+<tr><td class="pname">ORA-20212</td><td>fonte sem contornos TrueType: OpenType com contornos CFF</td></tr>
+<tr><td class="pname">ORA-20213</td><td>a licença da fonte (OS/2 fsType) não permite embuti-la</td></tr>
 </tbody></table></div>
 <h4>Exemplo</h4><div class="code"><pre><span class="k">SELECT</span> arquivo <span class="k">INTO</span> l_ttf <span class="k">FROM</span> fontes <span class="k">WHERE</span> nome = <span class="s">&#x27;Roboto&#x27;</span>;
 PL_FPDF.AddTTFFont(<span class="s">&#x27;Roboto&#x27;</span>, l_ttf);</pre></div>
@@ -749,6 +752,8 @@ PL_FPDF.AddTTFFont(<span class="s">&#x27;Roboto&#x27;</span>, l_ttf);</pre></div
 </tbody></table></div>
 <h4>Erros</h4><div class="tbl"><table><thead><tr><th>Código</th><th>Quando</th></tr></thead><tbody>
 <tr><td class="pname">ORA-20202</td><td>arquivo de fonte inválido</td></tr>
+<tr><td class="pname">ORA-20212</td><td>fonte sem contornos TrueType: OpenType com contornos CFF</td></tr>
+<tr><td class="pname">ORA-20213</td><td>a licença da fonte (OS/2 fsType) não permite embuti-la</td></tr>
 <tr><td class="pname">ORA-20401</td><td>diretório inválido</td></tr>
 <tr><td class="pname">ORA-20402</td><td>sem permissão de leitura</td></tr>
 </tbody></table></div>

@@ -110,13 +110,19 @@ type tTTFFonts is table of recTTFFont index by varchar2(100);
  * embutida, mesmo que o documento use dez glifos.
  * Para texto em português com acento não é preciso embutir nada: as fontes
  * padrão escrevem acentuado desde a 3.4.0.
+ * Só serve fonte com contornos TrueType (tabela glyf): a .otf com contornos
+ * CFF é recusada, e também a fonte cuja licença, no fsType da tabela OS/2,
+ * não permite embuti-la.
  *
  * @param p_font_name nome pelo qual SetFont a chamará
  * @param p_font_blob o arquivo.ttf
  * @param p_encoding codificação da fonte
  * @param p_embed embutir no PDF
+ * @raises -20202 arquivo de fonte inválido
  * @raises -20210 nome da fonte vazio
  * @raises -20211 BLOB da fonte nulo
+ * @raises -20212 fonte sem contornos TrueType: OpenType com contornos CFF
+ * @raises -20213 a licença da fonte (OS/2 fsType) não permite embuti-la
  * @since 2.0.0
  * @example
  *   SELECT arquivo INTO l_ttf FROM fontes WHERE nome = 'Roboto';
@@ -139,6 +145,8 @@ procedure AddTTFFont(
  * @param p_directory DIRECTORY do banco
  * @param p_encoding codificação da fonte
  * @raises -20202 arquivo de fonte inválido
+ * @raises -20212 fonte sem contornos TrueType: OpenType com contornos CFF
+ * @raises -20213 a licença da fonte (OS/2 fsType) não permite embuti-la
  * @raises -20401 diretório inválido
  * @raises -20402 sem permissão de leitura
  * @since 2.0.0

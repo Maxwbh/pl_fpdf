@@ -165,6 +165,10 @@ ERROS = {
         "font name is empty",
     ("20211", "BLOB da fonte nulo"):
         "font BLOB is null",
+    ("20212", "fonte sem contornos TrueType: OpenType com contornos CFF"):
+        "font without TrueType outlines: OpenType with CFF outlines",
+    ("20213", "a licença da fonte (OS/2 fsType) não permite embuti-la"):
+        "the font licence (OS/2 fsType) does not allow embedding it",
     ("20301", "cabeçalho de imagem inválido"):
         "invalid image header",
     ("20301", "cabeçalho inválido, BLOB vazio ou nome ausente"):
@@ -378,8 +382,8 @@ TEXTOS = {
                     "BOOLEAN — TRUE if Init has been called and the document has not been finalised."),
     },
     "AddTTFFont": {
-        "descricao": ("Registra uma fonte TrueType a partir de um BLOB e a deixa disponível para o SetFont, pelo nome dado aqui. As tabelas do arquivo são lidas de verdade -- head, hhea, hmtx, cmap, OS/2 e post --, e a fonte vai embutida no PDF como /FontFile2. O arquivo cresce: o programa da fonte sai em hexadecimal, então ocupa o DOBRO do tamanho dela, e ainda não há subset — a fonte inteira vai embutida, mesmo que o documento use dez glifos. Para texto em português com acento não é preciso embutir nada: as fontes padrão escrevem acentuado desde a 3.4.0.",
-                      "Registers a TrueType font from a BLOB and makes it available to SetFont. The file's tables are really parsed, and the font is embedded in the PDF as /FontFile2."),
+        "descricao": ("Registra uma fonte TrueType a partir de um BLOB e a deixa disponível para o SetFont, pelo nome dado aqui. As tabelas do arquivo são lidas de verdade -- head, hhea, hmtx, cmap, OS/2 e post --, e a fonte vai embutida no PDF como /FontFile2. O arquivo cresce: o programa da fonte sai em hexadecimal, então ocupa o DOBRO do tamanho dela, e ainda não há subset — a fonte inteira vai embutida, mesmo que o documento use dez glifos. Para texto em português com acento não é preciso embutir nada: as fontes padrão escrevem acentuado desde a 3.4.0. Só serve fonte com contornos TrueType (tabela glyf): a .otf com contornos CFF é recusada, e também a fonte cuja licença, no fsType da tabela OS/2, não permite embuti-la.",
+                      "Registers a TrueType font from a BLOB and makes it available to SetFont. The file's tables are really parsed, and the font is embedded in the PDF as /FontFile2. Only fonts with TrueType outlines (glyf table) are accepted: an .otf with CFF outlines is refused, and so is a font whose licence, in the OS/2 fsType field, does not allow embedding."),
         "params": {
             "p_font_name": ("nome pelo qual SetFont a chamará",
                            "Name by which the font will be referenced in SetFont. Free text, e.g. 'Roboto'"),

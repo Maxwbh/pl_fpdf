@@ -683,7 +683,7 @@ PL_FPDF.AddFont('Arial', 'B');
 
 ### AddTTFFont
 
-Registers a TrueType font from a BLOB and makes it available to SetFont. The file's tables are really parsed, and the font is embedded in the PDF as /FontFile2.
+Registers a TrueType font from a BLOB and makes it available to SetFont. The file's tables are really parsed, and the font is embedded in the PDF as /FontFile2. Only fonts with TrueType outlines (glyf table) are accepted: an .otf with CFF outlines is refused, and so is a font whose licence, in the OS/2 fsType field, does not allow embedding.
 
 *Since version 2.0.0*
 
@@ -710,8 +710,11 @@ PROCEDURE PL_FPDF.AddTTFFont(
 
 | Code | When |
 |--------|--------|
+| `ORA-20202` | invalid font file |
 | `ORA-20210` | font name is empty |
 | `ORA-20211` | font BLOB is null |
+| `ORA-20212` | font without TrueType outlines: OpenType with CFF outlines |
+| `ORA-20213` | the font licence (OS/2 fsType) does not allow embedding it |
 
 #### Example
 
@@ -848,6 +851,8 @@ PROCEDURE PL_FPDF.LoadTTFFromFile(
 | Code | When |
 |--------|--------|
 | `ORA-20202` | invalid font file |
+| `ORA-20212` | font without TrueType outlines: OpenType with CFF outlines |
+| `ORA-20213` | the font licence (OS/2 fsType) does not allow embedding it |
 | `ORA-20401` | invalid directory |
 | `ORA-20402` | no read permission |
 

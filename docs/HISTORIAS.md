@@ -405,7 +405,7 @@ por exemplo). Padrão ligado.
   são mutuamente exclusivos nas versões atuais da tabela; fonte antiga com
   mais de um ligado vale pelo menos restritivo, como a especificação manda.
   A leitura do `fsType` vale também para a incorporação **inteira** de hoje:
-  é uma correção que pode sair antes do subset, registrada na issue [#21](https://github.com/Maxwbh/pl_fpdf/issues/21).
+  saiu antes do subset, pela issue [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) (corrigida na branch).
 - **Fallback explícito.** O que o subset não suportar — tabela que a poda não
   sabe tratar, fonte com `CFF` em vez de `glyf` — sai **inteiro e avisado**,
   ou é recusado. Nunca podado errado em silêncio.
@@ -426,12 +426,12 @@ Fechados antes de qualquer código:
   - **coleção (`.ttc`)**: recusada com `-20202` já na carga — continua assim;
   - **fonte variável** (`fvar`): o parser não a distingue, e ela sai inteira,
     com a instância padrão — continua inteira, sem subset;
-  - **OpenType com contornos `CFF`** (assinatura `OTTO`): o parser **aceita**,
-    e o emissor a grava como `/FontFile2`, que é o fluxo de TrueType. O certo
-    para CFF é `/FontFile3` com `/Subtype /OpenType`. **Suspeita de defeito,
-    não testada**, registrada na issue [#20](https://github.com/Maxwbh/pl_fpdf/issues/20): a referência do passo 2 confere com uma fonte CFF real; se
-    confirmar, a correção é recusar CFF até haver `/FontFile3`, e ela pode
-    sair antes do subset.
+  - **OpenType com contornos `CFF`** (assinatura `OTTO`): o parser **aceitava**,
+    e o emissor a gravava como `/FontFile2`, que é o fluxo de TrueType. O certo
+    para CFF é `/FontFile3` com `/Subtype /OpenType`. Defeito **confirmado**
+    na issue [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) (o Poppler
+    acusa a divergência) e corrigido antes do subset: a CFF é recusada com
+    `ORA-20212` até haver `/FontFile3`.
 - **HU02-C — subsets distintos após merge.** O prefixo de seis letras sai de
   um hash do nome da fonte **e** do conjunto de glifos. Dois documentos com
   a mesma fonte e conjuntos diferentes, juntados pelo `MergePDFs`, ficam com
@@ -1805,8 +1805,8 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#17](https://github.com/Maxwbh/pl_fpdf/issues/17) | `ExtractPages` perde o `/CropBox` herdado com `/BoxColorInfo` | **corrigido** na branch com a #16; amostra `homonimos_xref` | ex-HU-10, R-19 |
 | [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) | `DecryptPDF` recusa `/Encrypt` direto no trailer (ORA-20861) | **corrigido** na branch, sem release: `/Encrypt` lido do trailer que vale, direto ou em objeto, com strings hexadecimais ou literais binárias; amostras `alheio_*` do `run_tests.py` | ex-HU-10, R-19 |
 | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) | metadados com acento gravados em UTF-8 cru no `/Info`: texto errado e xref deslocada | **corrigido** na branch, sem release; teste em `test_metadados_config.sql` | ex-HU-09, R-18 |
-| [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) | OpenType CFF gravada como `/FontFile2` | suspeita, não testada | HU-02 |
-| [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) | `fsType` da `OS/2` ignorado | lido no código; falta o teste | HU-02 |
+| [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) | OpenType CFF gravada como `/FontFile2` | confirmado (o Poppler acusa a divergência) e **corrigido** na branch, sem release: recusa com `ORA-20212`; OpenType CFF real do `ttf_reference/gerar.py` em `test_fontes_truetype.sql` | HU-02 |
+| [#21](https://github.com/Maxwbh/pl_fpdf/issues/21) | `fsType` da `OS/2` ignorado | **corrigido** na branch, sem release: recusa com `ORA-20213`; nove valores de `fsType` em `test_fontes_truetype.sql` | HU-02 |
 | [#22](https://github.com/Maxwbh/pl_fpdf/issues/22) | links e marcadores de PDF carregado podem ficar pendurados | medido e **corrigido** na branch: links saem, marcadores documentados como não levados; referência `pdfmerge_reference` e `test_mesclar_dividir.sql` | HU-03 |
 | [#23](https://github.com/Maxwbh/pl_fpdf/issues/23) | referência do carimbo reporta dependência ausente como -20903 | **corrigido** na branch; CT-13 do `validate.py` da referência | HU-06 |
 | [#24](https://github.com/Maxwbh/pl_fpdf/issues/24) | `/Resources` com chave repetida ao modificar de novo um PDF já modificado | **corrigido** na branch, sem release; teste em `test_status_stamp.sql` | HU-11 |

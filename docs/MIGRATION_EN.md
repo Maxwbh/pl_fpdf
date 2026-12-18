@@ -23,6 +23,17 @@ The public surface counts come from comparing each tag's `.pks`, name by name:
 What is already on the development branch and changes for someone using
 3.4.0. Nothing stops compiling.
 
+### Raises an error
+
+- **A font that cannot be embedded**
+  ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20),
+  [#21](https://github.com/Maxwbh/pl_fpdf/issues/21)). `AddTTFFont` and
+  `LoadTTFFromFile` refuse an `.otf` with CFF outlines (`ORA-20212`), which
+  used to be declared as TrueType, and a font whose licence, in the `OS/2`
+  table's `fsType`, does not allow embedding (`ORA-20213`). Both used to be
+  accepted. For CFF, use the `.ttf` version of the same family; for a
+  restricted licence, another font.
+
 ### Changes the result
 
 - **`LoadPDF` discards the previous PDF's requests**

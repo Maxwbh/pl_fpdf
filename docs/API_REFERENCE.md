@@ -683,7 +683,7 @@ PL_FPDF.AddFont('Arial', 'B');
 
 ### AddTTFFont
 
-Registra uma fonte TrueType a partir de um BLOB e a deixa disponível para o SetFont, pelo nome dado aqui. As tabelas do arquivo são lidas de verdade -- head, hhea, hmtx, cmap, OS/2 e post --, e a fonte vai embutida no PDF como /FontFile2. O arquivo cresce: o programa da fonte sai em hexadecimal, então ocupa o DOBRO do tamanho dela, e ainda não há subset — a fonte inteira vai embutida, mesmo que o documento use dez glifos. Para texto em português com acento não é preciso embutir nada: as fontes padrão escrevem acentuado desde a 3.4.0.
+Registra uma fonte TrueType a partir de um BLOB e a deixa disponível para o SetFont, pelo nome dado aqui. As tabelas do arquivo são lidas de verdade -- head, hhea, hmtx, cmap, OS/2 e post --, e a fonte vai embutida no PDF como /FontFile2. O arquivo cresce: o programa da fonte sai em hexadecimal, então ocupa o DOBRO do tamanho dela, e ainda não há subset — a fonte inteira vai embutida, mesmo que o documento use dez glifos. Para texto em português com acento não é preciso embutir nada: as fontes padrão escrevem acentuado desde a 3.4.0. Só serve fonte com contornos TrueType (tabela glyf): a .otf com contornos CFF é recusada, e também a fonte cuja licença, no fsType da tabela OS/2, não permite embuti-la.
 
 *Desde a versão 2.0.0*
 
@@ -710,8 +710,11 @@ PROCEDURE PL_FPDF.AddTTFFont(
 
 | Código | Quando |
 |--------|--------|
+| `ORA-20202` | arquivo de fonte inválido |
 | `ORA-20210` | nome da fonte vazio |
 | `ORA-20211` | BLOB da fonte nulo |
+| `ORA-20212` | fonte sem contornos TrueType: OpenType com contornos CFF |
+| `ORA-20213` | a licença da fonte (OS/2 fsType) não permite embuti-la |
 
 #### Exemplo
 
@@ -848,6 +851,8 @@ PROCEDURE PL_FPDF.LoadTTFFromFile(
 | Código | Quando |
 |--------|--------|
 | `ORA-20202` | arquivo de fonte inválido |
+| `ORA-20212` | fonte sem contornos TrueType: OpenType com contornos CFF |
+| `ORA-20213` | a licença da fonte (OS/2 fsType) não permite embuti-la |
 | `ORA-20401` | diretório inválido |
 | `ORA-20402` | sem permissão de leitura |
 

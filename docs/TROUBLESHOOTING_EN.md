@@ -35,6 +35,8 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | An accent comes out as two odd characters (`Ã§` instead of `ç`) | 3.3.0 or earlier | upgrade to 3.4.0. If your code converted the text beforehand, remove the conversion — see [Migration 3.3 → 3.4](MIGRATION_EN.md#33--34) |
 | `ORA-06502` in `GetStringWidth`, or when centring/right-aligning text with accents | 3.3.0 or earlier | upgrade to 3.4.0 |
 | `ORA-20203` with a position | a character outside WinAnsi (ideogram, Cyrillic, emoji) in a standard font | embed a TrueType font with `AddTTFFont` |
+| `ORA-20212` in `AddTTFFont` | the font is OpenType with CFF outlines (`.otf`), and the PDF embeds it as TrueType ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20)) | use the `.ttf` version of the same family, with `glyf` outlines |
+| `ORA-20213` in `AddTTFFont` | the font licence (`OS/2` table `fsType`) does not allow embedding, or allows bitmaps only ([#21](https://github.com/Maxwbh/pl_fpdf/issues/21)) | use another font; the licence belongs to the foundry, not to the library |
 | `ORA-20601` | `AddLink`, `SetLink` or a link with a numeric target | only URL links exist — internal links are not supported |
 | `ORA-20100: PL_FPDF: Header : ... PLS-00201` | the header/footer procedure is in another schema, and it is called **by the PL_FPDF owner** | grant `EXECUTE` on the procedure to the PL_FPDF owner and pass the qualified name (`'APP.MY_HEADER'`) — see [Installation §6](INSTALLATION_EN.md#6-using-it-from-another-schema) |
 | `Image` refuses a PNG with "Not a PNG file" | 3.3.0 or earlier on an AL32UTF8 database | upgrade to 3.4.0 |

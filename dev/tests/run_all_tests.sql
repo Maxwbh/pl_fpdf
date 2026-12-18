@@ -12427,6 +12427,7 @@ DECLARE
   l_erro   VARCHAR2(400);
   l_json   JSON_OBJECT_T;
   l_fonte  PL_FPDF.recTTFFont;
+  l_ttf_base BLOB;   -- a TTF do caso 2, base das variantes de licença
 
   PROCEDURE caso(p_nome VARCHAR2) IS
   BEGIN
@@ -12466,6 +12467,36 @@ DECLARE
     PL_FPDF.AddPage;
     PL_FPDF.SetFont('Helvetica', '', 12);
   END novo_doc;
+
+  -- A TTF do caso 2 com outro fsType na tabela OS/2 (issue #21). O diretório
+  -- de tabelas começa no byte 12; a entrada da OS/2 traz o offset dela 8
+  -- bytes depois da tag, e o fsType está no byte 8 da tabela.
+  FUNCTION com_fstype(p_fs IN PLS_INTEGER) RETURN BLOB IS
+    l_b   BLOB;
+    l_tag PLS_INTEGER;
+    l_off NUMBER;
+  BEGIN
+    DBMS_LOB.CREATETEMPORARY(l_b, TRUE);
+    DBMS_LOB.COPY(l_b, l_ttf_base, DBMS_LOB.GETLENGTH(l_ttf_base));
+    l_tag := DBMS_LOB.INSTR(l_b, UTL_RAW.CAST_TO_RAW('OS/2'), 1, 1);
+    l_off := TO_NUMBER(RAWTOHEX(DBMS_LOB.SUBSTR(l_b, 4, l_tag + 8)),
+                       'XXXXXXXX');
+    DBMS_LOB.WRITE(l_b, 2, l_off + 9,
+                   HEXTORAW(LPAD(TRIM(TO_CHAR(p_fs, 'XXXX')), 4, '0')));
+    RETURN l_b;
+  END com_fstype;
+
+  -- AddTTFFont com a fonte dada: NULL se aceitou, o código se recusou
+  FUNCTION recusa(p_nome IN VARCHAR2, p_fonte IN BLOB) RETURN PLS_INTEGER IS
+  BEGIN
+    PL_FPDF.ClearTTFFontCache;
+    PL_FPDF.AddTTFFont(p_nome, p_fonte);
+    RETURN NULL;
+  EXCEPTION
+    WHEN OTHERS THEN
+      l_erro := SQLERRM;
+      RETURN SQLCODE;
+  END recusa;
 
 BEGIN
   DBMS_OUTPUT.PUT_LINE('PL_FPDF - Fonte TrueType: registro, metricas e embutimento');
@@ -12555,6 +12586,7 @@ BEGIN
            || '000000000002000000240000';
     -- TTF-FIM
     l_ttf := HEXTORAW(l_hex);
+    l_ttf_base := l_ttf;
 
     PL_FPDF.ClearTTFFontCache;
     PL_FPDF.AddTTFFont('TesteBlob', l_ttf);
@@ -12757,6 +12789,115 @@ BEGIN
         falhou('recusou com outro erro: ' || SQLERRM);
       END IF;
   END;
+
+  --------------------------------------------------------------------------
+  caso('OpenType com contornos CFF e recusada, em vez de ir como TrueType');
+  --------------------------------------------------------------------------
+  -- Issue #20: a .otf com contornos CFF passava e saia no /FontFile2, o fluxo
+  -- de TrueType. O Poppler acusa "Mismatch between font type and embedded
+  -- font file", e leitor estrito desenha outra fonte. A fonte abaixo e uma
+  -- CFF de verdade, montada pelo fontTools.
+  -- OpenType CFF gerada por dev/scripts/ttf_reference/gerar.py
+  -- 780 bytes, assinatura OTTO, glifos ['.notdef', 'A']
+  DECLARE
+    l_hex  VARCHAR2(4000);
+    l_n    PLS_INTEGER;
+  BEGIN
+    -- CFF-INICIO
+    l_hex := '4F54544F0009008000030010434646207B0D8BFF000002840000007E4F532F32'
+           || '4E3B45E20000010000000060636D6170000C0094000002300000003468656164'
+           || '31F8D5EA0000009C00000036686865610BBA03DF000000D400000024686D7478'
+           || '08D2007800000304000000086D61787000025000000000F8000000066E616D65'
+           || '19B7AA8200000160000000CF706F737400030000000002640000002000010000'
+           || '0001000093AE8FD65F0F3CF50003080000000000E74B45AE00000000E74B45AE'
+           || '0078000003D4059600000003000200000000000000010000076CFE0C000004D2'
+           || '007800FE03D40001000000000000000000000000000000020000500000020000'
+           || '0003046901900005000400000000000000000000000000000000000000000000'
+           || '00000000000000000000000000010000000000000000000000003F3F3F3F0000'
+           || '00410041076CFE0C000000000000000000000000000003E80596000000200000'
+           || '00000006004E0001000000000001000E000000010000000000020007000E0001'
+           || '000000000006001600150003000104090001001C002B0003000104090002000E'
+           || '00470003000104090006002C0055504C46504446546573746543464652656775'
+           || '6C6172504C4650444654657374654346462D526567756C61720050004C004600'
+           || '5000440046005400650073007400650043004600460052006500670075006C00'
+           || '6100720050004C00460050004400460054006500730074006500430046004600'
+           || '2D0052006500670075006C006100720000000002000000030000001400030001'
+           || '0000001400040020000000040004000100000041FFFF00000041FFFFFFC00001'
+           || '0000000000030000000000000000000000000000000000000000000000000000'
+           || '00000000010004010001010117504C4650444654657374654346462D52656775'
+           || '6C61720001010129F81B021E48828125C11F8B8B1E48828125C11F8B8B0C07F7'
+           || '0C8BFA681C059605ED0F8BF71212F0110001010110504C465044465465737465'
+           || '204346460000000022000201010414FA940E1C04D2F70C16F9F006FC421C0596'
+           || '050E00000400000004D20078';
+    -- CFF-FIM
+    l_n := recusa('TesteCFF', HEXTORAW(l_hex));
+    IF l_n = -20212 THEN
+      passou('recusada com ORA-20212: ' || SUBSTR(l_erro, 12, 60));
+    ELSIF l_n IS NULL THEN
+      falhou('aceitou uma OpenType CFF para embutir como TrueType');
+    ELSE
+      falhou('recusou com outro erro: ' || l_erro);
+    END IF;
+  EXCEPTION
+    WHEN OTHERS THEN
+      falhou('excecao: ' || SQLERRM);
+  END;
+
+  --------------------------------------------------------------------------
+  caso('Licenca da fonte (OS/2 fsType): restrita e recusada, o resto embute');
+  --------------------------------------------------------------------------
+  -- Issue #21: o fsType não era lido, e a fonte de licença restrita ia
+  -- embutida sem aviso. 0x0002 sozinho recusa; com 0x0004 ou 0x0008 vale o
+  -- bit menos restritivo; 0x0200 só permite bitmap, e daqui sai contorno;
+  -- 0x0100 (sem subset) embute, porque a fonte já vai inteira.
+  IF l_ttf_base IS NULL THEN
+    pulou('sem a TTF do caso 2, nao ha base para as variantes');
+  ELSE
+    DECLARE
+      TYPE t_fs IS TABLE OF PLS_INTEGER;
+      l_recusa t_fs := t_fs(2, 512, 2 + 256);
+      l_aceita t_fs := t_fs(0, 4, 8, 2 + 4, 2 + 8, 256);
+      l_n      PLS_INTEGER;
+    BEGIN
+      FOR i IN 1 .. l_recusa.COUNT LOOP
+        l_n := recusa('TesteLic', com_fstype(l_recusa(i)));
+        IF l_n = -20213 THEN
+          passou('fsType ' || l_recusa(i) || ' recusado com ORA-20213');
+        ELSE
+          falhou('fsType ' || l_recusa(i) || ': esperava ORA-20213, veio '
+                 || NVL(l_erro, 'aceite'));
+        END IF;
+        l_erro := NULL;
+      END LOOP;
+      FOR i IN 1 .. l_aceita.COUNT LOOP
+        l_n := recusa('TesteLic', com_fstype(l_aceita(i)));
+        IF l_n IS NULL THEN
+          passou('fsType ' || l_aceita(i) || ' aceito');
+        ELSE
+          falhou('fsType ' || l_aceita(i) || ' recusado: ' || l_erro);
+        END IF;
+        l_erro := NULL;
+      END LOOP;
+
+      -- 0x0100: a fonte entra inteira no /FontFile2
+      PL_FPDF.ClearTTFFontCache;
+      PL_FPDF.AddTTFFont('TesteLic', com_fstype(256));
+      novo_doc;
+      PL_FPDF.SetFont('TesteLic', '', 12);
+      PL_FPDF.Cell(40, 10, 'A');
+      l_pdf := PL_FPDF.OutputBlob;
+      IF acha(l_pdf, '/FontFile2') > 0 THEN
+        passou('fsType 256 (sem subset): embutida no /FontFile2');
+      ELSE
+        falhou('fsType 256: o PDF nao tem o /FontFile2');
+      END IF;
+      PL_FPDF.Reset;
+      PL_FPDF.ClearTTFFontCache;
+    EXCEPTION
+      WHEN OTHERS THEN
+        falhou('excecao: ' || SQLERRM);
+    END;
+  END IF;
 
   --------------------------------------------------------------------------
   caso('LoadTTFFromFile recusa diretorio inexistente sem precisar de grant');
