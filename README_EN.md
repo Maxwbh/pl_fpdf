@@ -59,6 +59,8 @@ Generate and manipulate PDFs **directly in Oracle Database** - no Java, no exter
 | Create reports from Oracle | Pure PL/SQL - runs inside the database |
 | Modify existing PDFs | Load, edit, merge, split - all in PL/SQL |
 | Protect documents | AES-256, AES-128 or RC4 encryption with permissions |
+| Prove the file has not changed | Integrity stamp: SHA-256 or HMAC-SHA256 in an incremental update, checked byte for byte by `VerifyStamp` |
+| Show the state of the document | Status stamp — approved, paid, void, draft — while generating or on a PDF already issued |
 | Zero dependencies | No Java, no OWA, no OrdImage, no external libs |
 | Simple deployment | Two packages, no database objects: `PL_FPDF_UTIL` then `PL_FPDF` |
 | Brazilian market | Optional extension, installed separately, for **PIX** (EMV QR code) and **Boleto** (FEBRABAN) — not bank-certified |
@@ -288,7 +290,8 @@ DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));
 being generated; `AddStatusStamp` does the same on a PDF already issued.
 Stamp, circular seal and diagonal band styles, with colour, angle, supporting
 lines and ink wear. If the document also carries the integrity stamp, the
-status comes first.
+status comes first. The whole example is in
+[`examples/carimbo_status.sql`](examples/carimbo_status.sql).
 
 ```sql
 PL_FPDF.StatusStamp('APPROVED', JSON_OBJECT_T(
@@ -313,6 +316,7 @@ rest of the API are covered in the documentation:
 - **Manipulation**: load existing PDFs, rotate/remove pages, watermarks, overlays, merge and split — including PDF 1.5+, with cross-reference streams and object streams
 - **Security**: AES-256, AES-128 and RC4 40/128-bit encryption, user/owner passwords, permission controls
 - **Integrity stamp**: SHA-256 of the original (level A) or keyed HMAC-SHA256 (level B), in an incremental update that does not change a byte of the original; checking rebuilds the revision and compares byte by byte
+- **Status stamp**: approved, paid, void, draft, confidential or custom text, in rubber-stamp, circular-seal and diagonal-band styles, with colour, angle and ink wear; on the page being generated (`StatusStamp`) or on a loaded PDF (`AddStatusStamp`)
 - **Brazilian extension** (optional): [PIX & Boleto](extensions/brazilian-payments/README.md)
 - **Architecture**: pure PL/SQL, package-only, Oracle 19c+, native compilation
 
@@ -323,8 +327,8 @@ The complete list, with the signature and an example for each API, lives in the
 
 ## Project Structure
 
-**Seven files are all you need to know about:** the installer, the four sources
-and the two examples. The rest is tooling for people maintaining the project.
+**Nine files are all you need to know about:** the installer, the four sources
+and the four examples. The rest is tooling for people maintaining the project.
 
 ```
 pl_fpdf/
@@ -344,7 +348,9 @@ pl_fpdf/
 │
 ├── examples/                     # open in the SQL Window and run
 │   ├── boleto.sql                # bank slip: 50-box grid, 44-digit ITF
-│   └── ticket.sql                # event ticket: colour, QR + Code 39, multi-page
+│   ├── ticket.sql                # event ticket: colour, QR + Code 39, multi-page
+│   ├── carimbo.sql               # report with an integrity stamp and QR
+│   └── carimbo_status.sql        # approved, draft, seal and void
 │
 ├── docs/
 │   ├── README.md                 # documentation index, PT and EN

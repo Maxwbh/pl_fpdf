@@ -58,6 +58,8 @@ Gere e manipule PDFs **diretamente dentro do Oracle Database** — sem Java, sem
 | Relatórios gerados pelo Oracle (boletos, notas, contratos) | PL/SQL puro — roda dentro do próprio banco, sem servidor de aplicação |
 | Modificar PDFs existentes | Carregar, rotacionar, marcar d'água, mesclar, dividir — tudo em PL/SQL |
 | Proteger documentos sensíveis | Criptografia AES-256, AES-128 ou RC4, com senha de usuário/proprietário e permissões |
+| Provar que o arquivo não mudou | Carimbo de integridade: SHA-256 ou HMAC-SHA256 numa revisão incremental, conferido byte a byte por `VerifyStamp` |
+| Mostrar o estado do documento | Carimbo de status — aprovado, pago, cancelado, rascunho — na geração ou sobre um PDF já emitido |
 | Zero dependências externas | Sem OWA, sem OrdImage, sem Java Stored Procedures, sem libs de terceiros |
 | Deploy simples | Dois packages, sem objetos de banco: `PL_FPDF_UTIL` e `PL_FPDF` |
 | Mercado brasileiro | Extensão opcional, instalada à parte, para **PIX** (QR Code EMV) e **Boleto Bancário** (FEBRABAN) — sem homologação bancária |
@@ -288,7 +290,8 @@ DBMS_OUTPUT.PUT_LINE(l_res.get_string('reason'));
 página que está sendo gerada; `AddStatusStamp` faz o mesmo num PDF já emitido.
 Estilos carimbo, selo circular e faixa diagonal, com cor, ângulo, linhas de
 apoio e desgaste de tinta. Se o documento também leva o carimbo de
-integridade, o status vem antes.
+integridade, o status vem antes. O exemplo inteiro está em
+[`examples/carimbo_status.sql`](examples/carimbo_status.sql).
 
 ```sql
 PL_FPDF.StatusStamp('APROVADO', JSON_OBJECT_T(
@@ -313,6 +316,7 @@ todo o restante da API estão na documentação:
 - **Manipulação**: carregar PDF existente, rotacionar/remover páginas, marca d'água, overlays, merge e split — inclusive em PDF 1.5+, com xref em stream e object streams
 - **Segurança**: AES-256, AES-128 e RC4 40/128 bits, senhas de usuário/proprietário, controle de permissões
 - **Carimbo de integridade**: SHA-256 do original (nível A) ou HMAC-SHA256 com chave (nível B), numa revisão incremental que não muda um byte do original; a conferência gera a revisão de novo e compara byte a byte
+- **Carimbo de status**: aprovado, pago, cancelado, rascunho, confidencial ou texto próprio, nos estilos carimbo, selo circular e faixa diagonal, com cor, ângulo e desgaste de tinta; na página em geração (`StatusStamp`) ou sobre um PDF carregado (`AddStatusStamp`)
 - **Extensão BR** (opcional): [PIX e Boleto Bancário](extensions/brazilian-payments/README_PT_BR.md)
 - **Arquitetura**: PL/SQL puro, package-only, Oracle 19c+, compilação nativa
 
@@ -323,8 +327,8 @@ A lista completa, com assinatura e exemplo de cada API, está na
 
 ## Estrutura do Projeto
 
-**Sete arquivos são tudo o que você precisa conhecer:** o instalador, os quatro
-fontes e os dois exemplos. O resto é ferramenta de quem mantém o projeto.
+**Nove arquivos são tudo o que você precisa conhecer:** o instalador, os quatro
+fontes e os quatro exemplos. O resto é ferramenta de quem mantém o projeto.
 
 ```
 pl_fpdf/
@@ -344,7 +348,9 @@ pl_fpdf/
 │
 ├── examples/                     # abra na SQL Window e execute
 │   ├── boleto.sql                # boleto: grade de 50 caixas, ITF de 44 dígitos
-│   └── ticket.sql                # ingresso: cor, QR + Code 39, várias páginas
+│   ├── ticket.sql                # ingresso: cor, QR + Code 39, várias páginas
+│   ├── carimbo.sql               # relatório com carimbo de integridade e QR
+│   └── carimbo_status.sql        # aprovado, rascunho, selo e cancelado
 │
 ├── docs/
 │   ├── README.md                 # índice da documentação, PT e EN
