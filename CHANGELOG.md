@@ -30,10 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A URI de um `Link` com acento sai com `%XX` dos bytes UTF-8, e não mais crua
 - Modificar de novo um PDF já modificado (marca d'água ou overlay sobre a saída de outro `OutputModifiedPDF`) gerava chave repetida nos dicionários do `/Resources` da página (`/GSwm030` duas vezes no `/ExtGState`, por exemplo); as chaves que já existem não são mais acrescentadas ([#24](https://github.com/Maxwbh/pl_fpdf/issues/24))
 - O `OutputModifiedPDF` lia toda página como Letter (612 × 792): o `TO_NUMBER` com `'TM9'` sempre falhava, e a marca d'água numa página A4 saía 8,4 pt à direita e 25 pt abaixo do centro ([#25](https://github.com/Maxwbh/pl_fpdf/issues/25))
+- O `OutputModifiedPDF` descartava o `/Info` do documento carregado: título, autor, assunto e datas sumiam de todo PDF modificado. Agora o original é mantido; `MergePDFs`, `SplitPDF` e `ExtractPages` continuam saindo sem `/Info` ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27))
 
 ### Problemas conhecidos
 - O `LoadPDF` não descarta os pedidos pendentes do PDF anterior (marca d'água, overlay, `RemovePage`, `RotatePage`, carimbo de status); chame `ClearPDFCache` entre documentos ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26))
-- O `OutputModifiedPDF` não copia o `/Info` do documento carregado: título e autor somem do PDF modificado ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27))
 
 ---
 

@@ -3857,6 +3857,52 @@ BEGIN
   END;
 
   --------------------------------------------------------------------------------
+  -- O /Info do original sobrevive à modificação (issue #27). O pdf_assemble
+  -- escrevia o trailer só com /Size e /Root: título, autor e datas sumiam de
+  -- todo PDF modificado. Com acento no título, o /Info vem em UTF-16BE (#19) e
+  -- tem de chegar com os mesmos bytes.
+  --------------------------------------------------------------------------------
+  caso('OutputModifiedPDF - mantém o /Info do original');
+  DECLARE
+    l_orig  BLOB;
+    l_saida BLOB;
+    l_tit   RAW(200);
+  BEGIN
+    PL_FPDF.ClearPDFCache();
+    PL_FPDF.Init('P', 'mm', 'A4');
+    PL_FPDF.SetTitle('Relatório de teste');
+    PL_FPDF.SetAuthor('Autor do teste');
+    PL_FPDF.SetFont('Arial', '', 12);
+    PL_FPDF.AddPage();
+    PL_FPDF.Cell(0, 10, 'x');
+    l_orig := PL_FPDF.OutputBlob();
+    PL_FPDF.Reset();
+
+    -- o título como o original o gravou: o mesmo trecho tem de estar na saída
+    l_tit := DBMS_LOB.SUBSTR(l_orig, 60,
+               DBMS_LOB.INSTR(l_orig, UTL_RAW.CAST_TO_RAW('/Title'), 1, 1));
+
+    PL_FPDF.LoadPDF(l_orig);
+    PL_FPDF.AddWatermark('MARCA', 0.3, 45, 'ALL');
+    l_saida := PL_FPDF.OutputModifiedPDF();
+    PL_FPDF.ClearPDFCache();
+
+    IF DBMS_LOB.INSTR(l_saida, UTL_RAW.CAST_TO_RAW('/Info '), 1, 1) = 0 THEN
+      falhou('o trailer da saída não tem /Info');
+    ELSIF DBMS_LOB.INSTR(l_saida, l_tit, 1, 1) = 0 THEN
+      falhou('o /Title da saída não é o do original');
+    ELSIF DBMS_LOB.INSTR(l_saida,
+            UTL_RAW.CAST_TO_RAW('/Author (Autor do teste)'), 1, 1) = 0 THEN
+      falhou('o /Author do original sumiu');
+    ELSE
+      passou('título (com acento) e autor do original no PDF modificado');
+    END IF;
+  EXCEPTION
+    WHEN OTHERS THEN
+      falhou('Erro: ' || SQLERRM);
+  END;
+
+  --------------------------------------------------------------------------------
   -- TEST 5: OutputModifiedPDF with combined modifications
   --------------------------------------------------------------------------------
   caso('OutputModifiedPDF - Combined modifications');

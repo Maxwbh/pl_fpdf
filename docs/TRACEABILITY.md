@@ -75,9 +75,9 @@ homologation on a real APEX instance is manual (HU-08).
 | `SetAutoPageBreak` | `test_cursor_margens` | — | `complexo` |
 | `SetDisplayMode` | `test_metadados_config` | `test_metadados_config` | — |
 | `SetCompression` | `test_metadados_config`, `test_status_stamp` | — | `comprimido` |
-| `SetTitle` | `test_metadados_config` | — | `boleto`, `carimbo`, `carimbo_status`, `complexo`, `ticket` |
+| `SetTitle` | `test_metadados_config`, `test_saida_modificada` | — | `boleto`, `carimbo`, `carimbo_status`, `complexo`, `ticket` |
 | `SetSubject` | `test_metadados_config` | — | `complexo` |
-| `SetAuthor` | `test_metadados_config`, `test_regressoes_revisao` | — | `boleto`, `carimbo`, `complexo`, `ticket` |
+| `SetAuthor` | `test_metadados_config`, `test_regressoes_revisao`, `test_saida_modificada` | — | `boleto`, `carimbo`, `complexo`, `ticket` |
 | `SetKeywords` | `test_regressoes_revisao` | — | `complexo` |
 | `SetCreator` | `test_metadados_config` | — | `complexo` |
 | `SetAliasNbPages` | `test_core` | — | — |

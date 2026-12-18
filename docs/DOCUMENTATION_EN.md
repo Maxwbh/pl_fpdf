@@ -654,6 +654,9 @@ END;
 State queries: `GetActivePageCount`, `IsPageRemoved(n)`, `IsPDFModified`,
 `GetWatermarks` (JSON with every watermark applied).
 
+`OutputModifiedPDF` keeps the original's metadata (title, author, subject,
+dates): the modified document is still the same document.
+
 ---
 
 ## 13. Overlays
@@ -714,6 +717,10 @@ l_summary := PL_FPDF.ExtractPages('content', '1,5-10,15');
 PL_FPDF.UnloadPDF('annexes');         -- free one of them
 l_list := PL_FPDF.GetLoadedPDFs;      -- JSON with the loaded IDs
 ```
+
+The PDF that comes out of `MergePDFs`, `SplitPDF` and `ExtractPages` is a new
+document and has **no metadata**: the sources' title and author are not
+copied.
 
 ---
 
@@ -1328,9 +1335,6 @@ A status applied **after** `StampPDF` produces a new document: its
 - **One document at a time**: `LoadPDF` does not yet discard the requests of
   the previous PDF ([#26](https://github.com/maxwbh/pl_fpdf/issues/26)). Call
   `ClearPDFCache` between one document and the next.
-- **Metadata**: `OutputModifiedPDF` does not yet copy the original's `/Info`
-  ([#27](https://github.com/maxwbh/pl_fpdf/issues/27)); title and author are
-  lost in the modified PDF.
 
 ---
 

@@ -654,6 +654,9 @@ END;
 Consultas de estado: `GetActivePageCount`, `IsPageRemoved(n)`, `IsPDFModified`,
 `GetWatermarks` (JSON com todas as marcas aplicadas).
 
+O `OutputModifiedPDF` mantém os metadados do original (título, autor, assunto,
+datas): o documento modificado continua sendo o mesmo documento.
+
 ---
 
 ## 13. Overlays
@@ -714,6 +717,9 @@ l_resumo := PL_FPDF.ExtractPages('conteudo', '1,5-10,15');
 PL_FPDF.UnloadPDF('anexos');          -- libera um
 l_lista := PL_FPDF.GetLoadedPDFs;     -- JSON com os IDs carregados
 ```
+
+O PDF que sai de `MergePDFs`, `SplitPDF` e `ExtractPages` é um documento novo
+e vem **sem metadados**: título e autor das origens não são copiados.
 
 ---
 
@@ -1322,9 +1328,6 @@ ser.
 - **Um documento por vez**: o `LoadPDF` ainda não descarta os pedidos do PDF
   anterior ([#26](https://github.com/maxwbh/pl_fpdf/issues/26)). Chame
   `ClearPDFCache` entre um documento e outro.
-- **Metadados**: o `OutputModifiedPDF` ainda não copia o `/Info` do original
-  ([#27](https://github.com/maxwbh/pl_fpdf/issues/27)); título e autor somem
-  do PDF modificado.
 
 ---
 

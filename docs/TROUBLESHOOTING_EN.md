@@ -93,7 +93,7 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `ORA-20917` in `OutputModifiedPDF` | the stamps on one page exceed 32 KB of operators | fewer worn stamps on the same page, or `texture: false` |
 | `ORA-20918` | `position` `{"x", "y"}` negative or outside the page | the point is the centre of the stamp, in mm from the top-left corner |
 | The stamp shows on a PDF where you did not request it | `LoadPDF` does not yet discard the previous document's requests ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26)) | call `ClearPDFCache` between one document and the next |
-| The stamped PDF lost its title and author | `OutputModifiedPDF` does not yet copy `/Info` ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27)) | no workaround in the library for now; follow the issue |
+| The stamped PDF lost its title and author | a version without the [issue #27](https://github.com/Maxwbh/pl_fpdf/issues/27) fix: `OutputModifiedPDF` did not copy `/Info` | upgrade PL_FPDF |
 | `VerifyStamp` stopped matching after the status | the status was applied after `StampPDF` and changed the document | apply the status first and stamp last |
 
 ## PIX/Boleto extension

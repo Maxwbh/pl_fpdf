@@ -733,7 +733,8 @@ AMOSTRAS = [
                  ['Laudo de recebimento', 'CONFERIDO'],
                  ['Nota de débito', 'ND-2026/0007', 'CANCELADO',
                   'emitida em duplicidade']],
-      # sem 'metadados': o OutputModifiedPDF ainda descarta o /Info (#27)
+      # o título vem do original: o OutputModifiedPDF mantém o /Info (#27)
+      'metadados': {'title': 'Carimbo de status - exemplos'},
       # o centro do CANCELADO é o do carimbo, não o do título, que sobe para
       # dar lugar à linha de baixo; por isso só o ângulo
       'status': [(1, 'APROVADO', 12, None),

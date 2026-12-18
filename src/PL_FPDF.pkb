@@ -633,7 +633,8 @@ function pdf_src_load(p_doc in blob,
   return pdf_source_rec;
 function pdf_parse_pages(p_spec in varchar2, p_total in pls_integer) return tpi;
 function pdf_assemble(p_srcs in out nocopy pdf_source_list,
-                      p_sel  in out nocopy tpi2) return blob;
+                      p_sel  in out nocopy tpi2,
+                      p_info in pls_integer default null) return blob;
 
 function compute_object_key(p_enc_key raw, p_obj_num pls_integer,
                             p_gen_num pls_integer default 0,
@@ -7787,7 +7788,8 @@ BEGIN
 
   log_message(3, 'Active pages: ' || l_kept || ' of ' || l_srcs(1).pages.COUNT);
 
-  l_result := pdf_assemble(l_srcs, l_sel);
+  -- o documento modificado é o mesmo documento: título, autor e datas ficam
+  l_result := pdf_assemble(l_srcs, l_sel, 1);
 
   log_message(2, 'Modified PDF generated: ' || DBMS_LOB.GETLENGTH(l_result) || ' bytes');
   RETURN l_result;
@@ -10522,10 +10524,16 @@ END ovl_mesclar;
 -- Para cada origem: fecho transitivo das referências a partir das páginas
 -- (objetos não alcançados ficam de fora), cópia dos objetos com os ids
 -- deslocados de um valor fixo, e por fim um Catalog (1) e um /Pages (2) novos.
+--
+-- p_info: a origem cujo /Info (título, autor, datas) vai para o trailer do
+-- resultado. NULL, o padrão, monta sem /Info, como Merge, Split e
+-- ExtractPages sempre fizeram; o OutputModifiedPDF passa 1, porque o
+-- documento modificado continua sendo o mesmo documento (issue #27).
 --------------------------------------------------------------------------------
 FUNCTION pdf_assemble(
   p_srcs IN OUT NOCOPY pdf_source_list,
-  p_sel  IN OUT NOCOPY tpi2
+  p_sel  IN OUT NOCOPY tpi2,
+  p_info IN PLS_INTEGER DEFAULT NULL
 ) RETURN BLOB IS
   l_out      BLOB;
   l_kids     CLOB;
@@ -10564,6 +10572,7 @@ FUNCTION pdf_assemble(
   l_xobj     VARCHAR2(32767);   -- entradas /XObject das imagens desta página
   l_img_id   tpi;               -- i da imagem -> id do objeto
   l_img_n    PLS_INTEGER;
+  l_info     PLS_INTEGER;       -- id do /Info no resultado, já deslocado
 BEGIN
   DBMS_LOB.CREATETEMPORARY(l_out, TRUE);
   DBMS_LOB.CREATETEMPORARY(l_kids, TRUE);
@@ -10600,6 +10609,18 @@ BEGIN
         l_queue(l_qn) := l_oid;
       END IF;
     END LOOP;
+
+    -- o /Info pedido entra no fecho como qualquer objeto alcançado: uma data
+    -- ou um título em objeto indireto vem junto, com o id deslocado
+    IF s = p_info AND p_srcs(s).info IS NOT NULL
+       AND p_srcs(s).xref.EXISTS(p_srcs(s).info) THEN
+      l_info := p_srcs(s).info + l_shift;
+      IF NOT l_needed.EXISTS(p_srcs(s).info) THEN
+        l_needed(p_srcs(s).info) := TRUE;
+        l_qn := l_qn + 1;
+        l_queue(l_qn) := p_srcs(s).info;
+      END IF;
+    END IF;
 
     -- fecho transitivo das referências (/Parent já foi removido das páginas)
     WHILE l_qn > 0 LOOP
@@ -10822,7 +10843,9 @@ BEGIN
   END LOOP;
   pdf_app(l_out, l_buf);
 
-  pdf_app(l_out, 'trailer<</Size ' || l_size || '/Root 1 0 R>>' || CHR(10)
+  pdf_app(l_out, 'trailer<</Size ' || l_size || '/Root 1 0 R'
+               || CASE WHEN l_info IS NOT NULL THEN '/Info ' || l_info || ' 0 R' END
+               || '>>' || CHR(10)
                || 'startxref' || CHR(10) || l_xref_off || CHR(10)
                || '%%EOF' || CHR(10));
 

@@ -94,7 +94,7 @@ BEGIN DBMS_OUTPUT.PUT_LINE(PL_FPDF.co_version); END;
 | `ORA-20917` no `OutputModifiedPDF` | os carimbos de uma página passam de 32 KB de operadores | menos carimbos com desgaste na mesma página, ou `texture: false` |
 | `ORA-20918` | `position` `{"x", "y"}` negativo ou fora da página | o ponto é o centro do carimbo, em mm a partir do canto superior esquerdo |
 | O carimbo aparece num PDF em que você não o pediu | o `LoadPDF` ainda não descarta os pedidos do documento anterior ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26)) | chame `ClearPDFCache` entre um documento e outro |
-| O PDF carimbado perdeu título e autor | o `OutputModifiedPDF` ainda não copia o `/Info` ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27)) | nenhum contorno pela biblioteca por enquanto; acompanhe a issue |
+| O PDF carimbado perdeu título e autor | versão sem a correção da [issue #27](https://github.com/Maxwbh/pl_fpdf/issues/27): o `OutputModifiedPDF` não copiava o `/Info` | atualize o PL_FPDF |
 | O `VerifyStamp` deixou de conferir depois do status | o status foi aplicado depois do `StampPDF` e mudou o documento | aplique o status antes e carimbe por último |
 
 ## Extensão PIX/Boleto
