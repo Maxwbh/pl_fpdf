@@ -48,6 +48,8 @@ HU-08  homologacao APEX   CONCLUIDA
 HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
 HU-11  carimbo de status (aprovado, cancelado, rascunho)   IMPLEMENTADO no
        26ai; falta homologar no 19c; independente, pedido do mantenedor
+HU-12  marcadores de PDF carregado sobrevivem a manipulacao   PROPOSTA;
+       independente (R-04 e R-19 desejaveis antes)
 ```
 
 ---
@@ -601,9 +603,9 @@ cobre o documento **gerado**. Nas operações sobre PDF carregado —
 destino pendurado**: link ou marcador que aponta para página removida ou
 ausente do resultado é **descartado**, não deixado apontando para o nada. O
 que o copiador faz hoje com `/Annots`, `/Dest` e `/Outlines` de um PDF
-carregado é medido na referência antes de a regra virar código (issue [#22](https://github.com/Maxwbh/pl_fpdf/issues/22)); levar os
-marcadores de um PDF carregado adiante é o item "ler os marcadores" do
-backlog.
+carregado foi medido na referência (issue [#22](https://github.com/Maxwbh/pl_fpdf/issues/22)): links fora do resultado
+saem, e os marcadores não são levados. Levar os marcadores de um PDF
+carregado adiante é a [HU-12](#hu-12--marcadores-de-pdf-carregado-sobrevivem-à-manipulação).
 
 **HU-03C — paginação do sumário.** Três caminhos, e a escolha é decisão
 pendente:
@@ -661,8 +663,8 @@ Separado pelas três entregas, que saem em momentos diferentes.
 - [ ] Funciona com cabeçalho e rodapé automáticos (`SetHeaderProc`,
       `SetFooterProc`)
 
-Fora destas três, e no backlog do roadmap: destinos nomeados e a leitura dos
-marcadores de um PDF carregado.
+Fora destas três: destinos nomeados, no backlog do roadmap; os marcadores de
+um PDF carregado, na [HU-12](#hu-12--marcadores-de-pdf-carregado-sobrevivem-à-manipulação).
 
 ### Como testar
 
@@ -1668,6 +1670,117 @@ geometria (moldura, Bézier, texto curvo) e o recorte do desgaste.
   `TROUBLESHOOTING`.
 - Defeitos achados no caminho, todos registrados como issue e corrigidos na branch:
   #24, #25, #26 e #27.
+
+---
+
+## HU-12 — Marcadores de PDF carregado sobrevivem à manipulação
+
+**Estado:** proposta, não aprovada · **Iniciativa:** R-21 · **Prioridade:**
+P2 (proposta); origem: a medição da issue [#22](https://github.com/Maxwbh/pl_fpdf/issues/22), não demanda medida.
+
+**Como** quem recebe um PDF pronto (manual, contrato, relatório de outro
+sistema) e o manipula pelo banco,
+**quero** que os marcadores do arquivo continuem no painel do leitor depois de
+remover, extrair, dividir ou mesclar páginas,
+**para** que o documento manipulado continue navegável como o original, sem
+marcador que leve a página que não está mais lá.
+
+### O que já existe, e o que falta
+
+| Peça | Onde | Situação |
+|---|---|---|
+| Copiador de objetos (`pdf_assemble`) | `OutputModifiedPDF`, `MergePDFs`, `SplitPDF`, `ExtractPages` | Copia o fecho das páginas e do `/Info`; não lê o `/Outlines` |
+| Filtro de destino por página (`pdf_link_fora`) | Links (issue #22) | Decide se um `/Dest` ou `/A /GoTo` aponta para página do resultado; reaproveitável |
+| Conversão de text string | `/Info` (R-18) | Não é preciso aqui: o `/Title` do marcador é copiado byte a byte |
+| Escritor de `/Outlines` | Documento gerado (R-04, HU-03B) | Ainda não existe |
+
+Hoje os marcadores **não são levados** em nenhuma das quatro operações; o
+resultado sai sem eles, e isso está escrito na seção 14 do
+`DOCUMENTATION.md`. Não há destino pendurado: a falta é de recurso, não
+defeito.
+
+### Escopo
+
+- As quatro operações: `OutputModifiedPDF` (com `RemovePage`),
+  `ExtractPages`, `SplitPDF`, `MergePDFs`.
+- Item cujo destino é página do resultado: fica, apontando para a mesma
+  página no novo arquivo.
+- Item cujo destino ficou de fora: sai, sem quebrar a árvore dos outros.
+- Item sem destino de página (`/URI`, `/GoToR`, `/Launch`, sem ação): fica.
+
+Fora: escrever marcador novo sobre PDF carregado (isso é R-04 mais R-11),
+editar título, reordenar.
+
+### Definição técnica
+
+1. **Leitura.** Do catálogo da origem, `/Outlines` → `/First`; percorre
+   `/First` e `/Next` em profundidade, com pilha explícita (sem recursão) e
+   conjunto de visitados: PDF malformado com ciclo não pode travar a sessão.
+   Limite de itens e de profundidade, com erro próprio ao estourar.
+2. **Destino.** O mesmo critério do `pdf_link_fora`: `/Dest` ou `/A /GoTo
+   /D`; matriz cuja primeira referência é uma página selecionada → fica;
+   página fora → sai. Destino por nome: decisão pendente 2.
+3. **Reescrita, não cópia.** Os objetos de marcador são **escritos de novo**,
+   não copiados: `/Parent`, `/Prev`, `/Next`, `/First`, `/Last` e `/Count`
+   mudam quando um irmão sai. Do original se copiam `/Title` (bytes como
+   estão), `/C`, `/F` e a ação ou o destino, com a referência de página
+   trocada pelo número novo. O sinal do `/Count` (aberto ou fechado) segue o
+   do original; o valor é recontado.
+4. **Item que sai e tem filhos.** Decisão pendente 1.
+5. **Catálogo.** Ganha `/Outlines` só se sobrou ao menos um item; o
+   `/PageMode /UseOutlines` da origem vai junto nesse caso, e só nele.
+6. **Mesclar.** Decisão pendente 3. **Dividir.** Cada parte leva a
+   árvore filtrada pelas próprias páginas.
+7. **Referência primeiro.** A regra entra antes na `pdfmerge_reference`, com o
+   `get_toc` do MuPDF como leitor independente no `validate.py`; o PL/SQL
+   repete o que a referência mede.
+
+**Relação com outras iniciativas.** R-04 escreve marcadores no documento
+**gerado**; esta história leva adiante os de um documento **carregado**. Uma
+não bloqueia a outra; se R-04 vier antes, o escritor da árvore é o mesmo.
+R-19 (issues #16 a #18) é desejável antes: o item de marcador traz
+dicionário aninhado em `/A`, o caso em que a leitura de chave homônima
+falha hoje.
+
+### Decisões pendentes
+
+1. **Item que sai, mas tem filho que fica:** manter o item como grupo sem
+   destino (proposta: o leitor mostra o título, o clique não faz nada), ou
+   promover os filhos ao nível dele.
+2. **Destino por nome no marcador:** resolver pelo `/Dests` ou pelo
+   `/Names /Dests` da origem e gravar como matriz de página (proposta), ou
+   tirar o item, como já se faz com o link por nome.
+3. **Mesclar:** um grupo de primeiro nível por documento, com título do
+   `/Title` da origem ou "Documento N" (proposta), ou concatenar as árvores
+   no mesmo nível.
+4. **Versão:** 3.8.x, junto com a manipulação avançada (proposta).
+
+### Critério de aceite
+
+- [ ] Nas quatro operações, todo marcador do resultado aponta para página do
+      resultado, e todo marcador da origem cujo destino ficou está lá, com o
+      mesmo título e a mesma ordem
+- [ ] `/Count` e os encadeamentos conferem em todos os níveis (o `get_toc`
+      do MuPDF lê a mesma árvore que a referência escreve)
+- [ ] Origem sem marcadores: nada de `/Outlines` no resultado
+- [ ] Ciclo em `/Next` ou `/First`: erro próprio, sem laço infinito
+- [ ] Título acentuado (UTF-16BE e PDFDocEncoding) sai byte a byte igual
+- [ ] Suíte completa passa no 19c e no 26ai
+
+### Cenários de teste
+
+1. Três níveis, `RemovePage` de uma página com marcador de primeiro nível:
+   o item sai, os irmãos se religam.
+2. `ExtractPages` de um intervalo: só os itens do intervalo, na ordem.
+3. `SplitPDF` em duas partes: cada parte com a sua subárvore.
+4. `MergePDFs` de dois arquivos com marcadores e um sem: decisão 3.
+5. Item pai removido, filho mantido: decisão 1.
+6. Marcador com destino por nome: decisão 2.
+7. Marcador `/URI`: fica.
+8. PDF montado à mão com ciclo em `/Next`: erro, sem travar.
+
+**Estimativa:** média; 3 a 4 dias com a referência, mais o que as decisões
+1 e 3 pedirem.
 
 ---
 
