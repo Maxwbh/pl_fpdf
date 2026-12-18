@@ -400,6 +400,46 @@ O que a biblioteca **não** faz, para você não descobrir tarde:
 
 ---
 
+## Como é testado
+
+O PDF é gerado num ambiente e conferido em outro. O
+[`dev/scripts/run_tests.py`](dev/scripts/run_tests.py) instala os packages no
+banco, roda a suíte PL/SQL e traz cada PDF gerado para fora do Oracle, onde ele
+é aberto por leitores que não compartilham uma linha de código com o PL_FPDF.
+Um teste que olhasse o PDF só pelo próprio package poderia concordar com o
+próprio erro; aqui, se o banco escreve errado, o leitor externo lê errado e o
+teste falha.
+
+| Quem confere | O quê |
+|---|---|
+| [MuPDF](https://mupdf.com/) (`pymupdf`) | abre o arquivo sem aviso; confere páginas, texto extraído, caixas, rotação e metadados; com senha, a certa abre, a errada não, e o texto não aparece em claro nos bytes |
+| [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | lê o QR Code e os códigos de barras na página renderizada e compara com o conteúdo enviado |
+| `qpdf --check` | a estrutura do PDF que recebeu o carimbo de integridade |
+| Referências em Python (`dev/scripts/*_reference`) | o mesmo algoritmo, escrito à parte (carimbo, xref, mescla, cifra, DEFLATE): o banco tem de produzir os mesmos bytes, ou a mesma recusa |
+| Exemplos da documentação | cada bloco PL/SQL executável dos guias roda no banco: o exemplo publicado é um exemplo que funciona |
+
+O sentido inverso também é testado: PDFs montados por outros programas — o
+MuPDF cifrando com RC4 e AES, a referência gerando árvore de páginas aninhada e
+xref em stream — entram no banco, e o PL_FPDF tem de lê-los, decifrá-los e
+manipulá-los.
+
+**Dois bancos, a mesma rodada.** A suíte roda inteira no Oracle 19c
+(Autonomous Database) e no 26ai. Em dezembro de 2026, na branch de
+desenvolvimento, os dois terminaram sem falha: 492 verificações da suíte
+PL/SQL, 41 PDFs gerados no banco e conferidos pelos leitores externos, e 111
+cenários do carimbo iguais byte a byte à referência.
+
+```
+pip install -r dev/scripts/requirements.txt
+python dev/scripts/run_tests.py --user MEU_USUARIO --dsn meu_banco --full
+```
+
+Para o Autonomous Database, aponte `TNS_ADMIN` (ou `--wallet`) para o
+diretório do `tnsnames.ora`. As opções do runner e o que cada verificação do
+CI pega estão em [docs/MANUTENCAO.md](docs/MANUTENCAO.md).
+
+---
+
 ## Documentação
 
 **Para quem usa a biblioteca** — falam só de gerar e manipular PDF:

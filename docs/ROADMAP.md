@@ -44,8 +44,8 @@ TrueType de fato embutida, `ImageFromBlob` e o funcionamento no **Oracle
 **Pronto para a próxima versão, ainda sem release** (branch `melhorias`): o
 carimbo de integridade (R-07), homologado no 19c e no 26ai; a correção do
 `/Info` com acento (R-18, issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)); e a homologação dos exemplos de APEX
-no APEX 24.2, com ORDS 24.4 e 19c ADB (R-06). Implementado, mas ainda sem a
-homologação no 19c: o carimbo de status (R-20). O que já entrou está na seção "Não lançado" do
+no APEX 24.2, com ORDS 24.4 e 19c ADB (R-06); e o carimbo de status (R-20),
+homologado no 19c e no 26ai. O que já entrou está na seção "Não lançado" do
 `CHANGELOG.md`.
 
 **Declarado × comprovado.** Uma API existir na spec não quer dizer que ela
@@ -115,7 +115,7 @@ desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
 | R-15 | Conformidade com o PDF 2.0 | `SetPDFVersion('2.0')` existe, mas mudar o cabeçalho não é conformidade | P3 | Alta | — | Proposto | — |
 | R-16 | ZUGFeRD / Factur-X | Documento fiscal híbrido europeu | Backlog | Alta | R-12, R-09 | Proposto | — |
 | R-17 | Preparação para assinatura externa | Deixar o PDF pronto para um componente externo assinar, sem certificado nem chave aqui | — | Média | R-07 | Em análise: decisão do mantenedor | — |
-| R-20 | Carimbo de status (Aprovado, Cancelado, Rascunho) | O estado do documento visível em quem abre ou imprime; hoje há só a marca d'água, sem moldura e com ângulo em múltiplos de 45°; pedido do mantenedor, não medido | P2 | Média | — | Implementado na branch, sem release; testado no 26ai, falta homologar no 19c | [HU-11](HISTORIAS.md#hu-11--carimbo-de-status-aprovado-cancelado-rascunho) |
+| R-20 | Carimbo de status (Aprovado, Cancelado, Rascunho) | O estado do documento visível em quem abre ou imprime; hoje há só a marca d'água, sem moldura e com ângulo em múltiplos de 45°; pedido do mantenedor, não medido | P2 | Média | — | Implementado e homologado no 19c e no 26ai, na branch, sem release | [HU-11](HISTORIAS.md#hu-11--carimbo-de-status-aprovado-cancelado-rascunho) |
 | R-21 | Marcadores de PDF carregado sobrevivem à manipulação | Hoje `OutputModifiedPDF`, `MergePDFs`, `SplitPDF` e `ExtractPages` saem sem marcadores; achado na medição da issue #22, não medido como demanda | P2 | Média | — (R-04 desejável) | Aprovado, não implementado; versão 3.8.x (decidido) | [HU-12](HISTORIAS.md#hu-12--marcadores-de-pdf-carregado-sobrevivem-à-manipulação) |
 
 ### Correções
@@ -214,7 +214,7 @@ dia. Uma versão pode ser dividida se o esforço pedir.
 
 | Versão | Objetivo | Itens | Estado |
 |--------|----------|-------|--------|
-| 3.5.x | Produtividade e integridade na geração de documentos | R-07, R-18 e R-06 (prontos); R-20 (implementado, falta o 19c); R-03, R-04, R-01, R-02 | Proposto |
+| 3.5.x | Produtividade e integridade na geração de documentos | R-07, R-18 e R-06 (prontos); R-20 (pronto); R-03, R-04, R-01, R-02 | Proposto |
 | 3.6.x | Preparação para assinatura externa | R-17, se aprovada | Em análise |
 | 3.7.x | Documentos interativos | R-08 | Proposto |
 | 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11, R-21 (decidido) | Proposto |
@@ -226,7 +226,7 @@ podem sair em versões menores (3.5.0, 3.5.1…) em vez de esperar as cinco:
 | Ordem | Iniciativa | Por quê |
 |------:|-----------|---------|
 | — | R-07 — Carimbo, R-18 — `/Info`, R-06 — APEX | Prontos na branch; saem na primeira 3.5 |
-| — | R-20 — Carimbo de status | Implementado na branch; versão 3.5.x (decidido); sai na primeira 3.5 depois de homologado no 19c |
+| — | R-20 — Carimbo de status | Implementado e homologado no 19c e no 26ai; versão 3.5.x (decidido); sai na primeira 3.5 |
 | 1 | R-03 — Link interno | Corrige uma promessa que a spec faz e hoje recusa |
 | 2 | R-04 — Marcadores | Reaproveita o `/Dest` do R-03 |
 | 3 | R-01 — Tabelas | Maior impacto em relatório |
@@ -366,7 +366,7 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06; R-20 depois do 19c), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
+| Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06 e R-20), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 
 ---
 

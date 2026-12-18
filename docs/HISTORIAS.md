@@ -46,8 +46,8 @@ HU-06  carimbo de integridade   IMPLEMENTADO, homologado no 19c e no 26ai;
 HU-07  tabela com paginacao automatica; independente
 HU-08  homologacao APEX   CONCLUIDA
 HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
-HU-11  carimbo de status (aprovado, cancelado, rascunho)   IMPLEMENTADO no
-       26ai; falta homologar no 19c; independente, pedido do mantenedor
+HU-11  carimbo de status (aprovado, cancelado, rascunho)   IMPLEMENTADO,
+       homologado no 19c e no 26ai; independente, pedido do mantenedor
 HU-12  marcadores de PDF carregado sobrevivem a manipulacao   APROVADA, 3.8.x;
        independente (R-04 desejavel antes)
 ```
@@ -1481,7 +1481,9 @@ instância de verdade,
 ## HU-11 — Carimbo de status: Aprovado, Cancelado, Rascunho
 
 **Estado:** **implementada** na branch de desenvolvimento, sem release;
-testada no Oracle 26ai (Oracle Free); falta homologar no 19c. API e decisões
+homologada no Oracle 26ai (Oracle Free) e no 19c (Autonomous Database,
+rodada do mantenedor em 18/12/2026: suíte completa do `run_tests.py`, sem
+falha). API e decisões
 aprovadas pelo mantenedor; versão 3.5.x (decidido), `@since 3.5.0` na
 spec · **Iniciativa:** R-20 · **Prioridade:** P2
 (proposta); pedido do mantenedor, não medido.
@@ -1639,7 +1641,7 @@ Cores dos predefinidos: verde `1E7B34` (aprovado, pago), vermelho `C62828`
       conferidos no PDF lido pelo MuPDF, com e sem rotação de página
 - [x] Status antes do `StampPDF`: `VerifyStamp` responde `OK`
 - [x] Exemplo executável no guia, em pt-BR e em inglês
-- [ ] Homologado no Oracle 19c
+- [x] Homologado no Oracle 19c: `run_tests.py --full` no Autonomous Database
 
 ### Cenários de teste essenciais
 
@@ -1812,3 +1814,7 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#26](https://github.com/Maxwbh/pl_fpdf/issues/26) | `LoadPDF` não descarta os pedidos pendentes do PDF anterior | **corrigido** na branch, sem release; teste em `test_saida_modificada.sql`; registrado no `MIGRATION.md` | HU-11 |
 | [#27](https://github.com/Maxwbh/pl_fpdf/issues/27) | `OutputModifiedPDF` descarta o `/Info` do documento carregado | **corrigido** na branch, sem release; testes em `test_saida_modificada.sql` e `test_mesclar_dividir.sql`; Split e Extract levam o da origem, Merge o do primeiro | HU-11 |
 | [#28](https://github.com/Maxwbh/pl_fpdf/issues/28) | `GetPageInfo` e `RotatePage` não seguem a árvore de páginas nem a herança de `/Rotate`; `GetPageInfo` antes do `OutputModifiedPDF` desgira a página | **corrigido** na branch, sem release: a tabela de páginas vem do `pdf_walk_pages`; amostras `rotacao_herdada` e `arvore_aninhada` do `run_tests.py`; registrado no `MIGRATION.md` | #16 |
+
+As correções acima que mexem no package (#16, #17, #18, #19, #22, #24, #25,
+#26, #27 e #28) passaram no Oracle 19c (Autonomous Database) e no 26ai: no 19c,
+`run_tests.py --full` na rodada do mantenedor de 18/12/2026, sem falha.

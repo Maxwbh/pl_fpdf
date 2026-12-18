@@ -400,6 +400,46 @@ What the library does **not** do, so you do not find out late:
 
 ---
 
+## How it is tested
+
+The PDF is generated in one environment and checked in another.
+[`dev/scripts/run_tests.py`](dev/scripts/run_tests.py) installs the packages
+in the database, runs the PL/SQL suite and takes every generated PDF out of
+Oracle, where it is opened by readers that share no code with PL_FPDF. A test
+that looked at the PDF only through the package itself could agree with its
+own mistake; here, if the database writes it wrong, the external reader reads
+it wrong and the test fails.
+
+| Who checks | What |
+|---|---|
+| [MuPDF](https://mupdf.com/) (`pymupdf`) | opens the file without warnings; checks pages, extracted text, boxes, rotation and metadata; with a password, the right one opens, the wrong one does not, and the text is not readable in the raw bytes |
+| [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | reads the QR Code and barcodes on the rendered page and compares them with the content sent |
+| `qpdf --check` | the structure of the PDF that received the integrity stamp |
+| Python references (`dev/scripts/*_reference`) | the same algorithm, written separately (stamp, xref, merge, encryption, DEFLATE): the database must produce the same bytes, or the same refusal |
+| Documentation examples | every runnable PL/SQL block in the guides runs in the database: a published example is an example that works |
+
+The other direction is tested too: PDFs built by other programs — MuPDF
+encrypting with RC4 and AES, the reference building nested page trees and
+cross-reference streams — go into the database, and PL_FPDF must read,
+decrypt and manipulate them.
+
+**Two databases, the same run.** The whole suite runs on Oracle 19c
+(Autonomous Database) and on 26ai. In December 2026, on the development
+branch, both finished without failures: 492 checks in the PL/SQL suite, 41
+PDFs generated in the database and checked by the external readers, and 111
+stamp scenarios byte-for-byte identical to the reference.
+
+```
+pip install -r dev/scripts/requirements.txt
+python dev/scripts/run_tests.py --user MY_USER --dsn my_database --full
+```
+
+For Autonomous Database, point `TNS_ADMIN` (or `--wallet`) at the directory
+holding `tnsnames.ora`. The runner options and what each CI check catches are
+in [docs/MANUTENCAO.md](docs/MANUTENCAO.md) (Portuguese).
+
+---
+
 ## Documentation
 
 **For people using the library** — these cover only generating and manipulating PDFs:

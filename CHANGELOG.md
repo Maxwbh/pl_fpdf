@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Erros na faixa `ORA-20910` a `ORA-20918`
 - Exemplo `examples/carimbo_status.sql`: pedido aprovado, minuta em rascunho, laudo conferido e nota cancelada depois de emitida
 
-> Homologado no Oracle 19c e no 26ai: saída idêntica byte a byte à da referência em Python em 111 cenários.
+> Homologado no Oracle 19c (Autonomous Database) e no 26ai com a suíte completa do `run_tests.py`: o carimbo de integridade, com saída idêntica byte a byte à da referência em Python em 111 cenários; o carimbo de status; e as correções abaixo.
 
 ### Corrigido
 - Título, autor, assunto, palavras-chave e criador com acento iam para o `/Info` no charset do banco: o leitor mostrava `Ã³` no lugar de `ó`, e cada acento deslocava em um byte a xref, a ponto de o `StampPDF` recusar o próprio PDF. Texto com caractere fora do ASCII sai em UTF-16BE com BOM; texto só ASCII não muda ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19))
