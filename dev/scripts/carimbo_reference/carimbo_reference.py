@@ -90,6 +90,19 @@ def erro(codigo, msg):
     raise ErroCarimbo(codigo, msg)
 
 
+# O que a LEITURA de um PDF ruim levanta: o erro do leitor de xref, e o que um
+# byte inesperado provoca no meio da análise (número que não converte, índice
+# fora da lista, chave ausente, fluxo que não descomprime, árvore que não
+# termina). É isto, e só isto, que vira -20903, INVALID_PDF ou STAMP_MODIFIED.
+# Antes era `except Exception`, e uma dependência ausente no ambiente (o
+# matplotlib que o font_reference importa) saía como "PDF malformado": a
+# homologação mandava investigar o PDF errado (issue #23). Erro de ambiente
+# (ImportError, OSError) sobe como é.
+FALHAS_DE_LEITURA = (X.ErroXref, ValueError, IndexError, KeyError, TypeError,
+                     AttributeError, zlib.error, decimal.InvalidOperation,
+                     OverflowError, RecursionError)
+
+
 # ─────────────────────── vetores para o autoteste em PL/SQL ───────────────────
 VETORES_SHA256 = [
     (b'', 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'),
@@ -340,13 +353,13 @@ class Doc(object):
         # com /Encrypt direto esse é o /Filter /Standard da cifra.
         try:
             trailers = [t for _, _, t, _ in cadeia(dados)]
-        except Exception as e:                                      # noqa: BLE001
+        except FALHAS_DE_LEITURA as e:
             erro(-20903, 'PDF malformado: %s' % e)
         if any(valor(t, b'Encrypt') is not None for t in trailers):
             erro(-20904, 'PDF cifrado')
         try:
             self.idx = X.indexar(dados)
-        except Exception as e:                                      # noqa: BLE001
+        except FALHAS_DE_LEITURA as e:
             erro(-20903, 'PDF malformado: %s' % e)
         self.ultima = X.inteiros(dados[dados.rfind(b'startxref') + 9:][:40])[0]
         self.trailer = self._trailer()
@@ -454,7 +467,7 @@ def numero(doc, v):
     t = doc.resolve(v).strip()
     try:
         return dec(t.decode('ascii'))
-    except Exception:                                              # noqa: BLE001
+    except FALHAS_DE_LEITURA:
         erro(-20903, 'número inválido: %r' % t[:40])
 
 
@@ -584,7 +597,7 @@ def _conteudo(doc, oids):
         dic, dados = fluxo(doc, oid)
         try:
             out += decodifica(dic, dados) + b'\n'
-        except Exception:                                          # noqa: BLE001
+        except FALHAS_DE_LEITURA:
             erro(-20906, 'fluxo de conteúdo %d com filtro não suportado' % oid)
     return out
 
@@ -1382,7 +1395,7 @@ def stamp_pdf(pdf, options=None, key=None):
         assinado = tem_assinatura(doc)
     except ErroCarimbo:
         raise
-    except Exception as e:                                         # noqa: BLE001
+    except FALHAS_DE_LEITURA as e:
         erro(-20903, 'estrutura do PDF inválida: %s' % e)
     if assinado:
         erro(-20904, 'PDF assinado digitalmente')
@@ -1401,7 +1414,7 @@ def stamp_pdf(pdf, options=None, key=None):
         rev = revisao(doc, o, nivel, hsh, m, data)
     except ErroCarimbo:
         raise
-    except Exception as e:                                         # noqa: BLE001
+    except FALHAS_DE_LEITURA as e:
         # estrutura que a leitura não esperava: recusa explícita, nunca saída
         erro(-20903, 'estrutura do PDF inválida: %s' % e)
     final = pdf + rev
@@ -1574,7 +1587,7 @@ def verify_stamp(pdf, key=None, require=None):
                 break
     except ErroCarimbo:
         return fim('INVALID_PDF')
-    except Exception:                                              # noqa: BLE001
+    except FALHAS_DE_LEITURA:
         return fim('INVALID_PDF')
     if achado is None:
         # Sem carimbo na cadeia, mas com bytes depois da última revisão
@@ -1589,13 +1602,13 @@ def verify_stamp(pdf, key=None, require=None):
     try:
         dic = entradas(d_rev.obj(ref(v)))
         ver = int(valor(dic, b'V'))
-    except Exception:                                              # noqa: BLE001
+    except FALHAS_DE_LEITURA:
         return fim('INVALID_STAMP')
     if ver not in FORMATOS:
         return fim('UNSUPPORTED_FORMAT', format_version=ver)
     try:
         nivel, tam, hsh, data, p, m_decl = dicionario_do_carimbo(dic, ver)
-    except Exception:                                              # noqa: BLE001
+    except FALHAS_DE_LEITURA:
         return fim('INVALID_STAMP')
     base = {'format_version': ver, 'level': nivel,
             'algorithm': 'HMAC-SHA256' if nivel == 'B' else 'SHA-256',
@@ -1627,7 +1640,7 @@ def verify_stamp(pdf, key=None, require=None):
     # 7. reconstrução, comparada só na extensão da revisão do carimbo
     try:
         rev = revisao(Doc(original), opcoes_de_params(p), nivel, hsh, m_decl, data)
-    except Exception:                                              # noqa: BLE001
+    except FALHAS_DE_LEITURA:
         return fim('STAMP_MODIFIED', **base)
     if pdf[tam:tam + len(rev)] != rev:
         return fim('STAMP_MODIFIED', **base)

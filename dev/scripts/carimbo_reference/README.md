@@ -54,7 +54,7 @@ conferida contra os vetores `VETORES_SHA256` e `VETORES_HMAC` daqui.
 python dev/scripts/carimbo_reference/validate.py
 ```
 
-249 verificações, em quatro camadas:
+252 verificações, em quatro camadas:
 
 1. **Vetores oficiais**:
    - SHA-256 do FIPS 180-4: vazio, `abc`, 448 bits e um milhão de `a`;
@@ -75,7 +75,7 @@ python dev/scripts/carimbo_reference/validate.py
    - o limite do nível A, deixado explícito: quem recalcula o hash e reescreve
      o dicionário passa, que é o que o nível A promete;
    - cada recusa de `stamp_pdf`, inclusive o arquivo um byte acima do limite.
-4. **Os ajustes das homologações e os níveis visuais (CT-01 a CT-12)**. Rodados contra o código
+4. **Os ajustes das homologações e os níveis visuais (CT-01 a CT-13)**. Rodados contra o código
    anterior a cada ajuste, todos falham, menos o CT-03, que passava por
    acaso e fica como guarda da leitura pela cadeia:
    - números fracionários (8.125, 20.555) emitidos e verificados;
@@ -96,10 +96,26 @@ python dev/scripts/carimbo_reference/validate.py
      e `/Encrypt` direto no trailer, recusado com -20904;
    - conteúdo em `[/ASCIIHexDecode /FlateDecode]`, como o próprio PL_FPDF
      grava uma página comprimida; filtro fora da lista e parâmetro numa cadeia
-     recusados.
+     recusados;
+   - dependência ausente (CT-13): sem o `font_reference`, `stamp_pdf` e
+     `verify_stamp` deixam subir o `ModuleNotFoundError`, em vez de responder
+     -20903 ou `STAMP_MODIFIED` ([#23](https://github.com/Maxwbh/pl_fpdf/issues/23)).
 
-Dependências: `pymupdf`, `zxing-cpp`, `pillow` e os executáveis `qpdf` e
-`openssl`.
+Dependências:
+
+| O quê | Para quê | Como instalar |
+|---|---|---|
+| `pymupdf` | abrir, extrair texto e renderizar | `pip install pymupdf` |
+| `zxing-cpp` | ler o QR | `pip install zxing-cpp` |
+| `pillow`, `numpy` | a imagem da página para o zxing | `pip install pillow numpy` |
+| `matplotlib` | larguras das fontes core, pelo `font_reference` | `pip install matplotlib` |
+| `reportlab` | tabela WinAnsi, pelo `font_reference` | `pip install reportlab` |
+| `qpdf`, `openssl` | estrutura do arquivo e o `/MAC` conferido por fora | `apt-get install qpdf openssl` |
+
+O `validate.py` confere a lista antes de começar e, se faltar alguma, para
+com o nome dela e o comando de instalação. Dentro da referência, só a falha de
+leitura do PDF vira -20903 (`FALHAS_DE_LEITURA`); erro de ambiente sobe como
+é.
 
 ## Amostras para a homologação cruzada
 

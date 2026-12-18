@@ -18,12 +18,41 @@ Os cenários seguem os critérios CA-01 a CA-08 da HU-06.
 Uso:  python dev/scripts/carimbo_reference/validate.py
 """
 import hashlib
+import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import warnings
+
+# Módulos e executáveis de que a validação depende, e de onde vem cada um. A
+# falta de qualquer um é dita aqui, pelo nome, antes de começar: até a issue
+# #23 o matplotlib ausente aparecia como "ORA-20903 PDF malformado" no meio
+# dos cenários.
+DEPENDENCIAS = [('pymupdf', 'pip install pymupdf'),
+                ('zxingcpp', 'pip install zxing-cpp'),
+                ('PIL', 'pip install pillow'),
+                ('numpy', 'pip install numpy'),
+                ('matplotlib', 'pip install matplotlib (larguras das fontes core)'),
+                ('reportlab', 'pip install reportlab (tabela WinAnsi)')]
+EXECUTAVEIS = [('qpdf', 'apt-get install qpdf'),
+               ('openssl', 'apt-get install openssl')]
+
+
+def dependencias_ausentes():
+    """[(nome, como instalar)] do que falta no ambiente."""
+    faltam = [(m, c) for m, c in DEPENDENCIAS if importlib.util.find_spec(m) is None]
+    faltam += [(e, c) for e, c in EXECUTAVEIS if shutil.which(e) is None]
+    return faltam
+
+
+if __name__ == '__main__' and dependencias_ausentes():
+    print('Dependência ausente — a validação não roda sem:')
+    for nome, como in dependencias_ausentes():
+        print('  %-11s %s' % (nome, como))
+    sys.exit(2)
 
 warnings.filterwarnings('ignore')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -839,6 +868,38 @@ def ct12():
           'show_full_hash false explícito: hash abreviado')
 
 
+def ct13():
+    print('CT-13 — dependência ausente não vira PDF malformado (issue #23)')
+    orig = pdf_classico()
+    op = {'appearance': {'layout': 'complete'}, 'date': DATA}
+    carimbado, _ = C.stamp_pdf(orig, op, CHAVE)
+    tabs = dict(C._TABS)
+    salvo = sys.modules.get('font_reference')
+    C._TABS.clear()
+    sys.modules['font_reference'] = None        # o import passa a falhar
+    try:
+        for rotulo, chamada in (
+                ('stamp_pdf', lambda: C.stamp_pdf(orig, op, CHAVE)),
+                ('verify_stamp', lambda: C.verify_stamp(carimbado, CHAVE))):
+            try:
+                r = chamada()
+                veio = 'devolveu %r' % (r[1] if isinstance(r, tuple) else r.get('reason'),)
+            except ModuleNotFoundError:
+                veio = 'ModuleNotFoundError'
+            except C.ErroCarimbo as e:
+                veio = 'ErroCarimbo %d' % e.codigo
+            check(veio == 'ModuleNotFoundError',
+                  '%s sem o font_reference: a falta do módulo sobe como é (%s)' % (rotulo, veio))
+    finally:
+        if salvo is None:
+            del sys.modules['font_reference']
+        else:
+            sys.modules['font_reference'] = salvo
+        C._TABS.update(tabs)
+    check(C.verify_stamp(carimbado, CHAVE)['reason'] == 'OK',
+          'com o módulo de volta, o mesmo carimbado confere')
+
+
 def V_pagina(conteudo, extra):
     return pagina_unica(conteudo, extra=extra)
 
@@ -846,7 +907,7 @@ def V_pagina(conteudo, extra):
 def main():
     vetores()
     ca01(); ca02(); ca03(); ca04(); ca05(); ca06(); ca07(); ca08()
-    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09(); ct10(); ct11(); ct12()
+    ct01(); ct02(); ct03(); ct04(); ct05(); ct06(); ct07(); ct08(); ct09(); ct10(); ct11(); ct12(); ct13()
     print()
     if FALHAS:
         print('%d falha(s)' % len(FALHAS))
