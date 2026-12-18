@@ -3267,7 +3267,7 @@ END IF;
 
 ### LoadPDF
 
-Loads an existing PDF into session memory for reading and modification. An encrypted PDF is refused (-20867): decrypt it first with DecryptPDF. It is the starting point of the whole manipulation flow, which ends at OutputModifiedPDF.
+Loads an existing PDF into session memory for reading and modification. An encrypted PDF is refused (-20867): decrypt it first with DecryptPDF. It is the starting point of the whole manipulation flow, which ends at OutputModifiedPDF. Loading discards whatever was requested on the previous PDF and not yet output (watermark, overlay, status stamp, removed and rotated pages).
 
 *Since version 3.0.0*
 

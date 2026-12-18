@@ -3966,6 +3966,76 @@ BEGIN
   END;
 
   --------------------------------------------------------------------------------
+  -- LoadPDF descarta o que foi pedido sobre o PDF anterior (issue #26). Antes,
+  -- o documento B saía com a marca d'água e as remoções pedidas sobre o A.
+  --------------------------------------------------------------------------------
+  caso('LoadPDF - descarta os pedidos do PDF anterior');
+  DECLARE
+    l_b     BLOB;
+    l_saida BLOB;
+  BEGIN
+    PL_FPDF.Init('P', 'mm', 'A4');
+    PL_FPDF.SetFont('Arial', '', 12);
+    PL_FPDF.AddPage();
+    PL_FPDF.Cell(0, 10, 'B1');
+    PL_FPDF.AddPage();
+    PL_FPDF.Cell(0, 10, 'B2');
+    l_b := PL_FPDF.OutputBlob();
+    PL_FPDF.Reset();
+
+    -- tudo pedido sobre o A, e nada gerado
+    PL_FPDF.ClearPDFCache();
+    PL_FPDF.LoadPDF(l_pdf);
+    PL_FPDF.AddWatermark('MARCA DO A', 0.3, 45, '1');
+    PL_FPDF.OverlayText(1, 'OVERLAY DO A', 20, 20);
+    PL_FPDF.AddStatusStamp('CANCELADO');
+    PL_FPDF.RemovePage(2);
+    PL_FPDF.RotatePage(1, 90);
+
+    PL_FPDF.LoadPDF(l_b);
+    IF PL_FPDF.IsPDFModified() THEN
+      falhou('o B chegou marcado como modificado');
+    ELSIF PL_FPDF.GetActivePageCount() <> 2 THEN
+      falhou('o B tem ' || PL_FPDF.GetActivePageCount()
+             || ' páginas ativas; esperava 2');
+    ELSIF PL_FPDF.GetWatermarks().get_size() <> 0 THEN
+      falhou('a marca d''água do A continua pendente');
+    ELSE
+      passou('o B começa sem pedido nenhum');
+    END IF;
+
+    BEGIN
+      l_saida := PL_FPDF.OutputModifiedPDF();
+      falhou('o B sem pedido nenhum foi gerado; esperava -20819');
+    EXCEPTION
+      WHEN OTHERS THEN
+        IF SQLCODE = -20819 THEN
+          passou('OutputModifiedPDF do B recusado com -20819');
+        ELSE
+          falhou('esperava -20819 e veio ' || SQLCODE || ' - ' || SQLERRM);
+        END IF;
+    END;
+
+    -- e o que se pede sobre o B sai só no B
+    PL_FPDF.AddWatermark('MARCA DO B', 0.3, 45, 'ALL');
+    l_saida := PL_FPDF.OutputModifiedPDF();
+    IF DBMS_LOB.INSTR(l_saida, UTL_RAW.CAST_TO_RAW('MARCA DO A'), 1, 1) > 0
+       OR DBMS_LOB.INSTR(l_saida, UTL_RAW.CAST_TO_RAW('OVERLAY DO A'), 1, 1) > 0
+       OR DBMS_LOB.INSTR(l_saida, UTL_RAW.CAST_TO_RAW('CANCELADO'), 1, 1) > 0
+       OR DBMS_LOB.INSTR(l_saida, UTL_RAW.CAST_TO_RAW('/Rotate 90'), 1, 1) > 0 THEN
+      falhou('a saída do B leva algo pedido sobre o A');
+    ELSIF DBMS_LOB.INSTR(l_saida, UTL_RAW.CAST_TO_RAW('(MARCA DO B) Tj'), 1, 1) = 0 THEN
+      falhou('a marca d''água do B não saiu');
+    ELSE
+      passou('a saída do B leva só a marca do B');
+    END IF;
+    PL_FPDF.ClearPDFCache();
+  EXCEPTION
+    WHEN OTHERS THEN
+      falhou('Erro: ' || SQLERRM);
+  END;
+
+  --------------------------------------------------------------------------------
   -- TEST 5: OutputModifiedPDF with combined modifications
   --------------------------------------------------------------------------------
   caso('OutputModifiedPDF - Combined modifications');

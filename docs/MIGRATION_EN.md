@@ -18,6 +18,43 @@ The public surface counts come from comparing each tag's `.pks`, name by name:
 
 ---
 
+## 3.4 → next version (unreleased)
+
+What is already on the development branch and changes for someone using
+3.4.0. Nothing stops compiling.
+
+### Changes the result
+
+- **`LoadPDF` discards the previous PDF's requests**
+  ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26)). Watermark, overlay,
+  status stamp, `RemovePage` and `RotatePage` requested on one document and
+  not yet output are dropped when another one is loaded, and the modified flag
+  goes back to false. Before, the next document came out with them. If your
+  code made the requests **before** `LoadPDF` — which only worked by accident
+  —, move the calls after it; `OutputModifiedPDF` on a document with no
+  request raises `ORA-20819`.
+- **Metadata in a manipulated PDF**
+  ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27)). `OutputModifiedPDF`
+  and `ExtractPages` keep the source's title, author, subject and dates, and
+  so does each part from `SplitPDF`; `MergePDFs` carries the first document's
+  in the list. Before, all four came out with no metadata.
+- **Accented metadata**
+  ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19)). Title, author and the
+  like with a non-ASCII character are written in UTF-16BE and show correctly
+  in the viewer; ASCII-only text does not change.
+- **Watermark position outside Letter**
+  ([#25](https://github.com/Maxwbh/pl_fpdf/issues/25)). Every page was read
+  as Letter; on an A4 page the watermark came out off-centre. Now it sits at
+  the centre of the actual page.
+
+### New
+
+Integrity stamp (`StampPDF`, `GetStampInfo`, `VerifyStamp`) and status stamp
+(`StatusStamp`, `AddStatusStamp`): see the
+[guide](DOCUMENTATION_EN.md), sections 16 and 17.
+
+---
+
 ## 3.3 → 3.4
 
 ### No longer compiles, or raises an error

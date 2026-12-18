@@ -133,16 +133,16 @@ homologation on a real APEX instance is manual (HU-08).
 | `GetPDFInfo` | `test_leitura_pdf` | — | — |
 | `RotatePage` | `test_core`, `test_leitura_paginas`, `test_manipulacao_completa`, `test_paginas_girar_remover`, `test_saida_modificada`, `test_status_stamp` | `test_leitura_paginas` | `status` |
 | `RemovePage` | `test_core`, `test_manipulacao_completa`, `test_paginas_girar_remover`, `test_saida_modificada` | `test_paginas_girar_remover` | — |
-| `GetActivePageCount` | `test_paginas_girar_remover` | `test_paginas_girar_remover` | — |
+| `GetActivePageCount` | `test_paginas_girar_remover`, `test_saida_modificada` | `test_paginas_girar_remover` | — |
 | `IsPageRemoved` | `test_manipulacao_completa`, `test_paginas_girar_remover` | — | — |
-| `IsPDFModified` | `test_marca_dagua`, `test_paginas_girar_remover`, `test_status_stamp` | — | — |
+| `IsPDFModified` | `test_marca_dagua`, `test_paginas_girar_remover`, `test_saida_modificada`, `test_status_stamp` | — | — |
 | `AddWatermark` | `test_manipulacao_completa`, `test_marca_dagua`, `test_regressoes_revisao`, `test_saida_modificada`, `test_status_stamp` | `test_marca_dagua` | `marca_dagua` |
-| `GetWatermarks` | `test_manipulacao_completa`, `test_marca_dagua` | `test_marca_dagua` | — |
+| `GetWatermarks` | `test_manipulacao_completa`, `test_marca_dagua`, `test_saida_modificada` | `test_marca_dagua` | — |
 | `OutputModifiedPDF` | `diag_xrefstm`, `test_core`, `test_manipulacao_completa`, `test_regressoes_revisao`, `test_saida_modificada`, `test_status_stamp` | `test_core`, `test_saida_modificada` | `carimbo_status`, `marca_dagua`, `objstm`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `status` |
 | `ClearPDFCache` | `diag_password`, `diag_xrefstm`, `test_core`, `test_leitura_paginas`, `test_manipulacao_completa`, `test_marca_dagua`, `test_mesclar_dividir`, `test_paginas_girar_remover`, `test_regressoes_revisao`, `test_saida_modificada`, `test_seguranca`, `test_sobreposicao`, `test_status_stamp` | — | `acentos`, `boleto`, `carimbo`, `carimbo_status`, `comprimido`, `extract`, `formas`, `imagem_blob`, `marca_dagua`, `merge`, `objstm`, `objstm_cifrado`, `objstm_ida_volta`, `overlay_img`, `overlay_opcoes`, `png_alfa`, `png_entrelacado`, `png_grande`, `status`, `ticket`, `xref_predictor` |
 | `FlateDecode` | `diag_inflate` | — | — |
 | `FlateEncode` | `diag_deflate` | — | — |
-| `OverlayText` | `diag_xrefstm`, `test_manipulacao_completa`, `test_sobreposicao` | `test_sobreposicao` | `marca_dagua`, `objstm`, `overlay_opcoes` |
+| `OverlayText` | `diag_xrefstm`, `test_manipulacao_completa`, `test_saida_modificada`, `test_sobreposicao` | `test_sobreposicao` | `marca_dagua`, `objstm`, `overlay_opcoes` |
 | `OverlayImage` | `test_manipulacao_completa`, `test_saida_modificada`, `test_sobreposicao` | `test_saida_modificada`, `test_sobreposicao` | `overlay_img`, `png_alfa`, `png_entrelacado`, `png_grande` |
 | `GetOverlays` | `test_manipulacao_completa`, `test_sobreposicao` | `test_sobreposicao` | — |
 | `RemoveOverlay` | `test_manipulacao_completa`, `test_sobreposicao` | `test_sobreposicao` | — |
@@ -165,7 +165,7 @@ homologation on a real APEX instance is manual (HU-08).
 | `GetStampInfo` | `test_carimbo` | `test_carimbo` | `carimbo` |
 | `VerifyStamp` | `test_carimbo`, `test_metadados_config`, `test_status_stamp` | — | `carimbo` |
 | `StatusStamp` | `test_status_stamp` | — | `carimbo_status`, `status` |
-| `AddStatusStamp` | `test_status_stamp` | — | `carimbo_status`, `status` |
+| `AddStatusStamp` | `test_saida_modificada`, `test_status_stamp` | — | `carimbo_status`, `status` |
 
 ## PL_FPDF_UTIL
 

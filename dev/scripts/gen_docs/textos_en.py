@@ -1242,8 +1242,8 @@ TEXTOS = {
         },
     },
     "LoadPDF": {
-        "descricao": ("Carregar documento PDF existente na memória para leitura e modificação. PDF cifrado é recusado (-20867): decifre antes com DecryptPDF.",
-                      "Loads an existing PDF into session memory for reading and modification. An encrypted PDF is refused (-20867): decrypt it first with DecryptPDF. It is the starting point of the whole manipulation flow, which ends at OutputModifiedPDF."),
+        "descricao": ("Carregar documento PDF existente na memória para leitura e modificação. PDF cifrado é recusado (-20867): decifre antes com DecryptPDF. Carregar descarta o que foi pedido sobre o PDF anterior e ainda não saiu (marca d'água, overlay, carimbo de status, páginas removidas e giradas).",
+                      "Loads an existing PDF into session memory for reading and modification. An encrypted PDF is refused (-20867): decrypt it first with DecryptPDF. It is the starting point of the whole manipulation flow, which ends at OutputModifiedPDF. Loading discards whatever was requested on the previous PDF and not yet output (watermark, overlay, status stamp, removed and rotated pages)."),
         "params": {
             "p_pdf_blob": ("Documento PDF como BLOB",
                           "PDF document to load. Non-null BLOB with a valid %PDF header"),

@@ -1976,7 +1976,7 @@ DBMS_OUTPUT.PUT_LINE(<span class="s">&#x27;Total de páginas:&#x27;</span> || l_
 </article>
 <article class="api" id="loadpdf">
 <h3>LoadPDF <span class="kind">Procedure</span><a class="anchor" href="#loadpdf" aria-label="Link permanente para LoadPDF">#</a></h3>
-<p class="d">Carregar documento PDF existente na memória para leitura e modificação. PDF cifrado é recusado (-20867): decifre antes com DecryptPDF.</p>
+<p class="d">Carregar documento PDF existente na memória para leitura e modificação. PDF cifrado é recusado (-20867): decifre antes com DecryptPDF. Carregar descarta o que foi pedido sobre o PDF anterior e ainda não saiu (marca d&#x27;água, overlay, carimbo de status, páginas removidas e giradas).</p>
 <p class="since">Desde a versão <b>3.0.0</b></p>
 <h4>Sintaxe</h4>
 <div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.LoadPDF(

@@ -1326,9 +1326,8 @@ ser.
 - **Título** de até 30 caracteres e até 3 linhas de 60 (2 no selo).
 - **32 KB de operadores** por página no `AddStatusStamp`, somados todos os
   carimbos da página (`-20917`). Um carimbo com desgaste ocupa cerca de 7 KB.
-- **Um documento por vez**: o `LoadPDF` ainda não descarta os pedidos do PDF
-  anterior ([#26](https://github.com/maxwbh/pl_fpdf/issues/26)). Chame
-  `ClearPDFCache` entre um documento e outro.
+- **Um documento por vez**: o `AddStatusStamp` vale para o PDF carregado no
+  momento; carregar outro com `LoadPDF` descarta o pedido que ainda não saiu.
 
 ---
 
@@ -1345,7 +1344,8 @@ PL_FPDF.DebugDisabled;
 ## 19. Migração entre versões
 
 O que muda de uma versão para outra — o que deixa de compilar, o que passa a
-levantar erro e o que muda no PDF sem erro nenhum, da 0.9.4 até a 3.4.0 — está
+levantar erro e o que muda no PDF sem erro nenhum, da 0.9.4 até a 3.4.0, e o que já mudou na
+branch para a próxima versão — está
 em [MIGRATION.md](MIGRATION.md).
 
 ---

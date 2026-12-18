@@ -363,7 +363,6 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| Issue #26: o `LoadPDF` passa a descartar os pedidos pendentes do PDF anterior | Mudança de comportamento: aprovar e registrar no `MIGRATION.md`, ou manter |
 | R-19 / issues #16 a #18: prioridade e versão da correção da leitura de dicionários | Proposta P1; dois defeitos já reproduzidos |
 | Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06; R-20 depois do 19c), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 

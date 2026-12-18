@@ -1976,7 +1976,7 @@ DBMS_OUTPUT.PUT_LINE(<span class="s">&#x27;Total pages:&#x27;</span> || l_pages)
 </article>
 <article class="api" id="loadpdf">
 <h3>LoadPDF <span class="kind">Procedure</span><a class="anchor" href="#loadpdf" aria-label="Permanent link to LoadPDF">#</a></h3>
-<p class="d">Loads an existing PDF into session memory for reading and modification. An encrypted PDF is refused (-20867): decrypt it first with DecryptPDF. It is the starting point of the whole manipulation flow, which ends at OutputModifiedPDF.</p>
+<p class="d">Loads an existing PDF into session memory for reading and modification. An encrypted PDF is refused (-20867): decrypt it first with DecryptPDF. It is the starting point of the whole manipulation flow, which ends at OutputModifiedPDF. Loading discards whatever was requested on the previous PDF and not yet output (watermark, overlay, status stamp, removed and rotated pages).</p>
 <p class="since">Since version <b>3.0.0</b></p>
 <h4>Syntax</h4>
 <div class="code"><pre><span class="k">PROCEDURE</span> PL_FPDF.LoadPDF(

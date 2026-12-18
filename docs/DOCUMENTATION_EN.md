@@ -1332,9 +1332,9 @@ A status applied **after** `StampPDF` produces a new document: its
 - **Title** of up to 30 characters and up to 3 lines of 60 (2 on the seal).
 - **32 KB of operators** per page in `AddStatusStamp`, adding up all the
   stamps on the page (`-20917`). A worn stamp takes about 7 KB.
-- **One document at a time**: `LoadPDF` does not yet discard the requests of
-  the previous PDF ([#26](https://github.com/maxwbh/pl_fpdf/issues/26)). Call
-  `ClearPDFCache` between one document and the next.
+- **One document at a time**: `AddStatusStamp` applies to the PDF loaded at
+  the moment; loading another one with `LoadPDF` discards a request not yet
+  output.
 
 ---
 
@@ -1352,7 +1352,8 @@ PL_FPDF.DebugDisabled;
 
 What changes from one version to the next — what stops compiling, what starts
 raising an error, and what changes in the PDF with no error at all, from 0.9.4
-to 3.4.0 — is in [MIGRATION_EN.md](MIGRATION_EN.md).
+to 3.4.0, and what has already changed on the branch for the next version —
+is in [MIGRATION_EN.md](MIGRATION_EN.md).
 
 ---
 

@@ -1518,7 +1518,9 @@ procedure AddBarcode(
 
 /**
  * Carregar documento PDF existente na memória para leitura e modificação.
- * PDF cifrado é recusado (-20867): decifre antes com DecryptPDF.
+ * PDF cifrado é recusado (-20867): decifre antes com DecryptPDF. Carregar
+ * descarta o que foi pedido sobre o PDF anterior e ainda não saiu (marca
+ * d'água, overlay, carimbo de status, páginas removidas e giradas).
  *
  * @param p_pdf_blob Documento PDF como BLOB
  * @raises -20800 PDF nulo, ou pequeno demais para ter cabeçalho e trailer

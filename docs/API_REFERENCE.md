@@ -3267,7 +3267,7 @@ END IF;
 
 ### LoadPDF
 
-Carregar documento PDF existente na memória para leitura e modificação. PDF cifrado é recusado (-20867): decifre antes com DecryptPDF.
+Carregar documento PDF existente na memória para leitura e modificação. PDF cifrado é recusado (-20867): decifre antes com DecryptPDF. Carregar descarta o que foi pedido sobre o PDF anterior e ainda não saiu (marca d'água, overlay, carimbo de status, páginas removidas e giradas).
 
 *Desde a versão 3.0.0*
 

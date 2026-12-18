@@ -5024,7 +5024,9 @@ procedure AddBarcode(
 
 /**
  * Carregar documento PDF existente na memória para leitura e modificação.
- * PDF cifrado é recusado (-20867): decifre antes com DecryptPDF.
+ * PDF cifrado é recusado (-20867): decifre antes com DecryptPDF. Carregar
+ * descarta o que foi pedido sobre o PDF anterior e ainda não saiu (marca
+ * d'água, overlay, carimbo de status, páginas removidas e giradas).
  *
  * @param p_pdf_blob Documento PDF como BLOB
  * @raises -20800 PDF nulo, ou pequeno demais para ter cabeçalho e trailer
@@ -13153,6 +13155,26 @@ END count_pages;
  * Rotinas públicas de leitura e manipulação de PDF
  ******************************************************************************/
 
+--------------------------------------------------------------------------------
+-- pdf_descartar_pedidos: esquece o que foi pedido sobre o PDF carregado
+--
+-- Marca d'água, overlays, carimbo de status, páginas removidas e o indicador
+-- de modificado são do documento em que foram pedidos. LoadPDF e ClearPDFCache
+-- chamam isto; até a issue #26 só o ClearPDFCache chamava, e o documento
+-- seguinte saía com a marca d'água e as remoções do anterior. As rotações
+-- moram na árvore de páginas, que o parse_page_tree refaz a cada carga.
+--------------------------------------------------------------------------------
+PROCEDURE pdf_descartar_pedidos IS
+BEGIN
+  g_removed_pages.DELETE;
+  g_watermarks.DELETE;
+  g_overlays.DELETE;
+  g_sts.DELETE;
+  g_watermark_count := 0;
+  g_overlay_count := 0;
+  g_pdf_modified := FALSE;
+END pdf_descartar_pedidos;
+
 PROCEDURE LoadPDF(p_pdf_blob BLOB) IS
 BEGIN
   log_message(3, 'Loading PDF...');
@@ -13162,10 +13184,11 @@ BEGIN
     raise_application_error(-20800, 'Invalid PDF: NULL or too small');
   END IF;
 
-  -- limpa o estado anterior
+  -- limpa o estado anterior, inclusive o que foi pedido sobre o PDF anterior
   g_loaded_pdf := p_pdf_blob;
   g_object_cache.DELETE;
   g_xref_table.DELETE;
+  pdf_descartar_pedidos;
 
   -- lê o cabeçalho
   g_pdf_version := parse_pdf_header(p_pdf_blob);
@@ -13898,17 +13921,11 @@ BEGIN
   -- dicionário perfeitamente valido e nenhum erro.
   g_objstm_body.DELETE;
   g_page_info_table.DELETE;
-  g_removed_pages.DELETE;
-  g_watermarks.DELETE;
-  g_overlays.DELETE;
-  g_sts.DELETE;
+  pdf_descartar_pedidos;
   g_pdf_version := NULL;
   g_xref_offset := NULL;
   g_root_obj_id := NULL;
   g_loaded_page_count := 0;
-  g_watermark_count := 0;
-  g_overlay_count := 0;
-  g_pdf_modified := FALSE;
 
   -- Documentos carregados por LoadPDFWithID: sem isto, ClearPDFCache limpava o
   -- PDF único (LoadPDF) mas deixava a coleção multi-documento intacta, e

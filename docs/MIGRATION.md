@@ -19,6 +19,43 @@ nome:
 
 ---
 
+## 3.4 → próxima versão (não lançada)
+
+O que já está na branch de desenvolvimento e muda para quem usa a 3.4.0.
+Nada deixa de compilar.
+
+### Muda o resultado
+
+- **`LoadPDF` descarta os pedidos do PDF anterior**
+  ([#26](https://github.com/Maxwbh/pl_fpdf/issues/26)). Marca d'água,
+  overlay, carimbo de status, `RemovePage` e `RotatePage` pedidos sobre um
+  documento e ainda não gerados somem quando outro é carregado, e o indicador
+  de modificado volta a falso. Antes, o documento seguinte saía com eles. Se o
+  seu código pedia as mudanças **antes** do `LoadPDF` — o que só funcionava por
+  acidente —, mova as chamadas para depois dele; o `OutputModifiedPDF` de um
+  documento sem pedido levanta `ORA-20819`.
+- **Metadados no PDF manipulado**
+  ([#27](https://github.com/Maxwbh/pl_fpdf/issues/27)). O `OutputModifiedPDF`
+  e o `ExtractPages` mantêm título, autor, assunto e datas da origem, e cada
+  parte do `SplitPDF` também; o `MergePDFs` leva os do primeiro documento da
+  lista. Antes, os quatro saíam sem metadados.
+- **Metadados com acento**
+  ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19)). Título, autor e afins
+  com caractere fora do ASCII saem em UTF-16BE e aparecem certos no leitor;
+  texto só ASCII não muda.
+- **Posição da marca d'água fora do Letter**
+  ([#25](https://github.com/Maxwbh/pl_fpdf/issues/25)). Toda página era lida
+  como Letter; numa A4 a marca saía deslocada do centro. Agora fica no centro
+  da página de verdade.
+
+### Novo
+
+Carimbo de integridade (`StampPDF`, `GetStampInfo`, `VerifyStamp`) e carimbo
+de status (`StatusStamp`, `AddStatusStamp`): ver o
+[guia](DOCUMENTATION.md), seções 16 e 17.
+
+---
+
 ## 3.3 → 3.4
 
 ### Não compila ou levanta erro

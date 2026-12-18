@@ -1666,8 +1666,8 @@ geometria (moldura, Bézier, texto curvo) e o recorte do desgaste.
   `site/assets/exemplo-status.png`.
 - Guia: seção 17 do `DOCUMENTATION.md` e do `DOCUMENTATION_EN.md`; erros no
   `TROUBLESHOOTING`.
-- Defeitos achados no caminho, todos registrados como issue: #24, #25
-  e #27 (corrigidos na branch) e #26 (aberto).
+- Defeitos achados no caminho, todos registrados como issue e corrigidos na branch:
+  #24, #25, #26 e #27.
 
 ---
 
@@ -1688,5 +1688,5 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#23](https://github.com/Maxwbh/pl_fpdf/issues/23) | referência do carimbo reporta dependência ausente como -20903 | reproduzido | HU-06 |
 | [#24](https://github.com/Maxwbh/pl_fpdf/issues/24) | `/Resources` com chave repetida ao modificar de novo um PDF já modificado | **corrigido** na branch, sem release; teste em `test_status_stamp.sql` | HU-11 |
 | [#25](https://github.com/Maxwbh/pl_fpdf/issues/25) | `OutputModifiedPDF` lê toda página como Letter (`TO_NUMBER` com `'TM9'`) | **corrigido** na branch, sem release; régua na amostra `status` | HU-11 |
-| [#26](https://github.com/Maxwbh/pl_fpdf/issues/26) | `LoadPDF` não descarta os pedidos pendentes do PDF anterior | reproduzido; decisão pendente | HU-11 |
+| [#26](https://github.com/Maxwbh/pl_fpdf/issues/26) | `LoadPDF` não descarta os pedidos pendentes do PDF anterior | **corrigido** na branch, sem release; teste em `test_saida_modificada.sql`; registrado no `MIGRATION.md` | HU-11 |
 | [#27](https://github.com/Maxwbh/pl_fpdf/issues/27) | `OutputModifiedPDF` descarta o `/Info` do documento carregado | **corrigido** na branch, sem release; testes em `test_saida_modificada.sql` e `test_mesclar_dividir.sql`; Split e Extract levam o da origem, Merge o do primeiro | HU-11 |
