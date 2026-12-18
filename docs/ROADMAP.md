@@ -126,7 +126,7 @@ têm ID aqui porque mudam o que a biblioteca escreve ou lê em muitos pontos:
 | ID | Correção | Estado | Issues |
 |----|----------|--------|--------|
 | R-18 | Codificação dos metadados do documento (`/Info`) e da URI do `Link`: o acento saía trocado e deslocava a xref, e o `StampPDF` recusava o PDF | Corrigido na branch, sem release | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
-| R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | #16 e #17 corrigidas na branch, sem release; #18 em aberto, proposta P1 | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
+| R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | #16, #17 e #18 corrigidas na branch, sem release | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
 
 As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#23](https://github.com/Maxwbh/pl_fpdf/issues/23)) estão só nas issues.
 
@@ -366,7 +366,6 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| R-19 / issue #18: prioridade e versão da correção do `/Encrypt` direto no trailer | Proposta P1; #16 e #17 já corrigidas na branch |
 | Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06; R-20 depois do 19c), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 
 ---

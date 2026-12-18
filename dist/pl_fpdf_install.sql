@@ -6534,6 +6534,7 @@ TYPE pdf_source_rec IS RECORD (
   -- por acidente e falha numa atualização incremental.
   root      PLS_INTEGER,
   info      PLS_INTEGER,
+  startxref PLS_INTEGER,       -- offset da seção xref mais recente (o trailer que vale)
   pages     tpi,               -- 1..n => id do objeto /Type /Page, em ordem
   media     tv32k,             -- herança resolvida, indexada pelo id da página
   resources tv32k,
@@ -6573,6 +6574,22 @@ TYPE t_cb_raws IS TABLE OF RAW(32767) INDEX BY PLS_INTEGER;
 -- Dicionário PDF como lista ordenada de entradas: a ordem do arquivo é mantida,
 -- porque a reescrita tem de produzir os mesmos bytes que a referência.
 TYPE t_cb_ents IS RECORD (k t_cb_raws, v t_cb_raws, n PLS_INTEGER := 0);
+
+-- O dicionário /Encrypt lido (sec_ler_encrypt), direto no trailer ou em
+-- objeto próprio (issue #18). Strings como bytes: /O e /U podem vir binárias.
+TYPE t_sec_enc IS RECORD (
+  obj PLS_INTEGER,      -- objeto que carrega o dicionário; NULL se direto
+  v   NUMBER,
+  r   NUMBER,
+  len NUMBER,           -- /Length de topo, em bits
+  p   NUMBER,
+  o   RAW(64),
+  u   RAW(64),
+  oe  RAW(64),
+  ue  RAW(64),
+  id  RAW(64),          -- primeiro elemento do /ID do trailer
+  cfm VARCHAR2(30)      -- /CFM do filtro que o /StmF nomeia; NULL = RC4
+);
 -- Uma revisão do arquivo, pela cadeia de /Prev
 TYPE t_cb_sec IS RECORD (
   off     NUMBER,             -- offset da xref (base 0)
@@ -6678,8 +6695,16 @@ function buildPlsqlStatment(callbackProc in varchar2,
 function pdf_key_pos(p_dict in varchar2, p_key in varchar2) return pls_integer;
 function pdf_dict_value(p_dict in varchar2, p_key in varchar2) return varchar2;
 function pdf_ref_id(p_val in varchar2) return pls_integer;
-function pdf_dict_hex(p_dict in varchar2, p_key in varchar2) return varchar2;
 function pdf_obj_body(p_src in pdf_source_rec, p_oid in pls_integer) return varchar2;
+
+-- Leitura de dicionário byte a byte, sobre RAW: definida com o carimbo, mas o
+-- /Encrypt (DecryptPDF, GetSecurityInfo), que aparece antes, também a usa.
+-- Sobre texto, o SUBSTRB devolve espaço no lugar de byte não-ASCII, e uma
+-- string binária (/O, /U) desalinha a leitura (issue #18).
+function carimbo_sombra(p in raw) return varchar2;
+function carimbo_entradas(p_dic in raw) return t_cb_ents;
+function carimbo_valor(p in t_cb_ents, p_nome in varchar2) return raw;
+function carimbo_ref_exata(p in raw) return pls_integer;
 
 -- Tabela de páginas do LoadPDF: a leitura plana é a reserva do percurso pela
 -- árvore, que vem antes dela no corpo (issue #28).
@@ -14818,29 +14843,6 @@ BEGIN
 END pdf_ref_id;
 
 --------------------------------------------------------------------------------
--- pdf_dict_hex: os dígitos de uma string hexadecimal '<...>' no nível de topo
---               do dicionário, sem os espaços; NULL se a chave não está lá ou
---               se o valor é outra coisa. O pdf_dict_value não devolve string.
---------------------------------------------------------------------------------
-FUNCTION pdf_dict_hex(p_dict IN VARCHAR2, p_key IN VARCHAR2) RETURN VARCHAR2 IS
-  l_i   PLS_INTEGER := pdf_key_pos(p_dict, p_key);
-  l_fim PLS_INTEGER;
-BEGIN
-  IF l_i = 0 THEN
-    RETURN NULL;
-  END IF;
-  l_i := pdf_pula_ws(p_dict, l_i + LENGTHB(p_key));
-  IF SUBSTRB(p_dict, l_i, 1) != '<' OR SUBSTRB(p_dict, l_i, 2) = '<<' THEN
-    RETURN NULL;
-  END IF;
-  l_fim := INSTRB(p_dict, '>', l_i);
-  IF NVL(l_fim, 0) = 0 THEN
-    RETURN NULL;
-  END IF;
-  RETURN REGEXP_REPLACE(SUBSTRB(p_dict, l_i + 1, l_fim - l_i - 1), '[[:space:]]', '');
-END pdf_dict_hex;
-
---------------------------------------------------------------------------------
 -- pdf_strip_key: remove a chave e seu valor do dicionário
 --------------------------------------------------------------------------------
 FUNCTION pdf_strip_key(p_dict IN VARCHAR2, p_key IN VARCHAR2) RETURN VARCHAR2 IS
@@ -15838,6 +15840,7 @@ BEGIN
   IF l_off IS NULL THEN
     RAISE_APPLICATION_ERROR(-20802, 'startxref sem offset');
   END IF;
+  l_src.startxref := l_off;
 
   -- percorre a cadeia de seções xref (/Prev)
   WHILE l_off IS NOT NULL AND NOT l_seen.EXISTS(l_off) LOOP
@@ -18452,59 +18455,187 @@ BEGIN
 END verify_password;
 
 --------------------------------------------------------------------------------
--- sec_encrypt_dict: texto do objeto apontado por /Encrypt no trailer
---
--- GetSecurityInfo lia /V, /R, /Length e /P dos primeiros 32 KB do PDF INTEIRO,
--- e o REGEXP casava a primeira ocorrência em qualquer objeto: o /Length de um
--- content stream virava o tamanho da chave (keyLength 260 num RC4-128). Aqui o
--- dicionário de criptografia e localizado de verdade, e a busca fica restrita
--- a ele.
+-- sec_string: os bytes da primeira string (hexadecimal ou literal) do valor
+--             cru p, já sem os escapes; NULL se não há string
 --------------------------------------------------------------------------------
-FUNCTION sec_encrypt_dict(p_pdf IN BLOB) RETURN VARCHAR2 IS
-  l_len  PLS_INTEGER := NVL(DBMS_LOB.GETLENGTH(p_pdf), 0);
-  l_txt  VARCHAR2(32767);
-  l_ini  PLS_INTEGER;
-  l_obj  PLS_INTEGER;
-  l_pos  PLS_INTEGER;
-  l_fim  PLS_INTEGER;
-  l_ids  tpi;
+FUNCTION sec_string(p IN RAW) RETURN RAW IS
+  s     VARCHAR2(32767) := carimbo_sombra(p);
+  n     PLS_INTEGER := NVL(LENGTH(s), 0);
+  i     PLS_INTEGER;
+  j     PLS_INTEGER;
+  l_hex VARCHAR2(32767);
+  l_c   VARCHAR2(1);
+  l_niv PLS_INTEGER := 1;
+  l_oct VARCHAR2(3);
+  l_num PLS_INTEGER;
 BEGIN
-  IF l_len = 0 THEN
+  i := LEAST(NVL(NULLIF(INSTR(s, '<'), 0), n + 1), NVL(NULLIF(INSTR(s, '('), 0), n + 1));
+  IF i > n THEN
     RETURN NULL;
   END IF;
-
-  -- /Encrypt N 0 R fica no trailer, no fim do arquivo
-  l_txt := pdf_read(p_pdf, GREATEST(0, l_len - 4000), LEAST(l_len, 4000));
-  l_ini := INSTRB(l_txt, '/Encrypt');
-  IF NVL(l_ini, 0) = 0 THEN
-    l_pos := DBMS_LOB.INSTR(p_pdf, UTL_RAW.CAST_TO_RAW('/Encrypt'), 1, 1);
-    IF l_pos = 0 THEN
+  IF SUBSTR(s, i, 1) = '<' THEN
+    j := INSTR(s, '>', i);
+    IF j = 0 THEN
       RETURN NULL;
     END IF;
-    l_txt := pdf_read(p_pdf, l_pos - 1, 200);
-    l_ini := 1;
+    l_hex := REGEXP_REPLACE(SUBSTR(s, i + 1, j - i - 1), '[^0-9A-Fa-f]', '');
+    IF MOD(LENGTH(l_hex), 2) = 1 THEN
+      l_hex := l_hex || '0';
+    END IF;
+    RETURN HEXTORAW(l_hex);
   END IF;
 
-  l_ids.DELETE;
-  pdf_collect_refs(SUBSTRB(l_txt, l_ini, 60), l_ids);
-  IF l_ids.COUNT = 0 THEN
-    RETURN NULL;
-  END IF;
-  l_obj := l_ids(1);
+  -- literal: byte a byte do RAW; a sombra só serve para reconhecer o ASCII
+  i := i + 1;
+  WHILE i <= n LOOP
+    l_c := SUBSTR(s, i, 1);
+    IF l_c = '\' AND i < n THEN
+      i := i + 1;
+      l_c := SUBSTR(s, i, 1);
+      IF l_c BETWEEN '0' AND '7' THEN
+        l_oct := l_c;
+        WHILE LENGTH(l_oct) < 3 AND i < n AND SUBSTR(s, i + 1, 1) BETWEEN '0' AND '7' LOOP
+          i := i + 1;
+          l_oct := l_oct || SUBSTR(s, i, 1);
+        END LOOP;
+        l_num := 0;
+        FOR k IN 1 .. LENGTH(l_oct) LOOP
+          l_num := l_num * 8 + TO_NUMBER(SUBSTR(l_oct, k, 1));
+        END LOOP;
+        l_hex := l_hex || TO_CHAR(MOD(l_num, 256), 'FM0X');
+      ELSIF l_c = CHR(13) THEN
+        IF SUBSTR(s, i + 1, 1) = CHR(10) THEN
+          i := i + 1;                      -- barra + CRLF: continuação de linha
+        END IF;
+      ELSIF l_c = CHR(10) THEN
+        NULL;                              -- barra + LF: continuação de linha
+      ELSE
+        l_hex := l_hex || CASE l_c WHEN 'n' THEN '0A' WHEN 'r' THEN '0D'
+                                   WHEN 't' THEN '09' WHEN 'b' THEN '08'
+                                   WHEN 'f' THEN '0C'
+                                   ELSE RAWTOHEX(UTL_RAW.SUBSTR(p, i, 1)) END;
+      END IF;
+    ELSE
+      IF l_c = '(' THEN
+        l_niv := l_niv + 1;
+      ELSIF l_c = ')' THEN
+        l_niv := l_niv - 1;
+        EXIT WHEN l_niv = 0;
+      END IF;
+      l_hex := l_hex || RAWTOHEX(UTL_RAW.SUBSTR(p, i, 1));
+    END IF;
+    i := i + 1;
+  END LOOP;
+  RETURN HEXTORAW(l_hex);
+END sec_string;
 
-  l_pos := DBMS_LOB.INSTR(p_pdf, UTL_RAW.CAST_TO_RAW(l_obj || ' 0 obj'), 1, 1);
-  IF l_pos = 0 THEN
-    RETURN NULL;
+--------------------------------------------------------------------------------
+-- sec_ler_encrypt: o dicionário /Encrypt do trailer que vale (o da seção xref
+-- mais recente), direto ou em objeto próprio
+--
+-- O /Encrypt pode vir como referência ('/Encrypt 5 0 R', como o PL_FPDF
+-- grava) ou como dicionário direto no trailer, como o MuPDF grava; a versão
+-- anterior só aceitava a referência e recusava o resto com -20861 (issue
+-- #18). A leitura é sobre RAW (carimbo_entradas): /O e /U podem ser strings
+-- binárias. Devolve FALSE se não há /Encrypt no trailer.
+--------------------------------------------------------------------------------
+FUNCTION sec_ler_encrypt(p_pdf IN BLOB, o_enc OUT t_sec_enc) RETURN BOOLEAN IS
+  l_src  pdf_source_rec;
+  l_raw  RAW(32767);
+  l_somb VARCHAR2(32767);
+  l_pos  PLS_INTEGER;
+  l_tr   t_cb_ents;
+  l_ent  t_cb_ents;
+  l_cf   t_cb_ents;
+  l_val  RAW(32767);
+  l_nome VARCHAR2(200);
+
+  -- valor numérico de uma entrada; NULL se ausente ou não numérico
+  FUNCTION numero(p IN RAW) RETURN NUMBER IS
+  BEGIN
+    RETURN TO_NUMBER(TRIM(UTL_RAW.CAST_TO_VARCHAR2(p)));
+  EXCEPTION
+    WHEN OTHERS THEN
+      RETURN NULL;
+  END numero;
+
+  -- o dicionário que começa no primeiro '<<' a partir do offset (base 0)
+  FUNCTION dicionario_em(p_off IN PLS_INTEGER, p_depois IN VARCHAR2) RETURN t_cb_ents IS
+    l_r RAW(32767) := DBMS_LOB.SUBSTR(p_pdf, 32767, p_off + 1);
+    l_s VARCHAR2(32767) := carimbo_sombra(l_r);
+    l_i PLS_INTEGER := 1;
+  BEGIN
+    IF p_depois IS NOT NULL THEN
+      l_i := INSTR(l_s, p_depois);
+    END IF;
+    l_i := INSTR(l_s, '<<', GREATEST(l_i, 1));
+    IF NVL(l_i, 0) = 0 THEN
+      RAISE_APPLICATION_ERROR(-20861, 'Dicionario /Encrypt nao encontrado no PDF');
+    END IF;
+    RETURN carimbo_entradas(UTL_RAW.SUBSTR(l_r, l_i));
+  END dicionario_em;
+BEGIN
+  BEGIN
+    l_src := pdf_src_load(p_pdf, p_materializar => FALSE, p_paginas => FALSE);
+  EXCEPTION
+    WHEN OTHERS THEN
+      log_message(1, 'sec_ler_encrypt: ' || SQLERRM);
+      RETURN FALSE;
+  END;
+
+  -- o trailer que vale: o da seção que o startxref aponta, tabela clássica
+  -- ('trailer << ... >>') ou xref em stream (o dicionário do próprio objeto)
+  l_raw  := DBMS_LOB.SUBSTR(p_pdf, 4, l_src.startxref + 1);
+  l_tr   := dicionario_em(l_src.startxref,
+                          CASE WHEN UTL_RAW.CAST_TO_VARCHAR2(l_raw) = 'xref'
+                               THEN 'trailer' END);
+
+  l_val := carimbo_valor(l_tr, 'Encrypt');
+  IF l_val IS NULL THEN
+    RETURN FALSE;
   END IF;
-  l_fim := DBMS_LOB.INSTR(p_pdf, UTL_RAW.CAST_TO_RAW('endobj'), l_pos, 1);
-  IF l_fim = 0 THEN
-    l_fim := LEAST(l_pos + 2000, l_len);
+  o_enc.id := sec_string(carimbo_valor(l_tr, 'ID'));
+
+  o_enc.obj := carimbo_ref_exata(l_val);
+  IF o_enc.obj IS NOT NULL THEN
+    IF NOT l_src.xref.EXISTS(o_enc.obj) OR l_src.xref(o_enc.obj).offset IS NULL THEN
+      RAISE_APPLICATION_ERROR(-20861,
+        'Dicionario /Encrypt (objeto ' || o_enc.obj || ') nao encontrado no PDF');
+    END IF;
+    l_ent := dicionario_em(l_src.xref(o_enc.obj).offset, NULL);
+  ELSE
+    l_somb := carimbo_sombra(l_val);
+    l_pos  := INSTR(l_somb, '<<');
+    IF NVL(l_pos, 0) = 0 THEN
+      RAISE_APPLICATION_ERROR(-20861, 'Dicionario /Encrypt nao encontrado no PDF');
+    END IF;
+    l_ent := carimbo_entradas(UTL_RAW.SUBSTR(l_val, l_pos));
   END IF;
-  RETURN pdf_read(p_pdf, l_pos - 1, LEAST(l_fim - l_pos + 6, 32767));
-EXCEPTION
-  WHEN OTHERS THEN
-    RETURN NULL;
-END sec_encrypt_dict;
+
+  -- tudo no nível de topo: o filtro em /CF tem /Length próprio, em bytes
+  o_enc.v   := numero(carimbo_valor(l_ent, 'V'));
+  o_enc.r   := numero(carimbo_valor(l_ent, 'R'));
+  o_enc.len := numero(carimbo_valor(l_ent, 'Length'));
+  o_enc.p   := numero(carimbo_valor(l_ent, 'P'));
+  o_enc.o   := sec_string(carimbo_valor(l_ent, 'O'));
+  o_enc.u   := sec_string(carimbo_valor(l_ent, 'U'));
+  o_enc.oe  := sec_string(carimbo_valor(l_ent, 'OE'));
+  o_enc.ue  := sec_string(carimbo_valor(l_ent, 'UE'));
+
+  -- a cifra: o /CFM do filtro que o /StmF nomeia, dentro do /CF
+  l_val := carimbo_valor(l_ent, 'CF');
+  IF l_val IS NOT NULL THEN
+    l_cf := carimbo_entradas(l_val);
+    l_nome := LTRIM(TRIM(UTL_RAW.CAST_TO_VARCHAR2(
+                carimbo_valor(l_ent, 'StmF'))), '/');
+    l_val := carimbo_valor(l_cf, NVL(l_nome, 'StdCF'));
+    IF l_val IS NOT NULL THEN
+      o_enc.cfm := LTRIM(TRIM(UTL_RAW.CAST_TO_VARCHAR2(
+                     carimbo_valor(carimbo_entradas(l_val), 'CFM'))), '/');
+    END IF;
+  END IF;
+  RETURN TRUE;
+END sec_ler_encrypt;
 
 /*******************************************************************************
 * DecryptPDF: tira a proteção de um PDF.
@@ -18516,24 +18647,22 @@ FUNCTION DecryptPDF(
   p_password IN VARCHAR2
 ) RETURN BLOB IS
   l_result BLOB;
-  l_content VARCHAR2(32767);
-  l_pdf_size PLS_INTEGER;
+  l_enc t_sec_enc;
   l_key_length PLS_INTEGER;
   l_permissions PLS_INTEGER;
   l_o_value RAW(48);       -- 48 bytes no R6
   l_u_value RAW(48);
   l_oe_value RAW(32);
   l_ue_value RAW(32);
-  l_file_id RAW(16);
+  l_file_id RAW(64);
   l_is_owner BOOLEAN;
   l_root_ref VARCHAR2(50);
   l_info_ref VARCHAR2(50);
   l_root_num PLS_INTEGER;
   l_info_num PLS_INTEGER;
   l_size_val PLS_INTEGER;
-  l_tail VARCHAR2(4000);   -- fim do arquivo: /ID, /Root, /Info, /Size
   l_enc_key RAW(32);       -- 32 bytes no AES-256
-  l_cfm VARCHAR2(20);
+  l_cfm VARCHAR2(30);
   l_aes BOOLEAN;
   l_r6  BOOLEAN;
   l_enc_obj PLS_INTEGER;
@@ -18553,63 +18682,23 @@ BEGIN
   -- Sem RC4 de verdade a verificação de senha não significa nada
   PL_FPDF_UTIL.crypto_autoteste;
 
-  l_pdf_size := DBMS_LOB.GETLENGTH(p_pdf);
-
-  -- Dois escopos distintos, e confundi-los era a causa do ORA-06502:
-  --   l_content = dicionário /Encrypt  -> /V /R /Length /P /O /U
-  --   l_tail    = fim do arquivo       -> /ID /Root /Info /Size (ficam no trailer)
-  -- Lendo /Length do PDF inteiro, o primeiro casado era o de um content stream
-  -- (ex.: 260). Com isso compute_encryption_key devolvia 260/8 = 32 bytes para
-  -- um RAW(16), e a decriptação morria com 'numeric or value error'.
-  l_content := sec_encrypt_dict(p_pdf);
-  IF l_content IS NULL THEN
+  -- O /Encrypt do trailer que vale, em objeto próprio ou direto no trailer
+  -- (issue #18), lido no nível de topo: o /Length de um content stream, ou o
+  -- /Length do filtro em /CF (em bytes), não é o tamanho da chave (issue #16).
+  -- /O e /U chegam como bytes, hexadecimais ou literais, binárias inclusive.
+  IF NOT sec_ler_encrypt(p_pdf, l_enc) THEN
     RAISE_APPLICATION_ERROR(-20861,
       'Dicionario /Encrypt nao encontrado no PDF');
   END IF;
-  l_tail := UTL_RAW.CAST_TO_VARCHAR2(
-    DBMS_LOB.SUBSTR(p_pdf, LEAST(l_pdf_size, 4000),
-                    GREATEST(1, l_pdf_size - 3999)));
 
-  -- lê os parâmetros da cifragem
   BEGIN
-    -- /V e /R não são mais lidos aqui: o filtro vem do /CFM, que e o que
-    -- distingue AESV2 de AESV3 e de RC4. Ler os dois só para descartar dava a
-    -- impressão de que a decisão dependia deles.
-    -- Tudo no nível de topo do /Encrypt: o filtro em /CF tem um /Length
-    -- PRÓPRIO, em bytes (16 ou 32), que não é o tamanho da chave (issue #16)
-    l_key_length := NVL(TO_NUMBER(TRIM(pdf_dict_value(l_content, '/Length'))), 40);
-    l_permissions := TO_NUMBER(TRIM(pdf_dict_value(l_content, '/P')));
-
-    -- Extract O value
-    DECLARE
-      l_o_hex VARCHAR2(100);
-    BEGIN
-      l_o_hex := pdf_dict_hex(l_content, '/O');
-      IF l_o_hex IS NOT NULL THEN
-        l_o_value := HEXTORAW(l_o_hex);
-      END IF;
-    END;
-
-    -- lê o /U
-    DECLARE
-      l_u_hex VARCHAR2(100);
-    BEGIN
-      l_u_hex := pdf_dict_hex(l_content, '/U');
-      IF l_u_hex IS NOT NULL THEN
-        l_u_value := HEXTORAW(l_u_hex);
-      END IF;
-    END;
-
-    -- lê o /ID
-    DECLARE
-      l_id_hex VARCHAR2(100);
-    BEGIN
-      l_id_hex := REGEXP_SUBSTR(l_tail, '/ID\s*\[\s*<([0-9A-Fa-f]+)>', 1, 1, NULL, 1);
-      IF l_id_hex IS NOT NULL THEN
-        l_file_id := HEXTORAW(l_id_hex);
-      END IF;
-    END;
-
+    l_key_length := NVL(l_enc.len, 40);
+    l_permissions := l_enc.p;
+    l_o_value  := l_enc.o;
+    l_u_value  := l_enc.u;
+    l_oe_value := l_enc.oe;
+    l_ue_value := l_enc.ue;
+    l_file_id  := l_enc.id;
   EXCEPTION
     WHEN OTHERS THEN
       RAISE_APPLICATION_ERROR(-20861, 'Failed to parse encryption parameters: ' || SQLERRM);
@@ -18617,10 +18706,7 @@ BEGIN
 
   -- Qual cifra o documento usa: o /CFM do filtro que o /StmF nomeia, dentro
   -- do /CF. Sem /CFM o filtro e o RC4 clássico.
-  l_cfm := LTRIM(pdf_dict_value(
-             pdf_dict_value(pdf_dict_value(l_content, '/CF'),
-                            NVL(pdf_dict_value(l_content, '/StmF'), '/StdCF')),
-             '/CFM'), '/');
+  l_cfm := l_enc.cfm;
   l_aes := l_cfm IN ('AESV2', 'AESV3');
   l_r6  := l_cfm = 'AESV3';
   IF l_aes THEN
@@ -18635,14 +18721,6 @@ BEGIN
     -- No R6 a verificação e outra: nada de MD5, nem de /P e /ID no calculo. A
     -- chave do arquivo não deriva da senha — vem desembrulhada de /UE ou /OE,
     -- e por isso precisa desses dois valores.
-    DECLARE
-      l_hex VARCHAR2(200);
-    BEGIN
-      l_hex := pdf_dict_hex(l_content, '/UE');
-      IF l_hex IS NOT NULL THEN l_ue_value := HEXTORAW(l_hex); END IF;
-      l_hex := pdf_dict_hex(l_content, '/OE');
-      IF l_hex IS NOT NULL THEN l_oe_value := HEXTORAW(l_hex); END IF;
-    END;
     IF l_ue_value IS NULL THEN
       RAISE_APPLICATION_ERROR(-20861,
         'PDF com AESV3 sem /UE: dicionario /Encrypt incompleto.');
@@ -18668,10 +18746,9 @@ BEGIN
   -- /Root e /Info sairão do trailer lido pelo pdf_src_load, dentro do
   -- sec_cifrar_objetos — não de uma regex no fim do arquivo.
 
-  -- número do objeto que carrega o dicionário /Encrypt: sec_encrypt_dict devolve
-  -- o objeto inteiro, começando por 'N 0 obj'
-  l_enc_obj := TO_NUMBER(REGEXP_SUBSTR(l_content, '^\s*(\d+)\s+\d+\s+obj',
-                                       1, 1, NULL, 1));
+  -- objeto que carrega o dicionário /Encrypt, descartado na saída; NULL quando
+  -- o dicionário está direto no trailer, que é reescrito de todo modo
+  l_enc_obj := l_enc.obj;
 
   -- ==========================================================================
   -- Decifragem de verdade. Antes daqui a função apenas apagava '/Encrypt N 0 R'
@@ -18829,14 +18906,16 @@ FUNCTION GetSecurityInfo(p_pdf IN BLOB) RETURN JSON_OBJECT_T IS
   l_perm_value PLS_INTEGER;
   l_method VARCHAR2(20);
   l_tem_dic BOOLEAN;
+  l_enc t_sec_enc;
 
-  -- Número de uma chave do /Encrypt, no nível de topo dele (issue #16). Sem o
-  -- dicionário em mãos (/Encrypt direto no trailer, issue #18), procura a
+  -- Número de uma chave do /Encrypt: do dicionário lido no nível de topo
+  -- (issues #16 e #18). Sem ele (PDF que o leitor não entende), procura a
   -- primeira ocorrência no começo do arquivo, como antes.
   FUNCTION numero(p_chave IN VARCHAR2) RETURN NUMBER IS
   BEGIN
     IF l_tem_dic THEN
-      RETURN TO_NUMBER(TRIM(pdf_dict_value(l_content, p_chave)));
+      RETURN CASE p_chave WHEN '/V' THEN l_enc.v WHEN '/R' THEN l_enc.r
+                          WHEN '/Length' THEN l_enc.len WHEN '/P' THEN l_enc.p END;
     END IF;
     RETURN TO_NUMBER(REGEXP_SUBSTR(l_content, p_chave || '\s+(-?\d+)',
                                    1, 1, NULL, 1));
@@ -18847,11 +18926,10 @@ BEGIN
     RETURN l_result;
   END IF;
 
-  -- só o dicionário /Encrypt: buscar no PDF inteiro fazia o /Length de um
-  -- content stream virar o tamanho da chave
-  l_content := sec_encrypt_dict(p_pdf);
-  l_tem_dic := l_content IS NOT NULL;
-  IF l_content IS NULL THEN
+  -- só o dicionário /Encrypt, em objeto próprio ou direto no trailer: buscar
+  -- no PDF inteiro fazia o /Length de um content stream virar o tamanho da chave
+  l_tem_dic := sec_ler_encrypt(p_pdf, l_enc);
+  IF NOT l_tem_dic THEN
     l_content := UTL_RAW.CAST_TO_VARCHAR2(
       DBMS_LOB.SUBSTR(p_pdf, LEAST(DBMS_LOB.GETLENGTH(p_pdf), 32767), 1));
   END IF;
@@ -18926,8 +19004,8 @@ BEGIN
   -- /O e /U presentes indicam senha; no nível de topo do /Encrypt quando ele
   -- está em mãos
   IF l_tem_dic THEN
-    l_result.put('hasUserPassword', pdf_key_pos(l_content, '/U') > 0);
-    l_result.put('hasOwnerPassword', pdf_key_pos(l_content, '/O') > 0);
+    l_result.put('hasUserPassword', l_enc.u IS NOT NULL);
+    l_result.put('hasOwnerPassword', l_enc.o IS NOT NULL);
   ELSE
     l_result.put('hasUserPassword', INSTR(l_content, '/U ') > 0 OR INSTR(l_content, '/U<') > 0);
     l_result.put('hasOwnerPassword', INSTR(l_content, '/O ') > 0 OR INSTR(l_content, '/O<') > 0);

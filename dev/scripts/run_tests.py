@@ -340,6 +340,32 @@ def exemplo(nome):
     return corpo.replace(saida, saida + '\n  :saida := l_pdf;')
 
 
+# Issue #18: decifra um PDF que o pacote não gerou. A senha errada tem de dar
+# ORA-20854 e GetSecurityInfo tem de achar o tamanho da chave no /Encrypt.
+_DECIFRA_ALHEIO = """
+        DECLARE
+          l_org BLOB := TO_BLOB(:origem); l_info JSON_OBJECT_T;
+        BEGIN
+          BEGIN
+            :saida := PL_FPDF.DecryptPDF(l_org, 'errada');
+            RAISE_APPLICATION_ERROR(-20000, 'senha errada aceita');
+          EXCEPTION WHEN OTHERS THEN
+            IF SQLCODE <> -20854 THEN RAISE; END IF;
+          END;
+          l_info := PL_FPDF.GetSecurityInfo(l_org);
+          IF l_info.get_number('keyLength') <> #BITS#
+             OR NOT l_info.get_boolean('hasUserPassword') THEN
+            RAISE_APPLICATION_ERROR(-20000, 'GetSecurityInfo: '
+                                    || l_info.to_string);
+          END IF;
+          :saida := PL_FPDF.DecryptPDF(l_org, '#SENHA#');
+        END;"""
+
+# o texto do MuPDF vai em hexadecimal no content stream: é isso que tem de
+# reaparecer nos bytes depois de decifrado
+SEGREDO_HEX = 'Segredo decifrado'.encode().hex()
+
+
 AMOSTRAS = [
     ('simples', """
         DECLARE l_pdf BLOB; BEGIN
@@ -900,6 +926,28 @@ AMOSTRAS = [
      {'paginas': 2, 'textos': [['homonimos'], ['homonimos']],
       'caixas': {1: ((10, 10, 190, 90), 90), 2: ((10, 10, 190, 90), 90)}}),
 
+    # Issue #18: PDF cifrado por outro programa (aqui, o MuPDF) traz o /Encrypt
+    # DIRETO no trailer, sem objeto próprio, e o DecryptPDF recusava com
+    # ORA-20861 qualquer senha. Cada bloco confere, no banco, que a senha
+    # errada é recusada e que GetSecurityInfo lê o tamanho da chave do /Encrypt
+    # (e não do começo do arquivo); o MuPDF confere que a saída abre sem senha.
+    ('alheio_rc4_classica', _DECIFRA_ALHEIO.replace('#SENHA#', 'senha')
+                                .replace('#BITS#', '128'),
+     {'paginas': 1, 'sem_senha': True, 'textos': ['Segredo decifrado'],
+      'em_claro': SEGREDO_HEX}),
+    ('alheio_aes128_objstm', _DECIFRA_ALHEIO.replace('#SENHA#', 'senha')
+                                .replace('#BITS#', '128'),
+     {'paginas': 1, 'sem_senha': True, 'textos': ['Segredo decifrado'],
+      'em_claro': SEGREDO_HEX}),
+    ('alheio_aes256_classica', _DECIFRA_ALHEIO.replace('#SENHA#', 'senha')
+                                .replace('#BITS#', '256'),
+     {'paginas': 1, 'sem_senha': True, 'textos': ['Segredo decifrado'],
+      'em_claro': SEGREDO_HEX}),
+    ('alheio_literal', _DECIFRA_ALHEIO.replace('#SENHA#', 'dono')
+                                .replace('#BITS#', '128'),
+     {'paginas': 1, 'sem_senha': True, 'textos': ['Segredo decifrado'],
+      'em_claro': SEGREDO_HEX}),
+
     # Issue #28: a tabela de páginas do LoadPDF (GetPageInfo, RotatePage)
     # vinha de um leitor que não herdava o /Rotate e só via os filhos diretos
     # do /Pages raiz. Aqui a página herda /Rotate 90: o GetPageInfo tem de
@@ -1327,6 +1375,51 @@ def pdf_arvore_aninhada():
         [('Gama %d' % i, 400, 600) for i in range(1, 6)], nested=True)
 
 
+def _literal_pdf(dados):
+    """String literal PDF com os bytes como vêm: binários crus, escapes, octal
+    para controles e uma continuação de linha — como o Acrobat grava /O e /U."""
+    out = bytearray(b'(')
+    for i, c in enumerate(dados):
+        if i == 5:
+            out += b'\\\n'               # barra + LF: não é byte da string
+        if c in b'()\\':
+            out += b'\\' + bytes([c])
+        elif c == 13:
+            out += b'\\r'
+        elif c == 10:
+            out += b'\\n'
+        elif c < 32:
+            out += b'\\%03o' % c
+        else:
+            out.append(c)
+    return bytes(out + b')')
+
+
+def pdf_cifrado_alheio(cifra, objstm=False, literal=False):
+    """PDF cifrado pelo MuPDF, com o /Encrypt direto no trailer (issue #18).
+
+    Senhas 'senha' (usuário) e 'dono'. Com `literal`, /O, /U e o /ID saem
+    como strings literais binárias; a troca fica depois do startxref, então
+    a xref continua valendo.
+    """
+    import pymupdf                                     # noqa: PLC0415
+    d = pymupdf.open()
+    d.new_page().insert_text((72, 72), 'Segredo decifrado')
+    cod = {'RC4-128': pymupdf.PDF_ENCRYPT_RC4_128,
+           'AES-128': pymupdf.PDF_ENCRYPT_AES_128,
+           'AES-256': pymupdf.PDF_ENCRYPT_AES_256}[cifra]
+    b = d.tobytes(encryption=cod, user_pw='senha', owner_pw='dono',
+                  use_objstms=int(objstm),
+                  permissions=pymupdf.PDF_PERM_PRINT)
+    if literal:
+        i = b.rfind(b'trailer')
+        b = b[:i] + re.sub(
+            rb'/([OU]|ID\[)<([0-9A-Fa-f]+)>',
+            lambda m: b'/' + m.group(1) + _literal_pdf(
+                bytes.fromhex(m.group(2).decode())), b[i:])
+    return b
+
+
 PIX = ('00020126360014BR.GOV.BCB.PIX0114+5531999999995204000053039865802BR'
        '5913M&S do Brasil6008BRASILIA62070503***63041D3D')
 # O EAN-13 com 12 dígitos tem o verificador calculado pela biblioteca, e é o
@@ -1360,6 +1453,13 @@ CONTEUDOS = {'qrcode_pix': PIX, 'barcode_code128': 'PL-FPDF-2026',
              'homonimos_classica': {'origem': pdf_homonimos('classica')},
              'rotacao_herdada': {'origem': pdf_homonimos('classica')},
              'arvore_aninhada': {'origem': pdf_arvore_aninhada()},
+             'alheio_rc4_classica': {'origem': pdf_cifrado_alheio('RC4-128')},
+             'alheio_aes128_objstm': {'origem': pdf_cifrado_alheio(
+                 'AES-128', objstm=True)},
+             'alheio_aes256_classica': {'origem': pdf_cifrado_alheio(
+                 'AES-256')},
+             'alheio_literal': {'origem': pdf_cifrado_alheio(
+                 'RC4-128', literal=True)},
              'homonimos_mescla': {'origem': pdf_homonimos('stream'),
                                   'outra': pdf_homonimos('classica')},
              'objstm_cifrado': {'origem': pdf_objstm_com_titulo()},
