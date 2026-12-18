@@ -701,6 +701,100 @@ PL_FPDF.AddBarcode(
       <a class="btn ghost" href="https://github.com/Maxwbh/pl_fpdf/blob/master/examples/ticket.sql">
 Ver o exemplo do ingresso</a>
     </p>
+    <h3 style="margin-top:44px">E a prova de que o PDF não mudou: o carimbo de integridade</h3>
+    <p class="lead"><code>StampPDF</code> acrescenta ao fim de um PDF pronto uma revisão incremental com o
+carimbo visível, <b>sem mudar um byte do original</b>: SHA-256 no nível A, que qualquer um
+recalcula, ou HMAC-SHA256 com chave no nível B. <code>VerifyStamp</code> gera a revisão de novo e
+compara byte a byte; o documento que não confere devolve o motivo, sem levantar erro.</p>
+    <p style="text-align:center;margin:24px 0 8px">
+      <picture>
+<source srcset="assets/exemplo-carimbo.webp" type="image/webp">
+<img src="assets/exemplo-carimbo.png" width="520" height="736" loading="lazy" decoding="async"
+style="max-width:100%;height:auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.35)"
+alt="Relatório de faturamento gerado pelo PL_FPDF, com tabela, indicadores, gráfico de barras e o carimbo de integridade com QR Code no rodapé">
+</picture>
+    </p>
+    <p class="lead" style="text-align:center;font-size:.9em;opacity:.75">
+      Saída real do <code>examples/carimbo.sql</code>, gerada e carimbada dentro do Oracle.
+A referência em Python confirma o carimbo com a chave, e o QR Code traz o SHA-256 do original.
+    </p>
+    <div class="ex-grid">
+      <div class="window">
+        <div class="win-bar"><span class="r"></span><span class="y"></span><span class="g"></span>
+          <span class="win-title">carimbar.sql</span></div>
+        <pre><span class="c">-- nível B: HMAC-SHA256 com a chave;</span>
+<span class="c">-- quatro linhas e QR para a validação</span>
+l_pdf := PL_FPDF.StampPDF(
+  l_original,
+  JSON_OBJECT_T(<span class="s">&#x27;{&quot;appearance&quot;:&#x27;</span>
+    || <span class="s">&#x27; {&quot;layout&quot;: &quot;complete&quot;},&#x27;</span>
+    || <span class="s">&#x27; &quot;qr&quot;: {&quot;enabled&quot;: true}}&#x27;</span>),
+  l_chave);</pre>
+      </div>
+      <div class="window">
+        <div class="win-bar"><span class="r"></span><span class="y"></span><span class="g"></span>
+          <span class="win-title">conferir.sql</span></div>
+        <pre><span class="c">-- refaz a revisão e compara byte a byte</span>
+l_res := PL_FPDF.VerifyStamp(l_pdf, l_chave);
+
+<span class="k">IF</span> NOT l_res.get_boolean(<span class="s">&#x27;valid&#x27;</span>) <span class="k">THEN</span>
+  <span class="c">-- HASH_MISMATCH, STAMP_MODIFIED...</span>
+  DBMS_OUTPUT.PUT_LINE(
+    l_res.get_string(<span class="s">&#x27;reason&#x27;</span>));
+<span class="k">END</span> <span class="k">IF</span>;</pre>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:18px">
+      <a class="btn ghost" href="https://github.com/Maxwbh/pl_fpdf/blob/master/examples/carimbo.sql">
+Ver o exemplo do carimbo de integridade</a>
+    </p>
+    <h3 style="margin-top:44px">E o estado do documento: o carimbo de status</h3>
+    <p class="lead"><code>StatusStamp</code> desenha aprovado, pago, cancelado, rascunho ou confidencial na
+página em geração; <code>AddStatusStamp</code> faz o mesmo num PDF já emitido. Três estilos —
+<b>carimbo, selo circular e faixa diagonal</b> —, com cor, ângulo, linhas de apoio e desgaste
+de tinta, no conteúdo da página: sai na impressão e em qualquer leitor.</p>
+    <p style="text-align:center;margin:24px 0 8px">
+      <picture>
+<source srcset="assets/exemplo-status.webp" type="image/webp">
+<img src="assets/exemplo-status.png" width="560" height="782" loading="lazy" decoding="async"
+style="max-width:100%;height:auto;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.35)"
+alt="Quatro páginas: pedido de compra com carimbo verde APROVADO, minuta com faixa diagonal RASCUNHO, laudo com selo circular CONFERIDO e nota de débito com carimbo vermelho CANCELADO e um X">
+</picture>
+    </p>
+    <p class="lead" style="text-align:center;font-size:.9em;opacity:.75">
+      Saída real do <code>examples/carimbo_status.sql</code>: as três primeiras páginas
+carimbadas na geração, a quarta cancelada depois de emitida.
+    </p>
+    <div class="ex-grid">
+      <div class="window">
+        <div class="win-bar"><span class="r"></span><span class="y"></span><span class="g"></span>
+          <span class="win-title">na_geracao.sql</span></div>
+        <pre><span class="c">-- verde, no canto, com data e quem aprovou</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;APROVADO&#x27;</span>,
+  JSON_OBJECT_T(<span class="s">&#x27;{&quot;position&quot;:&#x27;</span>
+    || <span class="s">&#x27; &quot;topo-direita&quot;, &quot;lines&quot;:&#x27;</span>
+    || <span class="s">&#x27; [&quot;17/12/2026 14:32&quot;,&#x27;</span>
+    || <span class="s">&#x27; &quot;por Diretoria Financeira&quot;]}&#x27;</span>));
+
+<span class="c">-- faixa diagonal cinza, quase transparente</span>
+PL_FPDF.StatusStamp(<span class="s">&#x27;RASCUNHO&#x27;</span>);</pre>
+      </div>
+      <div class="window">
+        <div class="win-bar"><span class="r"></span><span class="y"></span><span class="g"></span>
+          <span class="win-title">depois_de_emitido.sql</span></div>
+        <pre><span class="c">-- o PDF pronto recebe o carimbo vermelho,</span>
+<span class="c">-- com desgaste de tinta e o X</span>
+PL_FPDF.LoadPDF(l_pdf);
+PL_FPDF.AddStatusStamp(<span class="s">&#x27;CANCELADO&#x27;</span>,
+  JSON_OBJECT_T(<span class="s">&#x27;{&quot;pages&quot;: &quot;4&quot;,&#x27;</span>
+    || <span class="s">&#x27; &quot;lines&quot;: [&quot;emitida em duplicidade&quot;]}&#x27;</span>));
+l_pdf := PL_FPDF.OutputModifiedPDF();</pre>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:18px">
+      <a class="btn ghost" href="https://github.com/Maxwbh/pl_fpdf/blob/master/examples/carimbo_status.sql">
+Ver o exemplo do carimbo de status</a>
+    </p>
   </section>
 
   <!-- INSTALAÇÃO -->
