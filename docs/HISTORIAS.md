@@ -48,7 +48,7 @@ HU-08  homologacao APEX   CONCLUIDA
 HU-09, HU-10  eram defeitos: viraram issues (#19; #16, #17 e #18)
 HU-11  carimbo de status (aprovado, cancelado, rascunho)   IMPLEMENTADO no
        26ai; falta homologar no 19c; independente, pedido do mantenedor
-HU-12  marcadores de PDF carregado sobrevivem a manipulacao   PROPOSTA;
+HU-12  marcadores de PDF carregado sobrevivem a manipulacao   APROVADA, 3.8.x;
        independente (R-04 e R-19 desejaveis antes)
 ```
 
@@ -1675,8 +1675,9 @@ geometria (moldura, Bézier, texto curvo) e o recorte do desgaste.
 
 ## HU-12 — Marcadores de PDF carregado sobrevivem à manipulação
 
-**Estado:** proposta, não aprovada · **Iniciativa:** R-21 · **Prioridade:**
-P2 (proposta); origem: a medição da issue [#22](https://github.com/Maxwbh/pl_fpdf/issues/22), não demanda medida.
+**Estado:** aprovada, não implementada; decisões de desenho aprovadas pelo
+mantenedor; versão 3.8.x (decidido) · **Iniciativa:** R-21 · **Prioridade:**
+P2; origem: a medição da issue [#22](https://github.com/Maxwbh/pl_fpdf/issues/22), não demanda medida.
 
 **Como** quem recebe um PDF pronto (manual, contrato, relatório de outro
 sistema) e o manipula pelo banco,
@@ -1719,17 +1720,25 @@ editar título, reordenar.
    Limite de itens e de profundidade, com erro próprio ao estourar.
 2. **Destino.** O mesmo critério do `pdf_link_fora`: `/Dest` ou `/A /GoTo
    /D`; matriz cuja primeira referência é uma página selecionada → fica;
-   página fora → sai. Destino por nome: decisão pendente 2.
+   página fora → sai. Destino por nome: resolvido pelo `/Dests` do catálogo
+   ou pela árvore `/Names /Dests` e gravado como matriz de página; nome que
+   não resolve, ou resolve para página fora, sai.
 3. **Reescrita, não cópia.** Os objetos de marcador são **escritos de novo**,
    não copiados: `/Parent`, `/Prev`, `/Next`, `/First`, `/Last` e `/Count`
    mudam quando um irmão sai. Do original se copiam `/Title` (bytes como
    estão), `/C`, `/F` e a ação ou o destino, com a referência de página
    trocada pelo número novo. O sinal do `/Count` (aberto ou fechado) segue o
    do original; o valor é recontado.
-4. **Item que sai e tem filhos.** Decisão pendente 1.
+4. **Item que sai e tem filhos.** Se algum descendente fica, o item fica
+   como grupo **sem destino**: mesmo título, sem `/Dest` nem `/A`; o clique
+   não leva a lugar nenhum. Sem descendente que fique, sai inteiro.
 5. **Catálogo.** Ganha `/Outlines` só se sobrou ao menos um item; o
    `/PageMode /UseOutlines` da origem vai junto nesse caso, e só nele.
-6. **Mesclar.** Decisão pendente 3. **Dividir.** Cada parte leva a
+6. **Mesclar.** Um grupo de primeiro nível por documento de origem, sem
+   destino próprio, com título do `/Title` do `/Info` da origem (bytes como
+   estão) ou, sem ele, "Documento N" (N na ordem da lista); a árvore da
+   origem fica embaixo. Origem sem marcadores ganha o grupo só com o título,
+   apontando para a primeira página dela. **Dividir.** Cada parte leva a
    árvore filtrada pelas próprias páginas.
 7. **Referência primeiro.** A regra entra antes na `pdfmerge_reference`, com o
    `get_toc` do MuPDF como leitor independente no `validate.py`; o PL/SQL
@@ -1742,18 +1751,14 @@ R-19 (issues #16 a #18) é desejável antes: o item de marcador traz
 dicionário aninhado em `/A`, o caso em que a leitura de chave homônima
 falha hoje.
 
-### Decisões pendentes
+### Decisões tomadas
 
-1. **Item que sai, mas tem filho que fica:** manter o item como grupo sem
-   destino (proposta: o leitor mostra o título, o clique não faz nada), ou
-   promover os filhos ao nível dele.
-2. **Destino por nome no marcador:** resolver pelo `/Dests` ou pelo
-   `/Names /Dests` da origem e gravar como matriz de página (proposta), ou
-   tirar o item, como já se faz com o link por nome.
-3. **Mesclar:** um grupo de primeiro nível por documento, com título do
-   `/Title` da origem ou "Documento N" (proposta), ou concatenar as árvores
-   no mesmo nível.
-4. **Versão:** 3.8.x, junto com a manipulação avançada (proposta).
+| Decisão | Escolha |
+|---|---|
+| Item que sai, mas tem filho que fica | Fica como grupo sem destino |
+| Destino por nome no marcador | Resolvido pelo `/Dests` ou `/Names /Dests` e gravado como matriz de página |
+| Árvore na mescla | Um grupo de primeiro nível por documento, título do `/Title` da origem ou "Documento N" |
+| Versão | 3.8.x |
 
 ### Critério de aceite
 
@@ -1773,14 +1778,17 @@ falha hoje.
    o item sai, os irmãos se religam.
 2. `ExtractPages` de um intervalo: só os itens do intervalo, na ordem.
 3. `SplitPDF` em duas partes: cada parte com a sua subárvore.
-4. `MergePDFs` de dois arquivos com marcadores e um sem: decisão 3.
-5. Item pai removido, filho mantido: decisão 1.
-6. Marcador com destino por nome: decisão 2.
+4. `MergePDFs` de dois arquivos com marcadores e um sem: três grupos de
+   primeiro nível; o terceiro só com o título, apontando para a primeira
+   página dele; um dos três sem `/Title`, chamado "Documento N".
+5. Item pai removido, filho mantido: o pai fica como grupo sem destino.
+6. Marcador com destino por nome, no `/Dests` e na árvore `/Names`: vira
+   matriz de página; nome inexistente: o item sai.
 7. Marcador `/URI`: fica.
 8. PDF montado à mão com ciclo em `/Next`: erro, sem travar.
 
-**Estimativa:** média; 3 a 4 dias com a referência, mais o que as decisões
-1 e 3 pedirem.
+**Estimativa:** média; 4 a 5 dias com a referência, contando a resolução de
+nome e o grupo por documento na mescla.
 
 ---
 
