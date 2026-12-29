@@ -346,6 +346,12 @@ enquanto o mantenedor não decidir.
    isso deixou de compilar o código que as chamava — teria sido uma versão
    maior. Ela **não é renumerada**: o registro é este, e as mudanças estão no
    `MIGRATION.md`.
+
+   A recusa da fonte de licença restrita (issue
+   [#21](https://github.com/Maxwbh/pl_fpdf/issues/21), `ORA-20213`) é **menor
+   (y)**, decidido pelo mantenedor em 29/12/2026: embutir uma fonte contra a
+   licença dela conta como resultado errado, mesmo que o PDF desenhe certo. Sai
+   na 3.5, com aviso no `CHANGELOG.md` e no `MIGRATION.md`.
 4. **Testes primeiro.** Toda funcionalidade entra com teste contra o banco, e
    o PDF gerado é lido de volta por um leitor independente.
 5. **Referência antes da porta.** Para o que um leitor externo precisa
@@ -372,7 +378,6 @@ enquanto o mantenedor não decidir.
 | R-08: escrever a história de anotações e formulários | Antes ou depois de a 3.5.x começar |
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
-| Issue #21 pela política do item 3 da seção 9: a fonte de licença restrita, que antes saía e desenhava certo, agora levanta `ORA-20213` | Menor (y), por ser violação da licença tratada como resultado errado, ou maior (x), por a tabela tratar a saída antiga como resultado certo |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
 | Primeira 3.5: sai já com o que está pronto (R-06, R-07, R-18, R-19, R-20 e as issues #20 a #28), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 

@@ -25,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > Homologado no Oracle 19c (Autonomous Database) e no 26ai com a suíte completa do `run_tests.py`: o carimbo de integridade, com saída idêntica byte a byte à da referência em Python em 111 cenários; o carimbo de status; e as correções abaixo.
 
+### Alterado — incompatível
+- `AddTTFFont` e `LoadTTFFromFile` passam a levantar erro com fonte que antes aceitavam: a OpenType com contornos CFF (`ORA-20212`, [#20](https://github.com/Maxwbh/pl_fpdf/issues/20)) e a de licença restrita ou só bitmap no `fsType` da `OS/2` (`ORA-20213`, [#21](https://github.com/Maxwbh/pl_fpdf/issues/21)). Versão menor pela política de compatibilidade: embutir contra a licença conta como resultado errado. O que fazer está no `MIGRATION.md`
+
 ### Corrigido
 - Título, autor, assunto, palavras-chave e criador com acento iam para o `/Info` no charset do banco: o leitor mostrava `Ã³` no lugar de `ó`, e cada acento deslocava em um byte a xref, a ponto de o `StampPDF` recusar o próprio PDF. Texto com caractere fora do ASCII sai em UTF-16BE com BOM; texto só ASCII não muda ([#19](https://github.com/Maxwbh/pl_fpdf/issues/19))
 - A URI de um `Link` com acento sai com `%XX` dos bytes UTF-8, e não mais crua
