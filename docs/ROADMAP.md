@@ -1,6 +1,6 @@
 # PL_FPDF Roadmap
 
-**Versão atual:** 3.4.0 · **Atualizado:** 2026-12-17
+**Versão atual:** 3.4.0 · **Atualizado:** 2026-12-29
 
 Este documento responde a quatro perguntas: **o que** será desenvolvido, **por
 quê**, **em que ordem** e **com quais dependências**. O resto mora em outro
@@ -42,11 +42,17 @@ TrueType de fato embutida, `ImageFromBlob` e o funcionamento no **Oracle
 26ai; a matriz e as evidências estão em `COMPATIBILITY.md`.
 
 **Pronto para a próxima versão, ainda sem release** (branch `melhorias`): o
-carimbo de integridade (R-07), homologado no 19c e no 26ai; a correção do
-`/Info` com acento (R-18, issue [#19](https://github.com/Maxwbh/pl_fpdf/issues/19)); e a homologação dos exemplos de APEX
-no APEX 24.2, com ORDS 24.4 e 19c ADB (R-06); e o carimbo de status (R-20),
-homologado no 19c e no 26ai. O que já entrou está na seção "Não lançado" do
-`CHANGELOG.md`.
+carimbo de integridade (R-07) e o carimbo de status (R-20), homologados no 19c
+e no 26ai; a homologação dos exemplos de APEX no APEX 24.2, com ORDS 24.4 e
+19c ADB (R-06); e as correções R-18 (`/Info` com acento, issue
+[#19](https://github.com/Maxwbh/pl_fpdf/issues/19)), R-19 (leitura dos
+dicionários e `/Encrypt` direto, issues
+[#16](https://github.com/Maxwbh/pl_fpdf/issues/16) a
+[#18](https://github.com/Maxwbh/pl_fpdf/issues/18)) e as das issues
+[#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a
+[#28](https://github.com/Maxwbh/pl_fpdf/issues/28). Todas passaram no 19c e no
+26ai, menos #20 e #21, que ainda não rodaram no 19c. O que já entrou está na
+seção "Não lançado" do `CHANGELOG.md`.
 
 **Declarado × comprovado.** Uma API existir na spec não quer dizer que ela
 funcione. Até a validação de agosto/2026, publicada na 3.3.0, nada era
@@ -56,12 +62,12 @@ comprovado, está no histórico técnico do `MANUTENCAO.md`.
 
 ### Como a cobertura é medida
 
-Medido em 17/12/2026 a partir do `docs/TRACEABILITY.md`, que é gerado das specs
+Medido em 29/12/2026 a partir do `docs/TRACEABILITY.md`, que é gerado das specs
 e dos testes e conferido no CI:
 
 | Package | APIs públicas | Chamada em teste | Só em amostra | Sem chamada | Com caso de recusa | PDF lido por leitor independente |
 |---------|--------------:|-----------------:|--------------:|------------:|-------------------:|---------------------------------:|
-| `PL_FPDF` | 122 | 119 | 2 | 1 | 39 | 42 |
+| `PL_FPDF` | 124 | 121 | 2 | 1 | 39 | 48 |
 | Extensões (PIX, Boleto) | 14 | suítes próprias, fora desta medição | | | | |
 
 As colunas **não** são equivalentes, e não devem ser somadas:
@@ -91,7 +97,7 @@ validação · Publicado · Fora de escopo.
 
 **Prioridade:** P1, P2, P3 ou Backlog — proposta, pendente de aprovação; por
 isso toda iniciativa está como **Proposto** até a aprovação — exceto as que
-o mantenedor já autorizou ou concluiu (R-06 e R-07). **Complexidade:**
+o mantenedor já autorizou ou concluiu (R-06, R-07, R-20 e R-21). **Complexidade:**
 estimativa qualitativa, não medição de horas.
 **História:** iniciativa sem história ganha uma antes de entrar em
 desenvolvimento — hoje, R-08 a R-13 e R-15 a R-17.
@@ -128,7 +134,7 @@ têm ID aqui porque mudam o que a biblioteca escreve ou lê em muitos pontos:
 | R-18 | Codificação dos metadados do documento (`/Info`) e da URI do `Link`: o acento saía trocado e deslocava a xref, e o `StampPDF` recusava o PDF | Corrigido na branch, sem release | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
 | R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | #16, #17 e #18 corrigidas na branch, sem release | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
 
-As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#23](https://github.com/Maxwbh/pl_fpdf/issues/23)) estão só nas issues, todas corrigidas na branch, sem release.
+As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#28](https://github.com/Maxwbh/pl_fpdf/issues/28)) estão só nas issues, todas corrigidas na branch, sem release; #20 e #21 ainda sem a rodada no 19c.
 
 **Sobre cada iniciativa, o que a tabela não comporta:**
 
@@ -186,7 +192,7 @@ As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#23](https://gi
 | | Baixa/Média | Média | Média/Alta | Alta | Muito alta |
 |---|---|---|---|---|---|
 | **P1** | | R-03, R-04 | R-01 | R-02 | |
-| **P2** | | R-09, R-10, R-11, R-20, R-21 | R-05 | R-08, R-12 | |
+| **P2** | | R-09, R-10, R-11, R-21 | R-05 | R-08, R-12 | |
 | **P3** | | | | R-13, R-15 | R-14 |
 | **Backlog** | | | | R-16 | |
 
@@ -198,7 +204,8 @@ O que a tabela não diz sozinha:
 - **O PDF/A (R-12) não depende do subset (R-02).** Depende de incorporar toda
   fonte, o que a biblioteca já faz com TrueType inteira; o subset só o deixa
   menor. Fazer R-02 antes é desejável, não obrigatório.
-- **R-06 e R-07 saem da tabela:** estão concluídos. O carimbo entrou em P1
+- **R-06, R-07 e R-20 saem da tabela:** estão concluídos. O carimbo de
+  integridade entrou em P1
   sem medição de demanda — os 9 casos de "assinatura digital / carimbo" do
   levantamento de setembro são, na maioria, de assinatura digital, fora de
   escopo —, por pedido do mantenedor.
@@ -214,7 +221,7 @@ dia. Uma versão pode ser dividida se o esforço pedir.
 
 | Versão | Objetivo | Itens | Estado |
 |--------|----------|-------|--------|
-| 3.5.x | Produtividade e integridade na geração de documentos | R-07, R-18 e R-06 (prontos); R-20 (pronto); R-03, R-04, R-01, R-02 | Proposto |
+| 3.5.x | Produtividade e integridade na geração de documentos | R-06, R-07, R-18, R-19 e R-20 (prontos); R-03, R-04, R-01, R-02 | Proposto |
 | 3.6.x | Preparação para assinatura externa | R-17, se aprovada | Em análise |
 | 3.7.x | Documentos interativos | R-08 | Proposto |
 | 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11, R-21 (decidido) | Proposto |
@@ -225,7 +232,7 @@ podem sair em versões menores (3.5.0, 3.5.1…) em vez de esperar as cinco:
 
 | Ordem | Iniciativa | Por quê |
 |------:|-----------|---------|
-| — | R-07 — Carimbo, R-18 — `/Info`, R-06 — APEX | Prontos na branch; saem na primeira 3.5 |
+| — | R-07 — Carimbo, R-06 — APEX, correções R-18, R-19 e issues #20 a #28 | Prontos na branch; saem na primeira 3.5 |
 | — | R-20 — Carimbo de status | Implementado e homologado no 19c e no 26ai; versão 3.5.x (decidido); sai na primeira 3.5 |
 | 1 | R-03 — Link interno | Corrige uma promessa que a spec faz e hoje recusa |
 | 2 | R-04 — Marcadores | Reaproveita o `/Dest` do R-03 |
@@ -365,8 +372,9 @@ enquanto o mantenedor não decidir.
 | R-08: escrever a história de anotações e formulários | Antes ou depois de a 3.5.x começar |
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
+| Issue #21 pela política do item 3 da seção 9: a fonte de licença restrita, que antes saía e desenhava certo, agora levanta `ORA-20213` | Menor (y), por ser violação da licença tratada como resultado errado, ou maior (x), por a tabela tratar a saída antiga como resultado certo |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| Primeira 3.5: sai já com o que está pronto (R-07, R-18, R-06 e R-20), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
+| Primeira 3.5: sai já com o que está pronto (R-06, R-07, R-18, R-19, R-20 e as issues #20 a #28), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 
 ---
 
