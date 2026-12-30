@@ -226,21 +226,24 @@ dia. Uma versão pode ser dividida se o esforço pedir.
 | 3.8.x | Manipulação avançada | R-05, R-09, R-10, R-11, R-21 (decidido) | Proposto |
 | 4.x | Padrões de conformidade e mudanças incompatíveis acumuladas | R-12, R-13, R-14, R-15 | Proposto |
 
-Dentro da 3.5.x, a ordem proposta de execução é a da tabela, e as entregas
-podem sair em versões menores (3.5.0, 3.5.1…) em vez de esperar as cinco:
+Dentro da 3.5.x, a ordem proposta de execução é a da tabela. **A 3.5.0 espera
+R-03, R-04, R-01 e R-02** (decidido pelo mantenedor em 30/12/2026): o que já
+está pronto fica na branch `melhorias` e sai junto com os quatro, não numa
+3.5.0 antecipada.
 
 | Ordem | Iniciativa | Por quê |
 |------:|-----------|---------|
-| — | R-07 — Carimbo, R-06 — APEX, correções R-18, R-19 e issues #20 a #28 | Prontos na branch; saem na primeira 3.5 |
-| — | R-20 — Carimbo de status | Implementado e homologado no 19c e no 26ai; versão 3.5.x (decidido); sai na primeira 3.5 |
+| — | R-07 — Carimbo, R-06 — APEX, correções R-18, R-19 e issues #20 a #28 | Prontos na branch; saem na 3.5.0, com os itens 1 a 4 |
+| — | R-20 — Carimbo de status | Implementado e homologado no 19c e no 26ai; versão 3.5.x (decidido); sai na 3.5.0, com os itens 1 a 4 |
 | 1 | R-03 — Link interno | Corrige uma promessa que a spec faz e hoje recusa |
 | 2 | R-04 — Marcadores | Reaproveita o `/Dest` do R-03 |
 | 3 | R-01 — Tabelas | Maior impacto em relatório |
 | 4 | R-02 — Subset | Alto impacto, mas a maior complexidade binária |
 
-É ordem de execução, não de dependência: só R-04 depende de R-03. Se o que
-já está pronto não deve esperar, a 3.5.0 pode sair só com ele, e os itens
-1 a 4 em 3.5.1 em diante.
+É ordem de execução, não de dependência: só R-04 depende de R-03. Por isso
+as quatro podem ser desenvolvidas em paralelo, mas a 3.5.0 só fecha quando
+todas cumprirem o critério de aceite da história e a suíte passar no 19c e no
+26ai.
 
 > **O que esta tabela substitui.** O roadmap anterior marcava "v3.5.0 —
 > AcroForms (Q1 2027)" e "v4.0.0 — PDF 2.0 (2028)". O primeiro aparecia
@@ -378,7 +381,6 @@ enquanto o mantenedor não decidir.
 | HU-07: API das tabelas (`BeginTable`, `AddTableRow`, `EndTable`) e as regras do contrato | Aprovar, ou ajustar nomes e regras |
 | HU-03C: como paginar o sumário | Reservar páginas (o de menor risco), sumário no fim, ou duas passadas |
 | HU-02: canal do fallback do subset, e manter ou renumerar os GID depois da medida | Log da biblioteca, ou consulta por fonte |
-| Primeira 3.5: sai já com o que está pronto (R-06, R-07, R-18, R-19, R-20 e as issues #20 a #28), ou espera R-03 a R-02 | A HU-06 não tem versão própria e a HU-11 vai na 3.5.x (decidido); a spec diz `@since 3.5.0` |
 
 ---
 
