@@ -1,6 +1,6 @@
 # PL_FPDF Roadmap
 
-**Versão atual:** 3.4.0 · **Atualizado:** 2026-12-29
+**Versão atual:** 3.4.0 · **Atualizado:** 2026-12-30
 
 Este documento responde a quatro perguntas: **o que** será desenvolvido, **por
 quê**, **em que ordem** e **com quais dependências**. O resto mora em outro
@@ -51,8 +51,7 @@ dicionários e `/Encrypt` direto, issues
 [#18](https://github.com/Maxwbh/pl_fpdf/issues/18)) e as das issues
 [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a
 [#28](https://github.com/Maxwbh/pl_fpdf/issues/28). Todas passaram no 19c e no
-26ai. O que já entrou está na
-seção "Não lançado" do `CHANGELOG.md`.
+26ai. O que já entrou está na seção "Não lançado" do `CHANGELOG.md`.
 
 **Declarado × comprovado.** Uma API existir na spec não quer dizer que ela
 funcione. Até a validação de agosto/2026, publicada na 3.3.0, nada era
@@ -131,8 +130,8 @@ têm ID aqui porque mudam o que a biblioteca escreve ou lê em muitos pontos:
 
 | ID | Correção | Estado | Issues |
 |----|----------|--------|--------|
-| R-18 | Codificação dos metadados do documento (`/Info`) e da URI do `Link`: o acento saía trocado e deslocava a xref, e o `StampPDF` recusava o PDF | Corrigido na branch, sem release | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
-| R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | #16, #17 e #18 corrigidas na branch, sem release | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
+| R-18 | Codificação dos metadados do documento (`/Info`) e da URI do `Link`: o acento saía trocado e deslocava a xref, e o `StampPDF` recusava o PDF | Corrigido e homologado no 19c e no 26ai, na branch, sem release | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
+| R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | #16, #17 e #18 corrigidas e homologadas no 19c e no 26ai, na branch, sem release | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
 
 As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#28](https://github.com/Maxwbh/pl_fpdf/issues/28)) estão só nas issues, todas corrigidas na branch e homologadas no 19c e no 26ai, sem release.
 
