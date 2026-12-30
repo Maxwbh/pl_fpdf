@@ -1815,6 +1815,7 @@ Cada issue traz o defeito, como reproduzir e o critério de aceite.
 | [#27](https://github.com/Maxwbh/pl_fpdf/issues/27) | `OutputModifiedPDF` descarta o `/Info` do documento carregado | **corrigido** na branch, sem release; testes em `test_saida_modificada.sql` e `test_mesclar_dividir.sql`; Split e Extract levam o da origem, Merge o do primeiro | HU-11 |
 | [#28](https://github.com/Maxwbh/pl_fpdf/issues/28) | `GetPageInfo` e `RotatePage` não seguem a árvore de páginas nem a herança de `/Rotate`; `GetPageInfo` antes do `OutputModifiedPDF` desgira a página | **corrigido** na branch, sem release: a tabela de páginas vem do `pdf_walk_pages`; amostras `rotacao_herdada` e `arvore_aninhada` do `run_tests.py`; registrado no `MIGRATION.md` | #16 |
 
-As correções acima que mexem no package (#16, #17, #18, #19, #22, #24, #25,
-#26, #27 e #28) passaram no Oracle 19c (Autonomous Database) e no 26ai: no 19c,
-`run_tests.py --full` na rodada do mantenedor de 18/12/2026, sem falha.
+As correções acima que mexem no package (#16 a #22 e #24 a #28) passaram no
+Oracle 19c (Autonomous Database) e no 26ai: no 19c, `run_tests.py --full` nas
+rodadas do mantenedor de 18/12/2026 e, para #20 e #21, de 30/12/2026 (503
+verificações), sem falha.

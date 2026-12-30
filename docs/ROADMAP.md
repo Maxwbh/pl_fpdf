@@ -51,7 +51,7 @@ dicionários e `/Encrypt` direto, issues
 [#18](https://github.com/Maxwbh/pl_fpdf/issues/18)) e as das issues
 [#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a
 [#28](https://github.com/Maxwbh/pl_fpdf/issues/28). Todas passaram no 19c e no
-26ai, menos #20 e #21, que ainda não rodaram no 19c. O que já entrou está na
+26ai. O que já entrou está na
 seção "Não lançado" do `CHANGELOG.md`.
 
 **Declarado × comprovado.** Uma API existir na spec não quer dizer que ela
@@ -134,7 +134,7 @@ têm ID aqui porque mudam o que a biblioteca escreve ou lê em muitos pontos:
 | R-18 | Codificação dos metadados do documento (`/Info`) e da URI do `Link`: o acento saía trocado e deslocava a xref, e o `StampPDF` recusava o PDF | Corrigido na branch, sem release | [#19](https://github.com/Maxwbh/pl_fpdf/issues/19) |
 | R-19 | Leitura hierárquica dos dicionários PDF: a chave homônima aninhada é lida no lugar da do dicionário (`ExtractPages` perde o `/CropBox` herdado); `DecryptPDF` recusa `/Encrypt` direto | #16, #17 e #18 corrigidas na branch, sem release | [#16](https://github.com/Maxwbh/pl_fpdf/issues/16), [#17](https://github.com/Maxwbh/pl_fpdf/issues/17), [#18](https://github.com/Maxwbh/pl_fpdf/issues/18) |
 
-As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#28](https://github.com/Maxwbh/pl_fpdf/issues/28)) estão só nas issues, todas corrigidas na branch, sem release; #20 e #21 ainda sem a rodada no 19c.
+As demais ([#20](https://github.com/Maxwbh/pl_fpdf/issues/20) a [#28](https://github.com/Maxwbh/pl_fpdf/issues/28)) estão só nas issues, todas corrigidas na branch e homologadas no 19c e no 26ai, sem release.
 
 **Sobre cada iniciativa, o que a tabela não comporta:**
 
